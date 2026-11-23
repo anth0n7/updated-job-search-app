@@ -45,11 +45,11 @@ A set of search criteria the app reruns on a schedule to bring new Job Listings 
 _Avoid_: Alert, filter, subscription
 
 **Match**:
-How well a User fits a particular Job Listing, judged mainly from their Primary Resume, among the Job Listings their Profile lets through.
-_Avoid_: Fit, compatibility, relevance
+How well a User fits a particular Job Listing, judged mainly from their Primary Resume, among the Job Listings their Profile lets through; expressed as a label (Strong, Good, Stretch, or Unlikely) backed by a checklist of requirements.
+_Avoid_: Fit, compatibility, relevance, score
 
 **Loose Match**:
-A Match judged from the Profile alone, because the User has no Resume; less certain than a full Match.
+A Match judged from the Profile alone, because the User has no Resume; only Possible or Unlikely.
 _Avoid_: Partial match, estimated match
 
 ## Applications
