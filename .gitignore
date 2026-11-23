@@ -1,1 +1,8 @@
 .claude/worktrees/
+
+# Secrets and personal files: never commit
+.env
+.env.*
+!.env.example
+private/
+node_modules/
