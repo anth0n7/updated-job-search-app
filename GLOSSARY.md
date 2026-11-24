@@ -9,7 +9,7 @@ A person with their own account who runs their own job search in the app.
 _Avoid_: Customer, member, job seeker
 
 **Demo Account**:
-A shared account loaded with sample data, which visitors enter without signing up and which resets periodically.
+A temporary account holding one visitor's own copy of the sample data, entered without signing up and deleted when it expires.
 _Avoid_: Guest account, test account
 
 ## About the user
