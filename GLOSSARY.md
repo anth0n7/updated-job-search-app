@@ -15,7 +15,7 @@ _Avoid_: Guest account, test account
 ## About the user
 
 **Profile**:
-A User's structured, editable picture of themselves: skills, experience, job titles, location, and what they're looking for.
+A User's structured, editable picture of themselves: skills, experience, projects, job titles, education, location, and what they're looking for.
 _Avoid_: Account page, bio
 
 **Resume**:
