@@ -40,6 +40,14 @@ _Avoid_: Suggestion, diff, revision
 A single job opening found by the app or added by hand.
 _Avoid_: Job post, posting, opening, job
 
+**Job Source**:
+A place the app gets Job Listings from.
+_Avoid_: Feed, provider, job board
+
+**Watched Company**:
+A company whose own job board the app checks on a schedule, shared by all Users; its board is one kind of Job Source.
+_Avoid_: Followed company, tracked company, company board
+
 **Saved Search**:
 A set of search criteria the app reruns on a schedule to bring new Job Listings to the User.
 _Avoid_: Alert, filter, subscription
