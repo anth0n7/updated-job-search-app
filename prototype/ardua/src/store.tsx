@@ -17,6 +17,8 @@ export type Prefs = {
   badge: "pill" | "chip" | "ring" | "signal" | "solid"
   accent: "indigo" | "teal" | "amber"
   theme: "system" | "dark" | "light"
+  font: "geist" | "inter" | "plex" | "manrope" | "dmsans"
+  size: "compact" | "comfortable" | "large"
 }
 
 const params = new URLSearchParams(location.search)
@@ -58,9 +60,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [prefs, setPrefs] = useState<Prefs>({
     detail: pick("detail", ["panel", "overlay"] as const, "panel"),
     density: pick("density", ["cards", "rows"] as const, "cards"),
-    badge: pick("badge", ["pill", "chip", "ring", "signal", "solid"] as const, "pill"),
+    badge: pick("badge", ["pill", "chip", "ring", "signal", "solid"] as const, "signal"),
     accent: pick("accent", ["indigo", "teal", "amber"] as const, "amber"),
     theme: pick("theme", ["system", "dark", "light"] as const, "system"),
+    font: pick("font", ["geist", "inter", "plex", "manrope", "dmsans"] as const, "geist"),
+    size: pick("size", ["compact", "comfortable", "large"] as const, "comfortable"),
   })
   const [jobs, setJobs] = useState(JOBS)
   const [apps, setApps] = useState(APPLICATIONS)
@@ -82,7 +86,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.classList.toggle("dark", isDark)
     document.documentElement.dataset.accent = prefs.accent
-  }, [isDark, prefs.accent])
+    document.documentElement.dataset.font = prefs.font
+  }, [isDark, prefs.accent, prefs.font])
 
   useEffect(() => {
     const u = new URL(location.href)

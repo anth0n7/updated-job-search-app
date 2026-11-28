@@ -23,9 +23,17 @@ function CardActions({ job }: { job: Job }) {
   )
 }
 
+// Card size (prototype variant): compact was the first build; large adds the match summary line.
+const SIZES = {
+  compact: { card: "gap-4 p-4", logo: "md", title: "text-[14.5px]", co: "text-[13px]", meta: "mt-2.5 text-[12.5px] gap-x-3.5", icon: "size-3.5" },
+  comfortable: { card: "gap-4 p-5", logo: "lg", title: "text-base", co: "text-sm", meta: "mt-3 text-[13.5px] gap-x-4", icon: "size-4" },
+  large: { card: "gap-5 p-6", logo: "lg", title: "text-[17px]", co: "text-[15px]", meta: "mt-3.5 text-sm gap-x-4", icon: "size-4" },
+} as const
+
 function JobCard({ job }: { job: Job }) {
-  const { openJob, openJobId, apps } = useStore()
+  const { openJob, openJobId, apps, prefs } = useStore()
   const app = apps.find((a) => a.jobId === job.id)
+  const z = SIZES[prefs.size]
   return (
     <div
       role="button"
@@ -33,32 +41,36 @@ function JobCard({ job }: { job: Job }) {
       onClick={() => openJob(job.id)}
       onKeyDown={(e) => e.key === "Enter" && openJob(job.id)}
       className={cn(
-        "group relative flex gap-4 rounded-xl border border-border bg-card p-4 transition-all hover:border-foreground/15 hover:shadow-[0_1px_0_0_var(--border),0_8px_24px_-12px_rgb(0_0_0/0.25)]",
+        "group relative flex rounded-xl border border-border bg-card transition-all hover:border-foreground/15 hover:shadow-[0_1px_0_0_var(--border),0_8px_24px_-12px_rgb(0_0_0/0.25)]",
+        z.card,
         openJobId === job.id && "border-primary/40 ring-1 ring-primary/30",
       )}
     >
-      <CompanyLogo name={job.company} />
+      <CompanyLogo name={job.company} size={z.logo} />
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <h3 className="truncate text-[14.5px] font-semibold tracking-tight">{job.title}</h3>
+              <h3 className={cn("truncate font-semibold tracking-tight", z.title)}>{job.title}</h3>
               {job.isNew && <span className="size-1.5 shrink-0 rounded-full bg-primary" title="New since your last visit" />}
             </div>
-            <div className="text-[13px] text-muted-foreground">{job.company}</div>
+            <div className={cn("text-muted-foreground", z.co)}>{job.company}</div>
           </div>
-          <LabelBadge label={job.label} />
+          <LabelBadge label={job.label} size={prefs.size === "compact" ? "sm" : "lg"} />
         </div>
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[12.5px] text-muted-foreground">
-          <span className="inline-flex items-center gap-1"><MapPin className="size-3.5" />{job.location} · {job.workMode}</span>
-          {job.salary && <span className="inline-flex items-center gap-1"><Wallet className="size-3.5" />{job.salary}</span>}
+        {prefs.size === "large" && job.label && (
+          <div className="mt-3 text-sm text-foreground/80">{job.summary}</div>
+        )}
+        <div className={cn("flex flex-wrap items-center gap-y-1.5 text-muted-foreground", z.meta)}>
+          <span className="inline-flex items-center gap-1.5"><MapPin className={z.icon} />{job.location} · {job.workMode}</span>
+          {job.salary && <span className="inline-flex items-center gap-1.5"><Wallet className={z.icon} />{job.salary}</span>}
           <span>{posted(job.postedHoursAgo)}</span>
-          {app && <span className="inline-flex items-center gap-1 text-primary"><BookmarkCheck className="size-3.5" />{app.stage}</span>}
+          {app && <span className="inline-flex items-center gap-1.5 text-primary"><BookmarkCheck className={z.icon} />{app.stage}</span>}
           <Flags job={job} />
           <Attribution job={job} />
-          <span className="ml-auto"><CardActions job={job} /></span>
         </div>
       </div>
+      <span className="absolute bottom-3 right-3"><CardActions job={job} /></span>
     </div>
   )
 }
@@ -198,7 +210,7 @@ export function Jobs() {
           <Sparkles className="mx-auto mb-2 size-5" /> Nothing new right now. The next fetch is in about 4 hours.
         </div>
       ) : prefs.density === "cards" ? (
-        <div className="flex flex-col gap-2.5">{list.map((j) => <JobCard key={j.id} job={j} />)}</div>
+        <div className={cn("flex flex-col", prefs.size === "compact" ? "gap-2.5" : "gap-3")}>{list.map((j) => <JobCard key={j.id} job={j} />)}</div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-border bg-card">{list.map((j) => <JobRow key={j.id} job={j} />)}</div>
       )}
