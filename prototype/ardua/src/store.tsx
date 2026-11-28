@@ -19,6 +19,7 @@ export type Prefs = {
   theme: "system" | "dark" | "light"
   font: "geist" | "inter" | "plex" | "manrope" | "dmsans"
   size: "compact" | "comfortable" | "large"
+  bg: "cool" | "neutral" | "warm" | "navy" | "deep"
 }
 
 const params = new URLSearchParams(location.search)
@@ -65,6 +66,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     theme: pick("theme", ["system", "dark", "light"] as const, "system"),
     font: pick("font", ["geist", "inter", "plex", "manrope", "dmsans"] as const, "geist"),
     size: pick("size", ["compact", "comfortable", "large"] as const, "comfortable"),
+    bg: pick("bg", ["cool", "neutral", "warm", "navy", "deep"] as const, "cool"),
   })
   const [jobs, setJobs] = useState(JOBS)
   const [apps, setApps] = useState(APPLICATIONS)
@@ -87,7 +89,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     document.documentElement.classList.toggle("dark", isDark)
     document.documentElement.dataset.accent = prefs.accent
     document.documentElement.dataset.font = prefs.font
-  }, [isDark, prefs.accent, prefs.font])
+    document.documentElement.dataset.bg = prefs.bg
+  }, [isDark, prefs.accent, prefs.font, prefs.bg])
 
   useEffect(() => {
     const u = new URL(location.href)
