@@ -3,11 +3,12 @@ import { useEffect, useState } from "react"
 import { ChevronDown, ChevronUp, FlaskConical } from "lucide-react"
 import { useStore, type Mode, type Prefs } from "@/store"
 
-const GROUPS: { key: keyof Prefs; label: string; opts: { v: string; label: string }[] }[] = [
-  { key: "detail", label: "Job details", opts: [{ v: "overlay", label: "Overlay" }, { v: "panel", label: "Side panel" }] },
-  { key: "density", label: "List", opts: [{ v: "cards", label: "Cards" }, { v: "rows", label: "Rows" }] },
-  { key: "badge", label: "Label", opts: [{ v: "pill", label: "Pill" }, { v: "dot", label: "Dot" }] },
-  { key: "accent", label: "Accent", opts: [{ v: "indigo", label: "Indigo" }, { v: "teal", label: "Teal" }, { v: "amber", label: "Amber" }] },
+// Settled on 2026-11-28: Side panel, Cards, Amber. Only the label style is still open.
+const BADGES = [
+  { v: "pill", label: "Pill" }, { v: "chip", label: "Chip" }, { v: "ring", label: "Ring" }, { v: "signal", label: "Signal" }, { v: "solid", label: "Solid" },
+] as const
+const GROUPS: { key: keyof Prefs; label: string; opts: readonly { v: string; label: string }[] }[] = [
+  { key: "badge", label: "Label", opts: BADGES },
 ]
 const MODES: { v: Mode; label: string }[] = [
   { v: "signedout", label: "Signed out" }, { v: "setup", label: "New User" }, { v: "real", label: "Real User" }, { v: "demo", label: "Demo" },
@@ -17,14 +18,17 @@ export function PrototypeBar() {
   const { prefs, setPref, mode, setMode } = useStore()
   const [open, setOpen] = useState(true)
   useEffect(() => {
-    // ← / → flips job-details variant, the one most worth comparing
+    // ← / → cycles the label style, the one variant still open
     const fn = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest("input,textarea,select,[contenteditable]")) return
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") setPref("detail", prefs.detail === "panel" ? "overlay" : "panel")
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
+      const i = BADGES.findIndex((b) => b.v === prefs.badge)
+      const next = (i + (e.key === "ArrowRight" ? 1 : BADGES.length - 1)) % BADGES.length
+      setPref("badge", BADGES[next].v)
     }
     addEventListener("keydown", fn)
     return () => removeEventListener("keydown", fn)
-  }, [prefs.detail, setPref])
+  }, [prefs.badge, setPref])
   if (import.meta.env.PROD) return null
   const seg = "rounded-full px-2.5 py-1 transition-colors"
   return (

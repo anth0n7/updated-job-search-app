@@ -14,7 +14,7 @@ export type Route =
 export type Prefs = {
   detail: "panel" | "overlay"
   density: "cards" | "rows"
-  badge: "pill" | "dot"
+  badge: "pill" | "chip" | "ring" | "signal" | "solid"
   accent: "indigo" | "teal" | "amber"
   theme: "system" | "dark" | "light"
 }
@@ -56,10 +56,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [mode, setModeRaw] = useState<Mode>(pick("mode", ["signedout", "setup", "real", "demo"] as const, "real"))
   const [route, setRoute] = useState<Route>({ name: (params.get("screen") as Route["name"]) || "jobs" } as Route)
   const [prefs, setPrefs] = useState<Prefs>({
-    detail: pick("detail", ["panel", "overlay"] as const, "overlay"),
+    detail: pick("detail", ["panel", "overlay"] as const, "panel"),
     density: pick("density", ["cards", "rows"] as const, "cards"),
-    badge: pick("badge", ["pill", "dot"] as const, "pill"),
-    accent: pick("accent", ["indigo", "teal", "amber"] as const, "indigo"),
+    badge: pick("badge", ["pill", "chip", "ring", "signal", "solid"] as const, "pill"),
+    accent: pick("accent", ["indigo", "teal", "amber"] as const, "amber"),
     theme: pick("theme", ["system", "dark", "light"] as const, "system"),
   })
   const [jobs, setJobs] = useState(JOBS)
