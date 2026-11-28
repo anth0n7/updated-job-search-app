@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE · Phase 1 screens</title>
+<!--
+  PROTOTYPE — throwaway. Answers wayfinder ticket "What are the Phase 1 screens and flows?"
+  Three structurally different app layouts (?variant=A|B|C) over the same screens,
+  and four modes (?mode=signedout|new|real|demo). All data is fictional and in memory.
+  Open by double-clicking. ← / → cycle variants. Nothing here is production code.
+-->
+<style>
+:root{
+  --bg:#f6f6f3;--panel:#fff;--ink:#1d1d1b;--muted:#6b6b66;--line:#e2e1dc;--accent:#2f5bd3;--accent-ink:#fff;
+  --strong:#1f7a4a;--good:#3c8f5e;--stretch:#b7791f;--unlikely:#9b9b95;--possible:#5b6fb3;--warn:#b54708;--warnbg:#fff4e5;
+  --demo:#5b3fd1;--demobg:#efeaff;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#161615;--panel:#20201e;--ink:#ecebe6;--muted:#a3a29b;--line:#34332f;--accent:#7b9cf0;--accent-ink:#0d0d0c;
+  --strong:#5fc08a;--good:#7ccf9d;--stretch:#e0a94a;--unlikely:#8a8a84;--possible:#9aaaf0;--warn:#f0a35e;--warnbg:#3a2a17;
+  --demo:#b6a4ff;--demobg:#2a2340;}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;padding-bottom:80px}
+a{color:var(--accent);cursor:pointer;text-decoration:none}a:hover{text-decoration:underline}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:6px 12px}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+input,select,textarea{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);width:100%}
+h1{font-size:22px;margin:0 0 12px}h2{font-size:17px;margin:20px 0 8px}h3{font-size:14px;margin:14px 0 6px}
+.muted{color:var(--muted)}.small{font-size:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid currentColor}
+.L-Strong{color:var(--strong)}.L-Good{color:var(--good)}.L-Stretch{color:var(--stretch)}.L-Unlikely{color:var(--unlikely)}.L-Possible{color:var(--possible)}.L-None{color:var(--muted);border-style:dashed}
+.flag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;background:var(--warnbg);color:var(--warn)}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;background:var(--bg);border:1px solid var(--line);color:var(--muted)}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+.note{border-left:3px solid var(--accent);background:var(--panel);padding:8px 12px;margin:10px 0;font-size:13px}
+.q{font-size:12px;border-left:2px solid var(--line);padding-left:8px;margin:3px 0;color:var(--muted)}
+.q b{color:var(--ink);font-weight:500}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:var(--muted);font-weight:600}
+.v-met{color:var(--strong)}.v-partial{color:var(--stretch)}.v-not{color:#c0392b}.v-unknown{color:var(--muted)}
+.req{color:var(--warn);font-weight:700}
+.field{margin:8px 0}.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+.field.required{background:var(--warnbg);padding:8px;border-radius:6px}
+.demo-banner{background:var(--demobg);color:var(--demo);padding:8px 16px;font-size:13px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.demo-banner button{padding:3px 10px;font-size:12px}
+.attrib{font-size:12px;color:var(--muted);border:1px dashed var(--line);padding:4px 8px;border-radius:6px;display:inline-block}
+/* shells */
+.topnav{display:flex;gap:4px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+.topnav a{padding:6px 10px;border-radius:6px;color:var(--ink)}.topnav a.on{background:var(--bg);font-weight:600}
+.brand{font-weight:700;margin-right:12px}
+.A-shell{display:grid;grid-template-columns:220px 340px 1fr;min-height:calc(100vh - 40px)}
+.A-side{border-right:1px solid var(--line);padding:12px;background:var(--panel)}
+.A-side a{display:flex;justify-content:space-between;padding:5px 8px;border-radius:6px;color:var(--ink)}.A-side a.on{background:var(--bg);font-weight:600}
+.A-side .sec{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:14px 8px 4px}
+.A-list{border-right:1px solid var(--line);overflow:auto;max-height:calc(100vh - 40px)}
+.A-item{padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer}.A-item.on{background:var(--panel)}
+.A-detail{padding:16px 20px;overflow:auto;max-height:calc(100vh - 40px)}
+.A-full{grid-column:2 / 4;padding:16px 20px}
+.count{font-size:11px;background:var(--accent);color:var(--accent-ink);border-radius:99px;padding:0 6px}
+.board{display:grid;grid-template-columns:repeat(6,minmax(150px,1fr));gap:10px;overflow-x:auto}
+.col{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;min-height:200px}
+.col h3{margin:2px 0 8px;font-size:13px}
+.mini{border:1px solid var(--line);border-radius:6px;padding:8px;margin-bottom:6px;background:var(--bg);cursor:pointer}
+.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:20}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(620px,100%);background:var(--bg);z-index:21;overflow:auto;padding:16px 20px;border-left:1px solid var(--line)}
+.dash{display:grid;grid-template-columns:2fr 1fr;gap:14px}
+.stepper{display:flex;gap:6px;margin-bottom:14px}.stepper span{flex:1;height:4px;border-radius:2px;background:var(--line)}.stepper span.on{background:var(--accent)}
+.pipe{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.pipe div{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:8px 10px;font-size:13px}
+/* prototype bar */
+#pbar{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#111;color:#fff;border-radius:99px;padding:6px 10px;display:flex;gap:8px;align-items:center;box-shadow:0 4px 18px rgba(0,0,0,.35);z-index:50;font-size:13px;white-space:nowrap}
+#pbar button{background:#333;color:#fff;border:none;border-radius:99px;padding:4px 10px}
+#pbar select{background:#333;color:#fff;border:none;width:auto;padding:4px 6px;border-radius:99px}
+#pbar .lbl{min-width:150px;text-align:center}
+@media (max-width:820px){
+  .A-shell{grid-template-columns:1fr}.A-side{display:flex;flex-wrap:wrap;gap:4px}.A-side .sec{display:none}.A-full{grid-column:auto}
+  .A-list,.A-detail{max-height:none}.dash{grid-template-columns:1fr}
+  #pbar .lbl{min-width:0}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="drawer"></div>
+<div id="pbar">
+  <button onclick="cycle(-1)" title="Previous variant (←)">‹</button>
+  <span class="lbl" id="plbl"></span>
+  <button onclick="cycle(1)" title="Next variant (→)">›</button>
+  <select id="pmode" onchange="setMode(this.value)" title="Who is looking">
+    <option value="signedout">Signed out</option>
+    <option value="new">New User (setup)</option>
+    <option value="real">Real User</option>
+    <option value="demo">Demo Account</option>
+  </select>
+</div>
+<script>
+// ───────────────────────── sample data (fictional) ─────────────────────────
+const VARIANTS = {A:'Inbox', B:'Pipeline', C:'Today'};
+const SEARCHES = [
+  {id:1, name:'Junior web dev, remote', kw:'junior developer, frontend, full-stack', places:'Remote (US)', modes:'Remote', within:'14 days', newCount:4},
+  {id:2, name:'Columbus area', kw:'software engineer, developer', places:'Columbus, OH (50 mi)', modes:'Hybrid, On-site', within:'30 days', newCount:1},
+];
+const C = (req,kind,must,verdict,jobQ,youQ,extra={}) => ({req,kind,must,verdict,jobQ,youQ,...extra});
+const JOBS = [
+ {id:1,title:'Junior Software Engineer',company:'Brightline Health',loc:'Remote (US)',source:'Greenhouse',label:'Strong',role:'target',posted:'2 h ago',isNew:true,searches:[1],
+  summary:'Target role. 5 of 6 must-haves met, 1 partial.',
+  checklist:[C('JavaScript / TypeScript','skill',true,'met','Experience with TypeScript and modern JavaScript','Built a budgeting app in TypeScript and React'),
+   C('React','skill',true,'met','You have built UIs in React','React, Node.js, PostgreSQL'),
+   C('0–2 years professional experience','experience',true,'met','0–2 years of professional experience','Software Developer Intern, 2025 (internship)',{note:'Internships are listed separately; the posting allows 0 years.'}),
+   C('SQL databases','skill',true,'partial','Comfortable writing SQL against Postgres in production','PostgreSQL (coursework)',{note:'Shown in coursework, not in a production setting.'}),
+   C('Bachelor’s in CS or related','credential',true,'met','BS in Computer Science or related field','B.S. Computer Science, Ohio State, 2025'),
+   C('Clear communicator','soft',false,'met','Clear written communication','Wrote team docs for capstone',{note:'Soft traits are shown but never count.'}),
+  ], applied:false},
+ {id:2,title:'Frontend Developer I',company:'Copperleaf',loc:'Austin, TX · Hybrid',source:'Lever',label:'Good',role:'target',posted:'5 h ago',isNew:true,searches:[1],
+  summary:'Target role. All must-haves met or partial; 2 partial.',
+  checklist:[C('React','skill',true,'met','Strong React fundamentals','React, Node.js, PostgreSQL'),
+   C('CSS / accessibility','skill',true,'partial','Deep knowledge of CSS and WCAG','Responsive layouts in capstone project',{fromProfile:true}),
+   C('Testing (Jest/Vitest)','skill',true,'partial','Write unit tests with Jest or Vitest','Added Vitest tests to budgeting app'),
+   C('Hybrid in Austin','location',true,'unknown','Hybrid, 2 days a week in Austin','Acceptable places: Remote (US), Columbus OH',{note:'Your Profile doesn’t list Austin. Shown, not hidden.'})]},
+ {id:3,title:'Associate Full-Stack Engineer',company:'Northwind Labs',loc:'Remote',source:'Remotive',attribution:'Remotive',label:'Good',role:'target',posted:'1 day ago',isNew:true,searches:[1],
+  summary:'Target role. 1 requirement couldn’t be verified.',
+  checklist:[C('Node.js','skill',true,'met','Node.js and Express APIs','Express REST API for budgeting app'),
+   C('Cloud (AWS or GCP)','skill',true,'unknown','Some exposure to AWS or GCP','“Deployed to AWS Lambda”',{unverified:true,note:'Quote not found in your Resume after one retry. Treated as unknown; never hides a job.'}),
+   C('1+ year experience','experience',true,'partial','1+ years building web apps','Internship, 6 months',{note:'Up to 1 year short → partial.'})]},
+ {id:4,title:'Software Engineer, New Grad',company:'Halcyon Data',loc:'New York, NY or Remote?',source:'Ashby',label:'Stretch',role:'target',posted:'2 days ago',isNew:true,searches:[1],checkLocation:true,
+  summary:'1 must-have not met. Location unclear.',
+  checklist:[C('Python','skill',true,'not','Proficient in Python','—'),
+   C('Data structures & algorithms','skill',true,'met','Strong CS fundamentals','B.S. Computer Science'),
+   C('Location','location',true,'unknown','Based in NYC; remote considered for exceptional candidates','Remote (US)',{note:'Check location: the listing is ambiguous.'})]},
+ {id:5,title:'React Developer (Contract)',company:'Pinecrest Media',loc:'Remote',source:'RemoteOK',attribution:'RemoteOK',label:'Stretch',role:'related',posted:'3 days ago',searches:[1],
+  summary:'Related role (contract). More partial than met.',
+  checklist:[C('React Native','skill',true,'partial','React Native for iOS/Android','React (web only)'),C('Redux','skill',true,'partial','Redux Toolkit','State with React context'),C('Figma','skill',false,'met','Work from Figma files','Figma (class project)')]},
+ {id:6,title:'IT Specialist (Application Software)',company:'U.S. Department of Example',loc:'Columbus, OH',source:'USAJobs',label:'Stretch',role:'related',posted:'4 days ago',isNew:true,searches:[2],checkThis:true,
+  summary:'Related role. Listing contradicts itself on grade and years.',
+  checklist:[C('Specialized experience','experience',true,'not','1 year of specialized experience equivalent to GS-9','Internship, 6 months'),C('U.S. citizenship','eligibility',true,'unknown','U.S. citizenship required','—',{note:'Eligibility isn’t in Phase 1 Profiles; always unknown.'})]},
+ {id:7,title:'Software Engineer II',company:'Lumen Freight',loc:'Chicago, IL',source:'SmartRecruiters',label:'Unlikely',role:'target',posted:'5 days ago',searches:[],
+  summary:'2 must-haves not met; 3 years short.',
+  checklist:[C('3+ years professional experience','experience',true,'not','3+ years shipping production software','0 professional years'),C('Kubernetes','skill',true,'not','Run services on Kubernetes','—')]},
+ {id:8,title:'Web Developer',company:'Tidewater Credit Union',loc:'Remote (US)',source:'Greenhouse',label:null,role:'target',posted:'20 min ago',isNew:true,searches:[1],summary:'Not scored yet.',checklist:[]},
+ {id:9,title:'Junior Data Engineer',company:'Orchard Analytics',loc:'Remote',source:'Lever',label:'Good',role:'related',posted:'6 days ago',searches:[],
+  summary:'Related role. Scored before your Profile changed.',stale:true,
+  checklist:[C('SQL','skill',true,'met','Strong SQL','PostgreSQL'),C('Python','skill',true,'partial','Python for ETL','Python (one course)',{fromProfile:true})]},
+];
+const NOT_FOR_YOU = [
+ {id:10,title:'Software Engineer',company:'Granite Systems',loc:'Seattle, WA',source:'Greenhouse',reason:'Location conflict',quote:'Must work on-site in Seattle, five days a week.'},
+ {id:11,title:'Senior Frontend Engineer',company:'Copperleaf',loc:'Remote',source:'Lever',reason:'Hidden by your Profile filters: senior title',quote:'(title) Senior Frontend Engineer',byCode:true},
+];
+const STAGES = ['Saved','Applied','Interviewing','Offer','Rejected','Withdrawn'];
+let APPS = [
+ {id:1,jobId:2,stage:'Saved',updated:'today',frozen:false,timeline:[['today','Stage → Saved']]},
+ {id:2,jobId:1,stage:'Applied',updated:'3 days ago',frozen:true,resume:'Sam_Rivera_2026.pdf',timeline:[['Nov 25','Stage → Applied'],['Nov 24','Note: referral from Jamie on LinkedIn'],['Nov 24','Stage → Saved']]},
+ {id:3,custom:{title:'Developer Apprentice',company:'Maple Street Co-op',loc:'Columbus, OH',link:'https://example.com/jobs/42'},stage:'Interviewing',updated:'yesterday',frozen:true,timeline:[['Nov 27','Stage → Interviewing'],['Nov 27','Note: phone screen Tue 10am'],['Nov 18','Stage → Applied']]},
+ {id:4,jobId:9,stage:'Offer',updated:'Nov 20',frozen:true,timeline:[['Nov 20','Stage → Offer'],['Nov 12','Stage → Interviewing'],['Nov 3','Stage → Applied']]},
+ {id:5,custom:{title:'QA Analyst',company:'Riverbend Insurance',loc:'Remote',link:''},stage:'Rejected',updated:'Nov 14',frozen:true,timeline:[['Nov 14','Stage → Rejected'],['Oct 30','Stage → Applied']]},
+ {id:6,jobId:5,stage:'Withdrawn',updated:'Nov 10',frozen:true,timeline:[['Nov 10','Stage → Withdrawn'],['Nov 10','Note: contract only, not for me'],['Nov 6','Stage → Applied']]},
+];
+// ───────────────────────── state ─────────────────────────
+const P = new URLSearchParams(location.search);
+const S = {variant:P.get('variant')||'A', mode:P.get('mode')||'real', route:location.hash.slice(1)||'', setup:0, liveLeft:3, sel:1, filter:'all', search:null, drawer:null, rejected:false};
+function save(){const u=new URL(location);u.searchParams.set('variant',S.variant);u.searchParams.set('mode',S.mode);u.hash=S.route;history.replaceState(null,'',u)}
+function go(r){S.route=r;S.drawer=null;render()}
+function setMode(m){S.mode=m;S.route=m==='signedout'?'landing':m==='new'?'setup':'';S.setup=0;render()}
+function cycle(d){const k=Object.keys(VARIANTS);S.variant=k[(k.indexOf(S.variant)+d+k.length)%k.length];render()}
+document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select,[contenteditable]'))return;if(e.key==='ArrowLeft')cycle(-1);if(e.key==='ArrowRight')cycle(1);if(e.key==='Escape'&&S.drawer){S.drawer=null;render()}});
+const job = id => JOBS.find(j=>j.id===id)||NOT_FOR_YOU.find(j=>j.id===id);
+const isDemo = () => S.mode==='demo';
+const me = () => isDemo()?'Sam Rivera (sample)':'You';
+// ───────────────────────── shared pieces ─────────────────────────
+const pill = l => l?`<span class="pill L-${l}">${l}</span>`:`<span class="pill L-None">Not scored yet</span>`;
+const flags = j => [j.checkLocation&&'<span class="flag">Check location</span>',j.checkThis&&'<span class="flag">Check this</span>',j.stale&&'<span class="flag">Scored before your Profile changed</span>',j.isNew&&'<span class="tag">New</span>'].filter(Boolean).join(' ');
+const srcLine = j => `<span class="small muted">${j.source} · ${j.posted||''}</span>${j.attribution?` <span class="attrib">Jobs by <a>${j.attribution}</a></span>`:''}`;
+const vMark = {met:'✔ Met',partial:'◐ Partial',not:'✘ Not met',unknown:'? Unknown'};
+const vCls = {met:'v-met',partial:'v-partial',not:'v-not',unknown:'v-unknown'};
+function demoBanner(){ if(!isDemo())return'';
+  return `<div class="demo-banner"><b>Demo Account</b><span>Fictional junior developer · deleted in <b>17 h 42 m</b></span>
+  <span>Live Matches left: <b>${S.liveLeft} of 5</b></span><span class="grow"></span>
+  <button onclick="if(confirm('Reset demo? Your edits are replaced with fresh sample data. Live Matches don’t refill.')){S.route='';render()}">Reset demo</button>
+  <button onclick="if(confirm('Signing in with Google deletes this demo. Nothing carries over.'))setMode('signedout')">Sign in with Google</button></div>`}
+function matchDetail(j){
+  if(!j) return '<p class="muted">Pick a job.</p>';
+  const app = APPS.find(a=>a.jobId===j.id);
+  const real = isDemo() && j.id===8;
+  return `<div class="row"><h1 class="grow" style="margin:0">${j.title}</h1>${pill(j.label)}</div>
+  <div class="row" style="margin:4px 0 10px"><b>${j.company}</b><span class="muted">· ${j.loc}</span> ${flags(j)}</div>
+  <div class="row" style="margin-bottom:12px">${srcLine(j)}<span class="grow"></span>
+    <a href="#" onclick="event.preventDefault()">Open original ↗</a>
+    ${app?`<button onclick="go('app/${app.id}')">Application: ${app.stage} →</button>`:`<button class="primary" onclick="addApp(${j.id})">Save as Application</button>`}
+    <button onclick="if(confirm('Hide this job? (Undo in Settings.)\\n\\nAlso hide all jobs from ${j.company}?'))go('')">Hide</button></div>
+  ${j.label===null?`<div class="card">${isDemo()?(real?`<p>This is a real fetched job. <b>Score this job</b> runs a live Match (${S.liveLeft} of 5 left).</p><button class="primary" ${S.liveLeft?'':'disabled'} onclick="S.liveLeft--;Object.assign(job(${j.id}),{label:'Good',summary:'Scored live just now.',checklist:JOBS[1].checklist});render()">Score this job</button>`:'<p>Not scored in the demo.</p>'):'<p>Scoring… it will appear within the hour, or right away now that you opened it.</p><button onclick="Object.assign(job('+j.id+'),{label:\'Good\',summary:\'Scored on open.\',checklist:JOBS[1].checklist});render()">(simulate score)</button>'}</div>`:
+  `<p><b>${j.summary||''}</b></p>
+  <table><tr><th>Requirement</th><th>Verdict</th><th>Evidence</th></tr>
+  ${j.checklist.map(c=>`<tr><td>${c.req}<div class="small muted">${c.kind}${c.must?' · must-have':' · nice to have'}</div></td>
+   <td class="${vCls[c.verdict]}">${c.unverified?'? Couldn’t verify':vMark[c.verdict]}</td>
+   <td><div class="q">Job: <b>“${c.jobQ}”</b></div><div class="q">${c.fromProfile?'<span class="tag">From your Profile</span> ':'Resume: '}<b>${c.youQ}</b></div>${c.note?`<div class="small muted">${c.note}</div>`:''}</td></tr>`).join('')}
+  </table>
+  <p class="small muted">Label rules: Unlikely = unrelated work, 2+ not met, or 2+ years short · Stretch = 1 not met, more partial than met, or mostly unknown · Good = otherwise · Strong = Good + target role + ≤1 partial. Judged from ${isDemo()?'the sample Primary Resume':'your Primary Resume: <a onclick="go(\'resumes\')">Resume_2026.pdf</a>'}.</p>`}
+  <h3>Description</h3><p class="muted small">(Full Job Listing text here.) Lorem ipsum responsibilities…</p>`}
+function addApp(jobId){const id=APPS.length+1;APPS.unshift({id,jobId,stage:'Saved',updated:'just now',frozen:false,timeline:[['just now','Stage → Saved']]});go('app/'+id)}
+function jobRow(j,onclick,on){return `<div class="A-item ${on?'on':''}" onclick="${onclick}"><div class="row"><b class="grow">${j.title}</b>${pill(j.label)}</div>
+  <div class="small">${j.company} · ${j.loc}</div><div class="small muted">${j.summary||''}</div><div style="margin-top:3px">${flags(j)}</div></div>`}
+function visibleJobs(){let js=JOBS;if(S.filter==='new')js=js.filter(j=>j.isNew);if(typeof S.filter==='number')js=js.filter(j=>j.searches.includes(S.filter));return js}
+function notForYou(){return `<h2>Probably not for you</h2><p class="small muted">Kept visible so you can check the reason. Only code filters hide jobs; AI-found conflicts land here.</p>
+  ${NOT_FOR_YOU.map(j=>`<div class="card" style="margin-bottom:8px"><div class="row"><b class="grow">${j.title} · ${j.company}</b><span class="tag">${j.reason}</span></div><div class="q">${j.byCode?'Profile filter':'Job'}: <b>${j.quote}</b></div></div>`).join('')}`}
+// ───────────────────────── screens shared by all variants ─────────────────────────
+function searchScreen(){
+  return `<h1>Search</h1><div class="card"><div class="row">
+   <input class="grow" style="width:auto;flex:3" placeholder="Keywords: e.g. junior developer" value="junior developer">
+   <input style="width:auto;flex:2" placeholder="Place" value="Remote (US)">
+   <select style="width:auto"><option>Any work mode</option><option>Remote</option><option>Hybrid</option><option>On-site</option></select>
+   <select style="width:auto"><option>Posted any time</option><option>Last 7 days</option><option>Last 14 days</option></select>
+   <button class="primary" onclick="S.search=1;render()">Search</button></div>
+   <p class="small muted">Searches the Job Listings already stored from all sources${isDemo()?' (real fetched listings, plus the sample ones)':''}. Results are Matched against your Profile.</p></div>
+   ${S.search?`<div class="row" style="margin:12px 0"><b class="grow">6 results</b><button onclick="alert('Saved Search created. It reruns after every fetch and shows “N new since your last visit”.')">Save this search</button></div>
+   ${JOBS.slice(0,6).map(j=>`<div class="card" style="margin-bottom:6px;cursor:pointer" onclick="openJob(${j.id})"><div class="row"><b class="grow">${j.title} · ${j.company}</b>${pill(j.label)}</div><div class="small">${j.loc} ${flags(j)}</div>${srcLine(j)}</div>`).join('')}`:''}
+   <h2>Saved Searches</h2>${SEARCHES.map(s=>`<div class="card" style="margin-bottom:6px"><div class="row"><b class="grow">${s.name}</b>${s.newCount?`<span class="count">${s.newCount} new</span>`:''}<button onclick="S.filter=${s.id};go(S.variant==='A'?'':'jobs')">View</button><button onclick="alert('Edit: name, keywords, places, work modes, posted within')">Edit</button></div><div class="small muted">${s.kw} · ${s.places} · ${s.modes} · ${s.within}</div></div>`).join('')}
+   <p class="small"><a onclick="alert('Add a Job Listing by hand: title, company, location, link, pasted description. ${isDemo()?'Not scored in the demo.':'Scored like any other.'}')">+ Add a job you found elsewhere</a> · <a onclick="alert('Suggest a company: paste a Greenhouse / Lever / Ashby / SmartRecruiters board link or type the name. Added to the shared Watched Companies list (max 300).')">+ Suggest a company to watch</a></p>`}
+function appDetail(a){
+  const j=a.jobId?job(a.jobId):a.custom;
+  return `<p><a onclick="go('apps')">← Applications</a></p><div class="row"><h1 class="grow" style="margin:0">${j.title}</h1>${a.jobId?pill(j.label):'<span class="tag">Added by hand</span>'}</div>
+  <div class="muted" style="margin:4px 0 12px">${j.company} · ${j.loc}</div>
+  <div class="card"><div class="row"><label>Stage</label><select style="width:auto" onchange="a=APPS.find(x=>x.id===${a.id});a.timeline.unshift(['just now','Stage → '+this.value]);a.stage=this.value;if(this.value!=='Saved')a.frozen=true;render()">${STAGES.map(s=>`<option ${s===a.stage?'selected':''}>${s}</option>`).join('')}</select>
+  <span class="grow"></span><label class="small muted">Resume sent</label><select style="width:auto"><option>${a.resume||'—'}</option></select></div>
+  <p class="small muted">${a.frozen?'Match and job text frozen when this reached Applied, so they won’t change if the listing does.':'The Match keeps updating while Saved; it freezes at Applied.'}</p></div>
+  <h2>Timeline</h2><div class="row"><input class="grow" style="width:auto" placeholder="Add a note…"><button>Add note</button></div>
+  <table style="margin-top:8px">${a.timeline.map(t=>`<tr><td class="small muted" style="width:90px">${t[0]}</td><td>${t[1]}</td><td style="width:60px" class="small"><a>edit</a></td></tr>`).join('')}</table>
+  ${a.jobId?`<h2>Match at the time</h2><div class="card">${matchDetail(j)}</div>`:''}
+  <p class="small"><a onclick="if(confirm('Delete this Application?${a.custom?' The job you added by hand is deleted too.':''}'))go('apps')">Delete Application</a></p>`}
+function appsTable(){return `<div class="row"><h1 class="grow">Applications</h1><button onclick="alert('Add an Application for a job found elsewhere: title, company, link, description (optional).')">+ Add a job you found elsewhere</button></div>
+  <table><tr><th>Job</th><th>Stage</th><th>Match</th><th>Updated</th></tr>${APPS.map(a=>{const j=a.jobId?job(a.jobId):a.custom;return `<tr style="cursor:pointer" onclick="go('app/${a.id}')"><td><b>${j.title}</b><div class="small muted">${j.company}</div></td><td>${a.stage}</td><td>${a.jobId?pill(j.label):'<span class="tag">Added by hand</span>'}</td><td class="small muted">${a.updated}</td></tr>`}).join('')}</table>`}
+function profileScreen(){return `<h1>Profile</h1>
+  <div class="note">${isDemo()?'This is the sample Profile. You can edit it; later Matches use your edits, earlier ones show “Scored before your Profile changed”.':'Editing target titles, level, or places re-scores your Matches (newest first, within your AI limit).'}</div>
+  <div class="card"><h3>What you’re looking for</h3>
+  <div class="row"><div class="grow"><div class="small muted">Target titles</div>Junior Software Engineer, Frontend Developer, Full-Stack Developer</div><div class="grow"><div class="small muted">Level</div>Entry</div></div>
+  <div class="row" style="margin-top:8px"><div class="grow"><div class="small muted">Home</div>Columbus, OH</div><div class="grow"><div class="small muted">Work modes · places</div>Remote (US); Hybrid/On-site within 50 mi</div><div class="grow"><div class="small muted">Related roles · job types</div>Allowed · Full-time</div></div></div>
+  <div class="card" style="margin-top:10px"><h3>Experience <span class="small muted">(1.0 professional years · internships listed separately)</span></h3>
+  <table><tr><td><b>Software Developer Intern</b>, Acme Logistics<div class="small muted">Jun–Dec 2025 · internship</div></td><td class="small"><a>edit</a></td></tr>
+  <tr><td><b>IT Help Desk Technician</b>, Ohio State<div class="small muted">2023 – 2024 (approximate) · professional</div></td><td class="small"><a>edit</a></td></tr></table>
+  <h3>Skills</h3><div class="row">${['TypeScript','React','Node.js','PostgreSQL','Python (from your Profile)','Figma'].map(s=>`<span class="tag">${s}</span>`).join('')}</div>
+  <h3>Projects</h3><div class="small">Budgeting app — TypeScript, React, Express, Postgres</div>
+  <h3>Education · certifications</h3><div class="small">B.S. Computer Science, Ohio State, 2025 · CompTIA A+</div></div>
+  <p class="small"><a onclick="go('resumes')">Resumes →</a></p>`}
+function resumesScreen(){return `<div class="row"><h1 class="grow">Resumes</h1><button class="primary" ${isDemo()?'disabled title="Uploads are off in the demo"':''} onclick="alert('Upload PDF/DOCX or paste text (4 MB, 10 Resumes, 5 parses a day).')">Upload or paste</button></div>
+  ${isDemo()?'<p class="small muted">Uploads are off in the demo. Sign in with an invite to use your own Resume.</p>':''}
+  <div class="card" style="margin-bottom:8px"><div class="row"><b class="grow">Resume_2026.pdf</b><span class="tag">Primary Resume</span></div><div class="small muted">Uploaded Nov 2 · Profile created from this Resume · <a>view redacted copy</a> · <a>delete</a></div></div>
+  ${isDemo()?'':`<div class="card"><div class="row"><b class="grow">Resume_frontend_focus.docx</b><button onclick="alert('Make Primary: all Matches get re-scored against this Resume.')">Make Primary</button></div>
+  <div class="small muted">Uploaded Nov 26 · <span class="flag">Not used to update your Profile yet</span></div>
+  <div style="margin-top:8px"><button onclick="go('review-update')">Update Profile from this Resume</button></div></div>`}`}
+function reviewUpdate(){return `<p><a onclick="go('resumes')">← Resumes</a></p><h1>Update Profile from this Resume</h1>
+  <p class="muted">Resume_frontend_focus.docx · Tick what to add. Nothing is removed, and your preferences aren’t touched.</p>
+  <div class="card">${[['Add skill','Vitest','“Added Vitest tests to the budgeting app”'],['Add skill','Tailwind CSS','“styled with Tailwind CSS”'],['Change entry','Software Developer Intern: end date Dec 2025 → Jan 2026','“Jun 2025 – Jan 2026”'],['Add project','Portfolio site','“Personal portfolio site (Astro)”']].map(r=>`<label class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><input type="checkbox" checked style="width:auto"><span class="tag">${r[0]}</span><b>${r[1]}</b><span class="q">${r[2]}</span></label>`).join('')}
+  <div class="row" style="margin-top:10px"><button class="primary" onclick="alert('Profile updated. This Resume now shows “Profile updated from this Resume · Nov 28” and the button is disabled.');go('resumes')">Apply selected</button><button onclick="go('resumes')">Close (come back later, no second AI call)</button></div></div>`}
+function settingsScreen(){return `<h1>Settings</h1>
+  <div class="card"><h3>AI usage this month</h3><div>${isDemo()?`Live Matches: ${5-S.liveLeft} of 5 used`:'$0.42 of $1.00'}</div><div class="small muted">At the limit, new jobs show “Not scored yet” until the month resets.</div></div>
+  <div class="card" style="margin-top:10px"><h3>Hidden</h3><div class="row"><span class="grow">Company: Lumen Freight</span><a>Undo</a></div><div class="row"><span class="grow">Job: Data Analyst · Orchard Analytics</span><a>Undo</a></div></div>
+  <div class="card" style="margin-top:10px"><h3>Account</h3>${isDemo()?'<p class="small">Demo Accounts are deleted automatically after 24 hours.</p>':`<div class="small muted">Signed in with Google</div><div class="row" style="margin-top:8px"><button>Sign out</button><button onclick="confirm('Permanently delete your Profile, Resumes, Saved Searches, Matches, Applications, and jobs you added by hand?')">Delete account…</button></div>`}</div>
+  <p class="small"><a onclick="go('howitworks')">How it works (public page)</a></p>`}
+function howItWorks(){return `<div class="wrap"><p><a onclick="go(S.mode==='signedout'?'landing':'')">← Back</a></p><h1>How it works</h1>
+  <p class="muted">Public page. No personal data. Proof the pipeline runs.</p>
+  <div class="grid3"><div class="card"><div class="small muted">Last fetch</div><b>Today 12:04 UTC</b><div class="small"><a>View the GitHub Actions run ↗</a></div></div>
+  <div class="card"><div class="small muted">Active Job Listings</div><b>8,412</b> <span class="small muted">(+312 new today)</span></div>
+  <div class="card"><div class="small muted">Matches scored this month</div><b>2,907</b></div></div>
+  <h2>Per source</h2><table><tr><th>Source</th><th>Active</th><th>New today</th><th>Status</th></tr>
+  ${[['Greenhouse (64 companies)',3910,140,'ok'],['Lever (21)',1102,41,'ok'],['Ashby (12)',640,22,'ok'],['SmartRecruiters (6)',488,10,'1 board failed'],['USAJobs',1830,61,'ok'],['Remotive',290,25,'ok'],['RemoteOK',152,13,'ok']].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="small">${r[3]}</td></tr>`).join('')}</table>
+  <p class="small muted">Remote jobs from <a>Remotive</a> and <a>RemoteOK</a>, credited with links as their terms require.</p>
+  <h2>Pipeline</h2><div class="pipe"><div>GitHub Actions, every 6 h</div>→<div>Fetch boards</div>→<div>Clean up, merge duplicates, close missing</div>→<div>Profile filters (code)</div>→<div>Haiku checklist (batched)</div>→<div>Verify quotes (code)</div>→<div>Label rules (code)</div></div>
+  <p><a>Source code on GitHub ↗</a></p></div>`}
+// ───────────────────────── signed out + setup ─────────────────────────
+function landing(){return `<div class="wrap" style="max-width:640px;padding-top:60px"><h1 style="font-size:28px">Jobs that fit you, ranked and tracked.</h1>
+  <p class="muted">Finds Job Listings from company job boards, labels each by how well your Resume matches (with the evidence), and tracks your Applications.</p>
+  <div class="row" style="margin:20px 0"><button class="primary" onclick="setMode('demo')">Try the demo (no signup)</button><button onclick="S.rejected?setMode('new'):(S.rejected=true,render())">Sign in with Google</button></div>
+  ${S.rejected?`<div class="note">Signup is invite-only. <b>stranger@gmail.com</b> isn’t on the list. <a onclick="setMode('demo')">Try the demo</a> · <a onclick="setMode('new')">(prototype: pretend invited)</a></div>`:''}
+  <p class="small muted">The demo is a private copy with a fictional junior developer, deleted after 24 hours. <a onclick="go('howitworks')">How it works</a></p></div>`}
+function setup(){const st=S.setup;const steps=`<div class="stepper">${[0,1,2,3].map(i=>`<span class="${i<=st?'on':''}"></span>`).join('')}</div>`;
+  const body=[
+  `<h1>Welcome. Start with your Resume.</h1><p class="muted">We read it to build your Profile, then score jobs against it. Contact details we can detect are removed before any AI sees it.</p>
+   <div class="grid3"><div class="card"><b>Upload</b><p class="small muted">PDF or DOCX, up to 4 MB</p><button class="primary" onclick="S.setup=1;render()">Choose file</button></div>
+   <div class="card"><b>Paste text</b><p class="small muted">Paste the full Resume</p><button onclick="S.setup=1;render()">Paste</button></div>
+   <div class="card"><b>No Resume yet</b><p class="small muted">Fill in your Profile by hand. You’ll get Loose Matches (Possible / Unlikely) until you add one.</p><button onclick="S.setup=2;S.byHand=1;render()">Fill in by hand</button></div></div>`,
+  `<h1>Reading your Resume…</h1><p class="muted">Extracting text → removing contact details → pre-filling your Profile (every fact must quote your Resume).</p>
+   <p><button class="primary" onclick="S.setup=2;S.byHand=0;render()">(simulate done)</button> <button onclick="alert('We couldn’t read this file. Paste the text or upload another.')">(simulate unreadable file)</button></p>`,
+  `<h1>Check your Profile</h1><p class="muted">${S.byHand?'Fill in what you can. Only the highlighted fields are required.':'Pre-filled from your Resume. Hover a fact to see its quote. Only the highlighted fields are required; nothing is saved until you press Save.'}</p>
+   <div class="card">
+   <div class="field required"><label><span class="req">*</span> Target titles ${S.byHand?'':'(suggested)'}</label><input value="${S.byHand?'':'Junior Software Engineer, Frontend Developer'}"></div>
+   <div class="field required"><label><span class="req">*</span> Level ${S.byHand?'':'(suggested)'}</label><select><option>Entry</option><option>Mid</option><option>Senior</option><option>Lead / manager</option></select></div>
+   <div class="field required"><label><span class="req">*</span> Home location (city, state)</label><input value="${S.byHand?'':'Columbus, OH'}"></div>
+   <div class="field required"><label><span class="req">*</span> Work modes and acceptable places</label><div class="row"><label><input type="checkbox" style="width:auto"> Remote</label><label><input type="checkbox" style="width:auto"> Hybrid</label><label><input type="checkbox" style="width:auto"> On-site</label><input class="grow" style="width:auto" placeholder="Places, e.g. within 50 mi, Chicago, Remote (US)"></div></div>
+   <div class="row"><div class="field grow"><label>Related roles allowed</label><select><option>Yes</option><option>No</option></select></div><div class="field grow"><label>Job types</label><input value="Full-time"></div></div>
+   <h3>From your Resume ${S.byHand?'(add by hand)':''}</h3>
+   ${S.byHand?'<p class="small muted">Experience, skills, education, certifications, projects: add rows.</p>':`<table><tr><td>Software Developer Intern, Acme Logistics · Jun–Dec 2025 · internship</td><td class="q">“Software Developer Intern … June 2025 – December 2025”</td></tr><tr><td>Skills: TypeScript, React, Node.js, PostgreSQL</td><td class="q">“Skills: TypeScript, React, Node.js, PostgreSQL”</td></tr><tr><td>B.S. Computer Science, Ohio State, 2025</td><td class="q">“B.S. in Computer Science”</td></tr></table><p class="small muted">2 facts were dropped because no matching quote was found.</p>`}
+   <div class="row" style="margin-top:12px"><button class="primary" onclick="S.setup=3;render()">Save Profile</button></div></div>`,
+  `<h1>You’re set up.</h1><p class="muted">Scoring your first 20 Matches now; the rest arrive within the hour. Next: add a Saved Search so new jobs come to you after each fetch.</p>
+   <div class="row"><button class="primary" onclick="S.mode='real';S.route='search';render()">Create a Saved Search</button><button onclick="S.mode='real';S.route='';render()">See my Matches</button></div>`][st];
+  return `<div class="wrap" style="max-width:820px;padding-top:30px">${steps}${body}</div>`}
+// ───────────────────────── VARIANT A: Inbox (3 panes) ─────────────────────────
+function VariantA(){
+  const r=S.route; const nav=(k,label,extra='')=>`<a class="${(r===k||(k===''&&r.startsWith('job')))?'on':''}" onclick="${k===''?`S.filter='all';`:''}go('${k}')">${label}${extra}</a>`;
+  const side=`<div class="A-side"><div class="brand">Job Search <span class="tag">A</span></div>
+   ${nav('','All Matches',`<span class="small muted">${JOBS.length}</span>`)}
+   <div class="sec">Saved Searches</div>
+   ${SEARCHES.map(s=>`<a class="${S.filter===s.id&&!r?'on':''}" onclick="S.filter=${s.id};go('')">${s.name}${s.newCount?`<span class="count">${s.newCount}</span>`:''}</a>`).join('')}
+   <a class="small muted" onclick="go('search')">+ Search / new Saved Search</a>
+   <div class="sec">Track</div>${nav('apps','Applications',`<span class="small muted">${APPS.length}</span>`)}
+   <div class="sec">You</div>${nav('profile','Profile')}${nav('resumes','Resumes')}${nav('settings','Settings')}${nav('notforyou','Probably not for you',`<span class="small muted">${NOT_FOR_YOU.length}</span>`)}</div>`;
+  let main;
+  if(r===''||r.startsWith('job')){const js=visibleJobs();if(r.startsWith('job'))S.sel=+r.split('/')[1];
+    main=`<div class="A-list"><div style="padding:10px 12px" class="small muted">${typeof S.filter==='number'?SEARCHES.find(s=>s.id===S.filter).name+' · ':''}Sorted by label, then target role, fewest missed, newest</div>${js.map(j=>jobRow(j,`go('job/${j.id}')`,j.id===S.sel)).join('')}</div><div class="A-detail">${matchDetail(job(S.sel))}</div>`}
+  else main=`<div class="A-full">${screenFor(r)}</div>`;
+  return demoBanner()+`<div class="A-shell">${side}${main}</div>`}
+// ───────────────────────── VARIANT B: Pipeline (board is home) ─────────────────────────
+function VariantB(){
+  const r=S.route; const tabs=[['','Pipeline'],['jobs','Matches'],['search','Search'],['profile','Profile'],['resumes','Resumes'],['settings','Settings']];
+  const top=`<div class="topnav"><span class="brand">Job Search <span class="tag">B</span></span>${tabs.map(([k,l])=>`<a class="${r===k?'on':''}" onclick="go('${k}')">${l}${k==='jobs'?` <span class="count">${JOBS.filter(j=>j.isNew).length} new</span>`:''}</a>`).join('')}</div>`;
+  let main;
+  if(r===''){main=`<div class="row"><h1 class="grow">Pipeline</h1><button onclick="go('jobs')">Find more Matches →</button><button onclick="alert('Add a job found elsewhere')">+ Add a job you found elsewhere</button></div>
+    <div class="board">${STAGES.map(st=>`<div class="col"><h3>${st} <span class="muted">${APPS.filter(a=>a.stage===st).length}</span></h3>
+     ${st==='Saved'?`<div class="mini" style="border-style:dashed" onclick="go('jobs')"><div class="small"><b>${JOBS.filter(j=>j.isNew).length} new Matches</b> waiting</div><div class="small muted">Top: ${JOBS[0].title} · ${pill('Strong')}</div></div>`:''}
+     ${APPS.filter(a=>a.stage===st).map(a=>{const j=a.jobId?job(a.jobId):a.custom;return `<div class="mini" onclick="go('app/${a.id}')"><b class="small">${j.title}</b><div class="small muted">${j.company}</div><div class="row" style="margin-top:3px">${a.jobId?pill(j.label):'<span class="tag">by hand</span>'}<span class="small muted">${a.updated}</span></div></div>`}).join('')}</div>`).join('')}</div>
+    <p class="small muted">Drag cards between columns to change Stage (each move is a dated Stage change).</p>`}
+  else if(r==='jobs'){main=`<div class="row"><h1 class="grow">Matches</h1><select style="width:auto" onchange="S.filter=this.value==='all'||this.value==='new'?this.value:+this.value;render()"><option value="all">All</option><option value="new" ${S.filter==='new'?'selected':''}>New since last visit</option>${SEARCHES.map(s=>`<option value="${s.id}" ${S.filter===s.id?'selected':''}>${s.name} (${s.newCount} new)</option>`).join('')}</select></div>
+    ${['Strong','Good','Stretch','Unlikely',null].map(l=>{const js=visibleJobs().filter(j=>j.label===l);return js.length?`<h2>${l||'Not scored yet'} <span class="muted">${js.length}</span></h2><div class="grid3">${js.map(j=>`<div class="card" style="cursor:pointer" onclick="go('job/${j.id}')"><div class="row"><b class="grow">${j.title}</b>${pill(j.label)}</div><div class="small">${j.company} · ${j.loc}</div><div class="small muted" style="margin:4px 0">${j.summary}</div>${flags(j)}<div class="row" style="margin-top:8px"><button class="primary" onclick="event.stopPropagation();addApp(${j.id})">Save</button><button onclick="event.stopPropagation()">Hide</button></div></div>`).join('')}</div>`:''}).join('')}
+    <details style="margin-top:16px"><summary>Probably not for you (${NOT_FOR_YOU.length})</summary>${notForYou()}</details>`}
+  else if(r.startsWith('job/')) main=`<p><a onclick="go('jobs')">← Matches</a></p>`+matchDetail(job(+r.split('/')[1]));
+  else main=screenFor(r);
+  return demoBanner()+top+`<div class="wrap">${main}</div>`}
+// ───────────────────────── VARIANT C: Today (dashboard + drawer) ─────────────────────────
+function VariantC(){
+  const r=S.route; const tabs=[['','Today'],['jobs','Jobs'],['apps','Applications'],['profile','Profile'],['settings','Settings']];
+  const top=`<div class="topnav"><span class="brand">Job Search <span class="tag">C</span></span>${tabs.map(([k,l])=>`<a class="${r===k?'on':''}" onclick="go('${k}')">${l}</a>`).join('')}<span class="grow"></span><input style="width:220px" placeholder="Search stored jobs…" onkeydown="if(event.key==='Enter'){S.search=1;go('search')}"></div>`;
+  let main;
+  if(r===''){const fresh=JOBS.filter(j=>j.isNew);
+    main=`<h1>Good afternoon${isDemo()?', Sam':''}</h1><p class="muted">Last fetch 12:04 · ${fresh.length} new jobs since your last visit</p>
+    <div class="dash"><div>
+     ${SEARCHES.map(s=>{const js=JOBS.filter(j=>j.isNew&&j.searches.includes(s.id));return `<div class="card" style="margin-bottom:12px"><div class="row"><b class="grow">${s.name}</b><span class="count">${js.length} new</span><a onclick="S.filter=${s.id};go('jobs')">all →</a></div>
+       ${js.map(j=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line);cursor:pointer" onclick="openJob(${j.id})">${pill(j.label)}<span class="grow"><b>${j.title}</b> <span class="small muted">· ${j.company} · ${j.loc}</span></span>${flags(j).replace('<span class="tag">New</span>','')}</div>`).join('')||'<div class="small muted">Nothing new.</div>'}</div>`}).join('')}
+     <div class="card"><div class="row"><b class="grow">Best Matches outside your Saved Searches</b></div>${JOBS.filter(j=>!j.searches.length&&j.label).map(j=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line);cursor:pointer" onclick="openJob(${j.id})">${pill(j.label)}<span class="grow">${j.title} <span class="small muted">· ${j.company}</span></span></div>`).join('')}</div>
+    </div><div>
+     <div class="card"><b>Needs attention</b>
+      <div class="small" style="padding:6px 0;border-top:1px solid var(--line);margin-top:6px"><a onclick="go('app/3')">Phone screen Tue 10am</a> · Developer Apprentice</div>
+      <div class="small" style="padding:6px 0;border-top:1px solid var(--line)"><a onclick="go('app/2')">Applied 3 days ago</a> · Junior Software Engineer: follow up?</div>
+      <div class="small" style="padding:6px 0;border-top:1px solid var(--line)"><a onclick="go('app/1')">Saved, not applied</a> · Frontend Developer I</div></div>
+     <div class="card" style="margin-top:12px"><b>Applications</b>${STAGES.map(st=>`<div class="row small" style="padding:3px 0"><span class="grow">${st}</span><b>${APPS.filter(a=>a.stage===st).length}</b></div>`).join('')}<a class="small" onclick="go('apps')">Open →</a></div>
+     ${isDemo()?'':`<div class="card" style="margin-top:12px"><b>Resume_frontend_focus.docx</b><div class="small muted">Not used to update your Profile yet</div><button style="margin-top:6px" onclick="go('review-update')">Review changes</button> <button onclick="this.parentNode.remove()">Not now</button></div>`}
+    </div></div>`}
+  else if(r==='jobs'){main=`<div class="row"><h1 class="grow">Jobs</h1>${['all','new',...SEARCHES.map(s=>s.id)].map(f=>`<button class="${S.filter===f?'primary':''}" onclick="S.filter=${typeof f==='number'?f:`'${f}'`};render()">${f==='all'?'All':f==='new'?'New':SEARCHES.find(s=>s.id===f).name}</button>`).join('')}<button onclick="go('search')">Search…</button></div>
+    <table><tr><th>Match</th><th>Job</th><th>Where</th><th>Source</th><th></th></tr>${visibleJobs().map(j=>`<tr style="cursor:pointer" onclick="openJob(${j.id})"><td>${pill(j.label)}</td><td><b>${j.title}</b><div class="small">${j.company}</div><div class="small muted">${j.summary}</div></td><td class="small">${j.loc}<div>${flags(j)}</div></td><td class="small muted">${j.source}${j.attribution?'<div class="attrib">via '+j.attribution+'</div>':''}</td><td><button onclick="event.stopPropagation();addApp(${j.id})">Save</button></td></tr>`).join('')}</table>
+    <details style="margin-top:16px"><summary>Probably not for you (${NOT_FOR_YOU.length})</summary>${notForYou()}</details>`}
+  else main=screenFor(r);
+  return demoBanner()+top+`<div class="wrap">${main}</div>`}
+function openJob(id){ if(S.variant==='C'){S.drawer=id;render()} else go('job/'+id) }
+function screenFor(r){
+  if(r==='search')return searchScreen(); if(r==='apps')return appsTable(); if(r.startsWith('app/'))return appDetail(APPS.find(a=>a.id===+r.split('/')[1]));
+  if(r==='profile')return profileScreen(); if(r==='resumes')return resumesScreen(); if(r==='review-update')return reviewUpdate();
+  if(r==='settings')return settingsScreen(); if(r==='notforyou')return notForYou(); if(r==='jobs')return '';
+  if(r.startsWith('job/'))return matchDetail(job(+r.split('/')[1])); return '';
+}
+// ───────────────────────── render ─────────────────────────
+function render(){
+  if(S.mode==='new'&&S.route==='')S.route='setup';
+  let html;
+  if(S.route==='howitworks') html=howItWorks();
+  else if(S.mode==='signedout') html=landing();
+  else if(S.route==='setup') html=setup();
+  else html=({A:VariantA,B:VariantB,C:VariantC}[S.variant])();
+  document.getElementById('app').innerHTML=html;
+  document.getElementById('drawer').innerHTML=S.drawer?`<div class="drawer-bg" onclick="S.drawer=null;render()"></div><div class="drawer"><p><a onclick="S.drawer=null;render()">✕ Close</a></p>${matchDetail(job(S.drawer))}</div>`:'';
+  document.getElementById('plbl').textContent=`${S.variant} · ${VARIANTS[S.variant]}`;
+  document.getElementById('pmode').value=S.mode;
+  save();
+}
+if(S.mode==='signedout'&&!S.route)S.route='landing';
+render();
+</script>
+</body>
+</html>
