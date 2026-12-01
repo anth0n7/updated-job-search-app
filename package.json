@@ -25,6 +25,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@neon/config": "^1.14.13",
+    "@neon/env": "^2.1.16",
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "concurrently": "^10.0.7",

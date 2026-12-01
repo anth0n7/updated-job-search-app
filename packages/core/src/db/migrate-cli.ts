@@ -7,7 +7,9 @@ import { runMigrations } from "./migrate.ts";
 
 const logger = createLogger();
 loadLocalEnv();
-const { db, close } = connectDatabase(requireEnv("DATABASE_URL"));
+// Neon's pooled URL can break migrations, so prefer the direct one when it's set.
+const url = process.env.DATABASE_URL_UNPOOLED || requireEnv("DATABASE_URL");
+const { db, close } = connectDatabase(url);
 try {
   await runMigrations(db);
   logger.info("migrations_applied");

@@ -39,9 +39,30 @@ Never point a preview at production.
 2. **Vercel.** Import the GitHub repo as one Hobby project, with no payment card. Leave the framework
    preset as "Other"; `vercel.json` sets the commands. Set Node.js to 22.x.
 3. **Environment variables** (Project → Settings → Environment Variables):
-   - `DATABASE_URL` for **Production**: the `ardua-prod` pooled URL.
-   - `DATABASE_URL` for **Preview** and **Development**: the `ardua-dev` pooled URL.
+   - **Production:** `DATABASE_URL` (the `ardua-prod` pooled URL, host ends in `-pooler`) and
+     `DATABASE_URL_UNPOOLED` (the direct URL, used only by migrations).
+   - **Preview** and **Development:** the same two variables, from `ardua-dev`.
+
+   The API uses the pooled URL through `pg`, with `attachDatabasePool` from `@vercel/functions`, so
+   idle connections close before Vercel suspends an instance. Migrations use the direct URL, because
+   Neon's pooler doesn't keep the session state that migration tools rely on.
+
 4. Push to `main`. The production build migrates `ardua-prod` and deploys.
+
+## Neon CLI
+
+`neon.ts` declares which Neon services the project uses (Postgres only: sign-in is Better Auth in the
+API, and Resume files go to Vercel Blob). `.neon` links this folder to the Neon project and is
+gitignored.
+
+```sh
+neon config plan                                       # preview changes to the branch
+neon deploy --no-env-pull                              # apply neon.ts
+neon env pull --file .env.production.local             # production URLs, kept out of .env
+```
+
+Keep production URLs out of `.env`: `npm run dev` and `npm run db:migrate` read `.env`, and should act on
+the development database.
 
 ## Local development
 
