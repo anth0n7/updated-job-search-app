@@ -1,0 +1,7 @@
+private/
+**/dist/
+.vercel/
+playwright-report/
+test-results/
+package-lock.json
+packages/core/drizzle/meta/
