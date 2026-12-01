@@ -52,13 +52,15 @@ Never point a preview at production.
 ## Neon CLI
 
 `neon.ts` declares which Neon services the project uses (Postgres only: sign-in is Better Auth in the
-API, and Resume files go to Vercel Blob). `.neon` links this folder to the Neon project and is
-gitignored.
+API, and Resume files go to Vercel Blob). Both Neon projects run 0.25–0.5 CU.
+
+`.neon` (gitignored) links this folder to **`ardua-dev`**, so plain `neon` commands act on development.
+Production commands name it explicitly:
 
 ```sh
-neon config plan                                       # preview changes to the branch
-neon deploy --no-env-pull                              # apply neon.ts
-neon env pull --file .env.production.local             # production URLs, kept out of .env
+neon deploy                                            # apply neon.ts to ardua-dev, pull its URLs into .env
+neon config plan --project-id muddy-salad-68559168     # preview changes to ardua-prod
+neon env pull --project-id muddy-salad-68559168 --branch production --file .env.production.local
 ```
 
 Keep production URLs out of `.env`: `npm run dev` and `npm run db:migrate` read `.env`, and should act on
