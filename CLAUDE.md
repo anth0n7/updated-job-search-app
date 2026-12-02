@@ -13,3 +13,11 @@ Single-context: `GLOSSARY.md` at the repo root. See `docs/agents/domain.md`.
 ### Running, testing, databases and deploys
 
 `docs/deploy.md`. Read it before running `npm run db:migrate`: in this checkout, `.env` points at the shared Neon `ardua-dev` database.
+
+### Reviewing code
+
+Review diffs against `CODING_STANDARDS.md`.
+
+### UI work
+
+Match the polished screens on the `prototype/phase1-screens` branch (`prototype/ardua/src`). For PR screenshots, see `docs/agents/pr-screenshots.md`.

@@ -46,22 +46,35 @@ function sanitizeFields(fields: Fields, depth = 0): Fields {
   return out;
 }
 
-function describeError(err: unknown) {
+export interface LoggerOptions {
+  // Tests only: also log a coded error's scrubbed message. Library errors such as
+  // Better Auth's SCHEMA_MISMATCH keep the actual cause in the message.
+  codedErrorMessages?: boolean;
+}
+
+function describeError(err: unknown, { codedErrorMessages = false }: LoggerOptions) {
   if (!(err instanceof Error)) return { name: typeof err };
   const code = (err as { code?: unknown }).code;
   // A coded error (Postgres, Node system errors) can quote the offending value in its
   // message, so for those the code alone identifies the problem.
-  if (typeof code === "string" || typeof code === "number") return { name: err.name, code };
+  if (typeof code === "string" || typeof code === "number") {
+    return codedErrorMessages
+      ? { name: err.name, code, message: scrub(err.message) }
+      : { name: err.name, code };
+  }
   return { name: err.name, message: scrub(err.message) };
 }
 
-export function createLogger(write: (line: string) => void = (line) => console.log(line)): Logger {
+export function createLogger(
+  write: (line: string) => void = (line) => console.log(line),
+  options: LoggerOptions = {},
+): Logger {
   const emit = (level: string, event: string, fields: Fields = {}, extra: Fields = {}) =>
     write(JSON.stringify({ level, event, ...sanitizeFields(fields), ...extra }));
 
   return {
     info: (event, fields) => emit("info", event, fields),
     warn: (event, fields) => emit("warn", event, fields),
-    error: (event, err, fields) => emit("error", event, fields, { error: describeError(err) }),
+    error: (event, err, fields) => emit("error", event, fields, { error: describeError(err, options) }),
   };
 }
