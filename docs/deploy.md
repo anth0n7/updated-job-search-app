@@ -74,6 +74,18 @@ Run each step from the repo root. The owner only approves the browser sign-ins.
    done
    ```
 
+   Each environment also needs its own `BETTER_AUTH_SECRET`, which signs session cookies. Generate a
+   new one per environment and never reuse production's:
+
+   ```sh
+   for env in production preview; do
+     openssl rand -base64 32 | tr -d '\n' | npx vercel env add BETTER_AUTH_SECRET --environment "$env" --sensitive
+   done
+   ```
+
+   `VITE_LOGO_DEV_TOKEN` (Logo.dev's publishable key) is optional and public: it is built into the
+   web bundle. Without it, job cards show letter tiles.
+
    `DATABASE_URL` is the pooled URL (host ends in `-pooler`). `DATABASE_URL_UNPOOLED` is the direct
    URL, used only by migrations (`docs/adr/0002-pooled-pg-direct-url-migrations.md`).
 

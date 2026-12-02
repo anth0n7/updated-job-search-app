@@ -12,7 +12,7 @@ export default defineConfig({
   webServer: [
     {
       command: "node --import tsx e2e/api-server.ts",
-      url: "http://localhost:3100/api/job-listings",
+      url: "http://localhost:3100/api/session",
       reuseExistingServer: false,
       // SIGTERM (not Playwright's default SIGKILL) lets the server drop its database.
       gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },

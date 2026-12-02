@@ -7,4 +7,9 @@ import { createApp } from "./app.ts";
 const { db, pool } = connectDatabase(requireEnv("DATABASE_URL"));
 attachDatabasePool(pool);
 
-export default createApp({ db, clock: systemClock, logger: createLogger() });
+export default createApp({
+  db,
+  clock: systemClock,
+  authSecret: requireEnv("BETTER_AUTH_SECRET"),
+  logger: createLogger(),
+});

@@ -1,15 +1,43 @@
-import { boolean, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { accountKinds, matchLabels, stages, workModes, type Checklist } from "@ardua/shared";
 
-// users and sessions follow Better Auth's core schema (with usePlural), so the
-// sign-in ticket can plug Better Auth's Drizzle adapter straight onto them.
+const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
+
+// ---------------------------------------------------------------------------
+// Accounts
+// ---------------------------------------------------------------------------
+
+export const accountKind = pgEnum("account_kind", accountKinds);
+
+// users and sessions follow Better Auth's core schema (with usePlural), so its
+// Drizzle adapter plugs straight onto them. isAnonymous belongs to Better Auth's
+// anonymous plugin; kind and expiresAt are ours.
 export const users = pgTable("users", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+  isAnonymous: boolean("is_anonymous").notNull().default(false),
+  kind: accountKind("kind").notNull().default("real"),
+  // When a Demo Account expires. Always null for real Users.
+  expiresAt: timestamptz("expires_at"),
+  createdAt: timestamptz("created_at").notNull(),
+  updatedAt: timestamptz("updated_at").notNull(),
 });
 
 export const sessions = pgTable(
@@ -20,18 +48,269 @@ export const sessions = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamptz("expires_at").notNull(),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+    createdAt: timestamptz("created_at").notNull(),
+    updatedAt: timestamptz("updated_at").notNull(),
   },
   (t) => [index("sessions_user_id_idx").on(t.userId)],
 );
 
-export const jobListings = pgTable("job_listings", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  title: text("title").notNull(),
-  companyName: text("company_name").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+// Better Auth's sign-in links (Google, from the sign-in ticket) and one-time values.
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamptz("access_token_expires_at"),
+    refreshTokenExpiresAt: timestamptz("refresh_token_expires_at"),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: timestamptz("created_at").notNull(),
+    updatedAt: timestamptz("updated_at").notNull(),
+  },
+  (t) => [index("accounts_user_id_idx").on(t.userId)],
+);
+
+export const verifications = pgTable(
+  "verifications",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamptz("expires_at").notNull(),
+    createdAt: timestamptz("created_at").notNull(),
+    updatedAt: timestamptz("updated_at").notNull(),
+  },
+  (t) => [index("verifications_identifier_idx").on(t.identifier)],
+);
+
+const ownedBy = () =>
+  text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" });
+
+// ---------------------------------------------------------------------------
+// Profile
+// ---------------------------------------------------------------------------
+
+export const profiles = pgTable("profiles", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  homeCity: text("home_city").notNull(),
+  homeState: text("home_state").notNull(),
+  level: text("level").notNull(),
+  relatedRolesAllowed: boolean("related_roles_allowed").notNull().default(false),
+  targetTitles: text("target_titles").array().notNull(),
+  workModes: text("work_modes").array().notNull(),
+  jobTypes: text("job_types").array().notNull(),
+  acceptablePlaces: text("acceptable_places").array().notNull(),
+  updatedAt: timestamptz("updated_at").notNull(),
 });
+
+// Each Profile fact keeps the quote that supports it and the Resume it came from.
+const factColumns = () => ({
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: ownedBy(),
+  quote: text("quote"),
+  resumeId: uuid("resume_id").references(() => resumes.id, { onDelete: "set null" }),
+});
+
+export const skills = pgTable("skills", {
+  ...factColumns(),
+  name: text("name").notNull(),
+});
+
+export const experienceEntries = pgTable("experience_entries", {
+  ...factColumns(),
+  title: text("title").notNull(),
+  organization: text("organization").notNull(),
+  field: text("field").notNull(),
+  // professional or internship; only professional entries count as years.
+  entryKind: text("entry_kind").notNull(),
+  startDate: text("start_date").notNull(),
+  endDate: text("end_date"),
+  partTime: boolean("part_time").notNull().default(false),
+});
+
+export const educationEntries = pgTable("education_entries", {
+  ...factColumns(),
+  school: text("school").notNull(),
+  credential: text("credential").notNull(),
+  field: text("field"),
+  endDate: text("end_date"),
+});
+
+export const projects = pgTable("projects", {
+  ...factColumns(),
+  name: text("name").notNull(),
+  description: text("description").notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// Resumes
+// ---------------------------------------------------------------------------
+
+export const resumes = pgTable(
+  "resumes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: ownedBy(),
+    fileName: text("file_name").notNull(),
+    fileType: text("file_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    // Where the file lives in Blob storage; null for seeded and pasted Resumes.
+    blobPath: text("blob_path"),
+    extractedText: text("extracted_text").notNull(),
+    redactedText: text("redacted_text").notNull(),
+    isPrimary: boolean("is_primary").notNull().default(false),
+    profileUpdatedAt: timestamptz("profile_updated_at"),
+    createdAt: timestamptz("created_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("resumes_one_primary_per_user")
+      .on(t.userId)
+      .where(sql`${t.isPrimary}`),
+    index("resumes_user_id_idx").on(t.userId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Jobs
+// ---------------------------------------------------------------------------
+
+export const jobListingKind = pgEnum("job_listing_kind", ["fetched", "hand_added", "sample"]);
+export const workMode = pgEnum("work_mode", workModes);
+
+export const jobListings = pgTable(
+  "job_listings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: jobListingKind("kind").notNull().default("fetched"),
+    // Set exactly when the Job Listing was added by hand (see the check below).
+    ownerUserId: text("owner_user_id").references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    companyName: text("company_name").notNull(),
+    // Used for the Logo.dev logo; null when unknown (the card shows a letter tile).
+    companyDomain: text("company_domain"),
+    locationText: text("location_text"),
+    workMode: workMode("work_mode"),
+    // Display only, exactly as the listing states it.
+    salaryText: text("salary_text"),
+    description: text("description"),
+    postedAt: timestamptz("posted_at").notNull().defaultNow(),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "job_listings_owner_exactly_when_hand_added",
+      sql`(${t.kind} = 'hand_added') = (${t.ownerUserId} IS NOT NULL)`,
+    ),
+    index("job_listings_owner_user_id_idx").on(t.ownerUserId),
+  ],
+);
+
+export const savedSearches = pgTable(
+  "saved_searches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: ownedBy(),
+    name: text("name").notNull(),
+    keywords: text("keywords").notNull(),
+    places: text("places").array().notNull(),
+    workModes: text("work_modes").array().notNull(),
+    postedWithinDays: integer("posted_within_days").notNull(),
+    lastViewedAt: timestamptz("last_viewed_at"),
+    createdAt: timestamptz("created_at").notNull(),
+  },
+  (t) => [index("saved_searches_user_id_idx").on(t.userId)],
+);
+
+// ---------------------------------------------------------------------------
+// Matches
+// ---------------------------------------------------------------------------
+
+export const matchLabel = pgEnum("match_label", matchLabels);
+
+export const matches = pgTable(
+  "matches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: ownedBy(),
+    jobListingId: uuid("job_listing_id")
+      .notNull()
+      .references(() => jobListings.id, { onDelete: "cascade" }),
+    label: matchLabel("label").notNull(),
+    isLoose: boolean("is_loose").notNull().default(false),
+    // Sort columns, derived from the checklist when the Match is written.
+    isTargetRole: boolean("is_target_role").notNull(),
+    missedMustHaves: integer("missed_must_haves").notNull(),
+    // Probably not for you: the checklist found a conflict with the Profile.
+    hasConflict: boolean("has_conflict").notNull(),
+    checklistVersion: integer("checklist_version").notNull(),
+    checklist: jsonb("checklist").$type<Checklist>().notNull(),
+    scoredBeforeProfileChange: boolean("scored_before_profile_change").notNull().default(false),
+    scoredAt: timestamptz("scored_at").notNull(),
+  },
+  (t) => [unique("matches_user_job_listing_unique").on(t.userId, t.jobListingId)],
+);
+
+// ---------------------------------------------------------------------------
+// Applications
+// ---------------------------------------------------------------------------
+
+export const stage = pgEnum("stage", stages);
+
+export const applications = pgTable(
+  "applications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: ownedBy(),
+    // A Job Listing with an Application is never deleted. "no action" (not
+    // "restrict") checks at the end of the statement, so deleting an account can
+    // still cascade to both its Applications and its hand-added Job Listings.
+    jobListingId: uuid("job_listing_id")
+      .notNull()
+      .references(() => jobListings.id, { onDelete: "no action" }),
+    stage: stage("stage").notNull(),
+    resumeSentId: uuid("resume_sent_id").references(() => resumes.id, { onDelete: "set null" }),
+    createdAt: timestamptz("created_at").notNull(),
+    updatedAt: timestamptz("updated_at").notNull(),
+  },
+  (t) => [unique("applications_user_job_listing_unique").on(t.userId, t.jobListingId)],
+);
+
+export const stageChanges = pgTable(
+  "stage_changes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    applicationId: uuid("application_id")
+      .notNull()
+      .references(() => applications.id, { onDelete: "cascade" }),
+    stage: stage("stage").notNull(),
+    changedAt: timestamptz("changed_at").notNull(),
+  },
+  (t) => [index("stage_changes_application_id_idx").on(t.applicationId)],
+);
+
+export const applicationNotes = pgTable(
+  "application_notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    applicationId: uuid("application_id")
+      .notNull()
+      .references(() => applications.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    notedAt: timestamptz("noted_at").notNull(),
+  },
+  (t) => [index("application_notes_application_id_idx").on(t.applicationId)],
+);
