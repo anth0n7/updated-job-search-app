@@ -10,7 +10,7 @@ import { and, count, eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
-import { TEST_AUTH_SECRET, cookieHeader, sessionCookieFor, userIdFromCookie } from "./testing.ts";
+import { TEST_AUTH_SECRET, cookieHeader, sessionCookieFor, userIdFromCookie, testLogger } from "./testing.ts";
 
 let testDb: TestDatabase;
 // Better Auth checks session expiry against the real time, so the fake clock starts now.
@@ -24,7 +24,7 @@ afterAll(async () => {
 });
 
 function app() {
-  return createApp({ db: testDb.db, clock, authSecret: TEST_AUTH_SECRET });
+  return createApp({ db: testDb.db, clock, authSecret: TEST_AUTH_SECRET, logger: testLogger });
 }
 
 async function startDemo(): Promise<string> {

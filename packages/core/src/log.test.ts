@@ -73,6 +73,22 @@ describe("logger", () => {
     });
   });
 
+  it("logs a coded error's scrubbed message too when asked, for tests", () => {
+    const lines: string[] = [];
+    const logger = createLogger((line) => lines.push(line), { codedErrorMessages: true });
+    const err = Object.assign(new Error("Missing tables accounts for sam@example.com"), {
+      code: "SCHEMA_MISMATCH",
+    });
+
+    logger.error("request_failed", err);
+
+    expect(JSON.parse(lines[0]!).error).toEqual({
+      name: "Error",
+      code: "SCHEMA_MISMATCH",
+      message: "Missing tables accounts for [email]",
+    });
+  });
+
   it("logs an uncoded error's scrubbed message but never its stack", () => {
     const { logger, last } = capture();
 

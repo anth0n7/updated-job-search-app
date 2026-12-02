@@ -8,3 +8,10 @@ if ! command -v gitleaks >/dev/null 2>&1; then
 fi
 gitleaks git --pre-commit --staged --redact --no-banner
 bash scripts/check-env-files.sh
+
+# Formatting of staged files (CI checks the whole repo). Fix with: npm run format
+staged=()
+while IFS= read -r -d '' file; do staged+=("$file"); done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+if [ "${#staged[@]}" -gt 0 ]; then
+  npx --no-install prettier --check --ignore-unknown --log-level warn "${staged[@]}"
+fi
