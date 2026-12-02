@@ -3,6 +3,11 @@
 One Vercel Hobby project serves everything at one address: the React build from the CDN, and the
 Express API as one function under `/api`. Postgres is on Neon Free.
 
+> **Which database `.env` points at:** in the owner's checkout, `.env` holds the Neon **`ardua-dev`**
+> URLs, not local Postgres. `npm run dev` and `npm run db:migrate` use `.env`, so `db:migrate` changes
+> the shared development database. Tests never use `.env`: they create throwaway databases on
+> `TEST_DATABASE_URL` (local Postgres).
+
 ## How a deploy works
 
 `vercel.json` runs `npm run vercel-build` (`scripts/vercel-build.sh`):
@@ -32,30 +37,56 @@ Previews share `ardua-dev` and do not migrate it, so an unmerged branch can't ch
 After merging a migration, apply it to `ardua-dev` by hand: `DATABASE_URL=<ardua-dev URL> npm run db:migrate`.
 Never point a preview at production.
 
-## One-time setup (owner)
+## One-time setup (CLI)
 
-1. **Neon.** Create two projects, `ardua-prod` and `ardua-dev`, with no payment card. Set each one's
-   compute cap to 0.5 CU. Copy each project's **pooled** connection string.
-2. **Vercel.** Import the GitHub repo as one Hobby project, with no payment card. Leave the framework
-   preset as "Other"; `vercel.json` sets the commands. Set Node.js to 22.x.
-3. **Environment variables** (Project → Settings → Environment Variables):
-   - **Production:** `DATABASE_URL` (the `ardua-prod` pooled URL, host ends in `-pooler`) and
-     `DATABASE_URL_UNPOOLED` (the direct URL, used only by migrations).
-   - **Preview** and **Development:** the same two variables, from `ardua-dev`.
+Run each step from the repo root. The owner only approves the browser sign-ins.
 
-   The API uses the pooled URL through `pg`, with `attachDatabasePool` from `@vercel/functions`, so
-   idle connections close before Vercel suspends an instance. Migrations use the direct URL, because
-   Neon's pooler doesn't keep the session state that migration tools rely on.
+1. **Neon.** Sign in, create both projects (no payment card), and link this folder to `ardua-dev`:
 
-4. Push to `main`. The production build migrates `ardua-prod` and deploys.
+   ```sh
+   npx neon init                                                  # sign-in and agent tooling
+   npx neon projects create --name ardua-prod --region-id aws-us-east-1
+   npx neon link --project-name ardua-dev --region-id aws-us-east-1  # writes .neon (gitignored)
+   npx neon deploy                                                # apply neon.ts, pull ardua-dev URLs into .env
+   npx neon env pull --project-id <ardua-prod id> --branch production --file .env.production.local
+   ```
+
+   Then cap both projects' compute at 0.25–0.5 CU. The existing IDs are listed under "Neon CLI" below.
+
+2. **Vercel.** Link the folder to the Hobby project `ardua` (framework "Other", Node.js 22.x;
+   `vercel.json` sets the build commands):
+
+   ```sh
+   npx vercel link --project ardua
+   ```
+
+3. **Environment variables.** Read each value from the env files rather than pasting it:
+
+   ```sh
+   # Production: ardua-prod
+   for v in DATABASE_URL DATABASE_URL_UNPOOLED; do
+     grep "^$v=" .env.production.local | cut -d= -f2- | tr -d '"' |
+       npx vercel env add "$v" --environment production --sensitive
+   done
+   # Preview: ardua-dev (repeat with `development` if needed)
+   for v in DATABASE_URL DATABASE_URL_UNPOOLED; do
+     grep "^$v=" .env | cut -d= -f2- | tr -d '"' | npx vercel env add "$v" --environment preview --sensitive
+   done
+   ```
+
+   `DATABASE_URL` is the pooled URL (host ends in `-pooler`). `DATABASE_URL_UNPOOLED` is the direct
+   URL, used only by migrations (`docs/adr/0002-pooled-pg-direct-url-migrations.md`).
+
+4. **Deploy.** Push to `main`. The production build migrates `ardua-prod` and deploys. Previews sit
+   behind Vercel's login; call one from the CLI with `npx vercel curl <preview-url>/api/job-listings`.
 
 ## Neon CLI
 
 `neon.ts` declares which Neon services the project uses (Postgres only: sign-in is Better Auth in the
 API, and Resume files go to Vercel Blob). Both Neon projects run 0.25–0.5 CU.
 
-`.neon` (gitignored) links this folder to **`ardua-dev`**, so plain `neon` commands act on development.
-Production commands name it explicitly:
+`.neon` (gitignored) links this folder to **`ardua-dev`** (`fancy-firefly-56671529`), so plain `neon` commands act on development.
+Production commands name `ardua-prod` (`muddy-salad-68559168`) explicitly:
 
 ```sh
 neon deploy                                            # apply neon.ts to ardua-dev, pull its URLs into .env
