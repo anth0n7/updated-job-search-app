@@ -1,12 +1,15 @@
 // Test-only helpers for API integration tests.
 import { createHmac } from "node:crypto";
-import type { Database } from "@ardua/core";
+import { createLogger, type Database } from "@ardua/core";
 import { sessions } from "@ardua/core/schema";
 import { eq } from "drizzle-orm";
 import type { Response } from "supertest";
 import { SESSION_COOKIE_NAME } from "./auth.ts";
 
 export const TEST_AUTH_SECRET = "test-only-secret-that-is-at-least-32-characters";
+
+// Logs each failed request's actual cause, which production logs leave out.
+export const testLogger = createLogger(undefined, { codedErrorMessages: true });
 
 // The Cookie header that replays every cookie a response set.
 export function cookieHeader(res: Response): string {
