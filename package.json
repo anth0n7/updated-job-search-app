@@ -21,7 +21,9 @@
     "test:int": "vitest run --project integration",
     "test:e2e": "playwright test",
     "db:generate": "npm run db:generate -w @ardua/core",
-    "db:migrate": "npm run db:migrate -w @ardua/core"
+    "db:migrate": "npm run db:migrate -w @ardua/core",
+    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
+    "check:env-files": "bash scripts/check-env-files.sh"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

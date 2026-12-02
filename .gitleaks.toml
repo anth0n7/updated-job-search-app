@@ -1,0 +1,19 @@
+# gitleaks' default rules miss database URLs, the secrets this repo actually holds.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "postgres-url-with-password"
+description = "Postgres connection URL with an inline password"
+regex = '''postgres(?:ql)?://[^:/@\s]+:([^@\s]{6,})@'''
+secretGroup = 1
+keywords = ["postgres://", "postgresql://"]
+
+[rules.allowlist]
+# Fake URLs: CI's throwaway Postgres service, and test fixtures whose hosts don't exist.
+regexTarget = "line"
+regexes = [
+  '''://postgres:postgres@''',
+  '''@127\.0\.0\.1:1/''',
+  '''@ep-x\.neon\.tech/''',
+]
