@@ -1,0 +1,12 @@
+{
+  "name": "@ardua/jobs",
+  "private": true,
+  "type": "module",
+  "description": "Scheduled scripts (fetch run, hourly job), run by GitHub Actions.",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ardua/core": "*"
+  }
+}

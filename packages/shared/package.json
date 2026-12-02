@@ -1,0 +1,15 @@
+{
+  "name": "@ardua/shared",
+  "private": true,
+  "type": "module",
+  "description": "Browser-safe Zod schemas and types shared by web and api.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
