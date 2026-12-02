@@ -4,6 +4,7 @@ import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createTestDatabase, type TestDatabase } from "@ardua/core/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { TEST_AUTH_SECRET } from "./testing.ts";
 
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const serveBundle = `
@@ -19,7 +20,10 @@ function startBundle(databaseUrl: string): Promise<string> {
   child = spawn(
     process.execPath,
     ["--no-experimental-strip-types", "--input-type=module", "--eval", serveBundle],
-    { cwd: repoRoot, env: { ...process.env, DATABASE_URL: databaseUrl } },
+    {
+      cwd: repoRoot,
+      env: { ...process.env, DATABASE_URL: databaseUrl, BETTER_AUTH_SECRET: TEST_AUTH_SECRET },
+    },
   );
   return new Promise((resolve, reject) => {
     let stderr = "";
@@ -43,10 +47,17 @@ afterAll(async () => {
 });
 
 describe("the bundled Vercel function (api/index.js)", () => {
-  it("serves GET /api/job-listings from Postgres", async () => {
-    const res = await fetch(`${baseUrl}/api/job-listings`);
+  it("creates a Demo Account and serves its Jobs feed from Postgres", async () => {
+    const demo = await fetch(`${baseUrl}/api/demo`, { method: "POST" });
+    expect(demo.status).toBe(201);
+    const cookie = demo.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
+
+    const res = await fetch(`${baseUrl}/api/job-listings`, { headers: { cookie } });
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ jobListings: [] });
+    expect(((await res.json()) as { jobListings: unknown[] }).jobListings.length).toBeGreaterThan(20);
   });
 });

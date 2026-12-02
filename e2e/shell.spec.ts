@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("the shell loads with the Jobs empty state from the API", async ({ page }) => {
+test("the shell loads and offers the demo to a signed-out visitor", async ({ page }) => {
   await page.goto("/");
 
   await expect(page).toHaveURL(/\/jobs$/);
@@ -8,7 +8,7 @@ test("the shell loads with the Jobs empty state from the API", async ({ page }) 
   await expect(sidebar.getByRole("link", { name: "Jobs" })).toBeVisible();
   await expect(sidebar.getByRole("link", { name: "Applications" })).toBeVisible();
   await expect(sidebar.getByRole("link", { name: "Profile" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "No Job Listings yet" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try the demo" })).toBeVisible();
 });
 
 test("phones get a bottom tab bar instead of the sidebar", async ({ page }) => {

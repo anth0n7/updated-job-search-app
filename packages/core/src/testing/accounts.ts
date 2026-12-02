@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import type { AccountKind } from "@ardua/shared";
 import type { Clock } from "../clock.ts";
 import type { Database } from "../db/client.ts";
 import { sessions, users } from "../db/schema.ts";
@@ -16,7 +17,7 @@ export interface TestUser {
 export async function createUserWithSession(
   db: Database,
   clock: Clock,
-  overrides: { name?: string; email?: string } = {},
+  overrides: { name?: string; email?: string; kind?: AccountKind } = {},
 ): Promise<TestUser> {
   const now = clock.now();
   const userId = randomUUID();
@@ -25,6 +26,7 @@ export async function createUserWithSession(
     name: overrides.name ?? "Test User",
     email: overrides.email ?? `${userId}@example.test`,
     emailVerified: true,
+    kind: overrides.kind ?? "real",
     createdAt: now,
     updatedAt: now,
   });

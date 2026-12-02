@@ -1,5 +1,6 @@
 import { Briefcase, FolderKanban, Info, Monitor, Moon, Settings, Sun, User } from "lucide-react";
 import { NavLink, Outlet } from "react-router";
+import { useViewer } from "@/lib/api";
 import { useTheme, type ThemePreference } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { ArduaMark } from "./ArduaMark";
@@ -74,16 +75,30 @@ export function ThemeToggle() {
   );
 }
 
-// Accounts arrive with Google sign-in and the Demo Account; until then this is a placeholder.
+// Google sign-in arrives with its own ticket; until then an account is either a Demo Account or none.
 function AccountButton() {
+  const { data: viewer } = useViewer();
+  const demo = viewer?.kind === "demo";
+  const initials = viewer?.name
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2);
   return (
     <div className="flex items-center gap-2.5 rounded-md px-1.5 py-1.5">
-      <div className="grid size-7 place-items-center rounded-full bg-sidebar-accent text-xs font-semibold text-sidebar-foreground/70">
-        <User className="size-3.5" />
+      <div
+        className={cn(
+          "grid size-7 place-items-center rounded-full text-xs font-semibold",
+          demo ? "bg-primary/15 text-primary" : "bg-sidebar-accent text-sidebar-foreground/70",
+        )}
+      >
+        {viewer ? initials : <User className="size-3.5" />}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px] font-medium">Not signed in</div>
-        <div className="truncate text-[11px] text-sidebar-foreground/55">Account</div>
+        <div className="truncate text-[13px] font-medium">{viewer ? viewer.name : "Not signed in"}</div>
+        <div className="truncate text-[11px] text-sidebar-foreground/55">
+          {demo ? "Demo Account" : "Account"}
+        </div>
       </div>
     </div>
   );

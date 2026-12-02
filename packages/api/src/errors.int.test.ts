@@ -3,6 +3,7 @@ import { createFakeClock } from "@ardua/core/testing";
 import request from "supertest";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
+import { TEST_AUTH_SECRET } from "./testing.ts";
 
 const clock = createFakeClock(new Date("2026-12-01T12:00:00Z"));
 // Nothing listens on port 1, so every query fails.
@@ -15,10 +16,11 @@ describe("API errors", () => {
     const app = createApp({
       db: unreachable.db,
       clock,
+      authSecret: TEST_AUTH_SECRET,
       logger: createLogger((l) => lines.push(l)),
     });
 
-    const res = await request(app).get("/api/job-listings");
+    const res = await request(app).post("/api/demo");
 
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ error: "Something went wrong" });
@@ -26,14 +28,19 @@ describe("API errors", () => {
     expect(JSON.parse(lines[0]!)).toMatchObject({
       level: "error",
       event: "request_failed",
-      method: "GET",
-      path: "/api/job-listings",
+      method: "POST",
+      path: "/api/demo",
     });
     expect(lines.join()).not.toContain("s3cret-pw");
   });
 
   it("answers an unknown API route with a JSON 404", async () => {
-    const app = createApp({ db: unreachable.db, clock, logger: createLogger(() => {}) });
+    const app = createApp({
+      db: unreachable.db,
+      clock,
+      authSecret: TEST_AUTH_SECRET,
+      logger: createLogger(() => {}),
+    });
 
     const res = await request(app).get("/api/nothing-here");
 
