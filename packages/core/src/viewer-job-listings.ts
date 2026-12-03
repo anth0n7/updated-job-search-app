@@ -1,0 +1,46 @@
+import { and, eq, or, sql } from "drizzle-orm";
+import type { Database } from "./db/client.ts";
+import { jobListings } from "./db/schema.ts";
+import type { Viewer } from "./viewer.ts";
+
+// Sample Job Listings are shared by every Demo Account, so their stored dates can't be
+// relative to any one account. The demo seed stores them relative to this fixed anchor,
+// and viewerJobListings shifts them to each Demo Account's own creation time.
+export const SAMPLE_DATES_ANCHOR = new Date("2026-01-01T00:00:00Z");
+
+// The Job Listings this viewer may see, as they should see them. Every query that reads
+// Job Listings for an account selects from this instead of the jobListings table, so it
+// can't forget either rule:
+// - Who may see which: fetched ones are for everyone, hand-added ones only for the User
+//   who added them, and sample ones only for Demo Accounts, so real Users never see
+//   fictional companies.
+// - postedAt as the viewer sees it: a sample Job Listing is dated relative to the
+//   Demo Account's creation, so every Demo Account's copy looks freshly made.
+export function viewerJobListings(db: Database, viewer: Viewer) {
+  const kinds = [
+    eq(jobListings.kind, "fetched"),
+    and(eq(jobListings.kind, "hand_added"), eq(jobListings.ownerUserId, viewer.userId)),
+  ];
+  if (viewer.kind === "demo") kinds.push(eq(jobListings.kind, "sample"));
+
+  const shiftMs = viewer.createdAt.getTime() - SAMPLE_DATES_ANCHOR.getTime();
+  const postedAt = sql<Date>`case when ${jobListings.kind} = 'sample'
+    then ${jobListings.postedAt} + ${shiftMs} * interval '1 millisecond'
+    else ${jobListings.postedAt} end`.mapWith(jobListings.postedAt);
+
+  return db
+    .select({
+      id: jobListings.id,
+      title: jobListings.title,
+      companyName: jobListings.companyName,
+      companyDomain: jobListings.companyDomain,
+      locationText: jobListings.locationText,
+      workMode: jobListings.workMode,
+      salaryText: jobListings.salaryText,
+      description: jobListings.description,
+      postedAt: postedAt.as("posted_at"),
+    })
+    .from(jobListings)
+    .where(or(...kinds))
+    .as("viewer_job_listings");
+}

@@ -22,6 +22,7 @@ import { SAMPLE_JOB_LISTINGS, type SampleListing } from "./demo-seed/sample-job-
 import * as sample from "./demo-seed/sample-user.ts";
 import { matchSortColumns } from "./match-sort.ts";
 import type { Viewer } from "./viewer.ts";
+import { SAMPLE_DATES_ANCHOR } from "./viewer-job-listings.ts";
 
 export const DEMO_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
@@ -41,12 +42,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const hoursAgo = (now: Date, h: number) => new Date(now.getTime() - h * HOUR_MS);
 const daysAgo = (now: Date, d: number) => hoursAgo(now, d * 24);
 
-// Sample Job Listings are shared by every Demo Account, so their stored dates can't be
-// relative to any one account. They're stored relative to this fixed anchor instead,
-// and the Jobs feed shifts them to each Demo Account's own creation time when it reads them.
-export const SAMPLE_DATES_ANCHOR = new Date("2026-01-01T00:00:00Z");
-
-// Writes the shared sample Job Listings. Fixed ids make this an update after the
+// Writes the shared sample Job Listings, dated relative to SAMPLE_DATES_ANCHOR. Fixed ids make this an update after the
 // first time, which keeps the set in step with the seed file; the update never
 // changes what another Demo Account sees, because the dates are fixed.
 async function upsertSampleJobListings(tx: Tx) {
