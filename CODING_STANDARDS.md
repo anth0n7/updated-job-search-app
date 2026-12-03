@@ -10,9 +10,11 @@ this file holds what they can't. Each rule names where it was decided. Cite a ru
 - **Shared rows stay read-only on per-account paths.** Fetched and sample Job Listings belong to
   every account, so code running for one account's request never writes them. Per-account
   differences (such as a Demo Account's relative dates) are computed when read. _(#16 review)_
-- **Personal queries are scoped to the signed-in account.** Which Job Listings an account may see
-  comes from `visibleTo` in `packages/core/src/visibility.ts`, never a hand-written filter. Account
-  separation lives in the API layer, not Postgres row-level security. _(#14)_
+- **Personal queries are scoped to the signed-in account.** Queries read Job Listings from
+  `viewerJobListings(db, viewer)` in `packages/core/src/viewer-job-listings.ts`, never from the
+  `jobListings` table: it applies which Job Listings the account may see and the Demo Account's
+  shifted dates. Lint allows the table only where Job Listings are written, and in tests. Account
+  separation lives in the API layer, not Postgres row-level security. _(#14, architecture review)_
 - **The server enforces every limit** (uploads, AI caps, demo limits, text lengths, row counts).
   The UI only reflects them. _(#14)_
 - **Migrations add before they remove.** Add a column or table, use it, and drop the old one in a

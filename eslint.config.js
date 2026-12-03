@@ -65,6 +65,33 @@ export default tseslint.config(
     },
   },
   {
+    // Reading the jobListings table directly skips who may see which Job Listing and the
+    // Demo Account's shifted dates. Only code that writes Job Listings, and tests checking
+    // database state, may import it.
+    files: ["packages/{core,api,jobs}/**/*.ts", "e2e/**/*.ts"],
+    ignores: [
+      "packages/core/src/viewer-job-listings.ts",
+      "packages/core/src/demo-accounts.ts",
+      "packages/core/src/db/schema.ts",
+      "**/*.test.ts",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/db/schema", "**/db/schema.ts", "@ardua/core/schema"],
+              importNames: ["jobListings"],
+              message:
+                "Read Job Listings through viewerJobListings(db, viewer) in packages/core/src/viewer-job-listings.ts: it applies who may see which and the Demo Account's dates.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["packages/shared/**/*.ts"],
     rules: {
       // shared is bundled into the browser too.
