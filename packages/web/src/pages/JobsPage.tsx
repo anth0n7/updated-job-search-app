@@ -1,8 +1,10 @@
 import { jobListingTabs, type JobListingTab } from "@ardua/shared";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, Briefcase, RotateCw, Sparkles } from "lucide-react";
+import { useCallback } from "react";
 import { useSearchParams } from "react-router";
 import { JobCard } from "@/components/JobCard";
+import { JobDetailsPanel } from "@/components/JobDetailsPanel";
 import { EmptyState, Page } from "@/components/Page";
 import { Button } from "@/components/ui/button";
 import { ApiError, fetchJobListings, useStartDemo, useViewer } from "@/lib/api";
@@ -26,11 +28,38 @@ const EMPTY_TAB: Record<JobListingTab, { title: string; body: string }> = {
   },
 };
 
-function useTab(): [JobListingTab, (tab: JobListingTab) => void] {
+// The feed tab and the open Job Listing live in the address (?tab=new&job=<id>),
+// so a reload or a shared link reopens the same view.
+function useFeedParams() {
   const [params, setParams] = useSearchParams();
   const raw = params.get("tab");
   const tab = jobListingTabs.find((t) => t === raw) ?? "for-you";
-  return [tab, (next) => setParams(next === "for-you" ? {} : { tab: next }, { replace: true })];
+  const openJobId = params.get("job");
+
+  const update = useCallback(
+    (changes: { tab?: JobListingTab; job?: string | null }) =>
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          if (changes.tab) {
+            if (changes.tab === "for-you") next.delete("tab");
+            else next.set("tab", changes.tab);
+          }
+          if (changes.job !== undefined) {
+            if (changes.job) next.set("job", changes.job);
+            else next.delete("job");
+          }
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
+  // A new tab is a new list, so j / k would have nothing to move through: close the panel.
+  const setTab = useCallback((t: JobListingTab) => update({ tab: t, job: null }), [update]);
+  const openJob = useCallback((id: string) => update({ job: id }), [update]);
+  const closeJob = useCallback(() => update({ job: null }), [update]);
+  return { tab, setTab, openJobId, openJob, closeJob };
 }
 
 function TryTheDemo() {
@@ -67,7 +96,7 @@ function TryTheDemo() {
 }
 
 function Feed() {
-  const [tab, setTab] = useTab();
+  const { tab, setTab, openJobId, openJob, closeJob } = useFeedParams();
   const query = useQuery({ queryKey: ["job-listings", tab], queryFn: () => fetchJobListings(tab) });
   const now = new Date();
 
@@ -136,45 +165,64 @@ function Feed() {
             <ul className="flex flex-col gap-3">
               {query.data.jobListings.map((job) => (
                 <li key={job.id}>
-                  <JobCard job={job} now={now} />
+                  <JobCard
+                    job={job}
+                    now={now}
+                    selected={job.id === openJobId}
+                    onOpen={() => openJob(job.id)}
+                  />
                 </li>
               ))}
             </ul>
           </>
         )}
       </div>
+
+      {openJobId ? (
+        <JobDetailsPanel
+          jobId={openJobId}
+          jobIds={query.data?.jobListings.map((j) => j.id) ?? []}
+          onOpen={openJob}
+          onClose={closeJob}
+        />
+      ) : null}
     </>
   );
 }
 
 export function JobsPage() {
   const viewer = useViewer();
+  const [params] = useSearchParams();
+  // On wide screens the list moves aside, so the panel sits beside it rather than over it.
+  const panelOpen = params.has("job");
   const description =
     viewer.data?.kind === "demo"
       ? "Sample Job Listings, ranked by how well the sample User matches."
       : "Job Listings ranked by how well you match.";
 
   return (
-    <Page title="Jobs" description={description}>
-      {viewer.isPending ? (
-        <div aria-label="Loading" className="h-40 animate-pulse rounded-xl bg-muted/60" />
-      ) : viewer.isError ? (
-        <EmptyState
-          icon={<AlertTriangle />}
-          title="Couldn't reach Ardua"
-          action={
-            <Button variant="outline" onClick={() => viewer.refetch()}>
-              <RotateCw /> Try again
-            </Button>
-          }
-        >
-          Check your connection and try again.
-        </EmptyState>
-      ) : viewer.data ? (
-        <Feed />
-      ) : (
-        <TryTheDemo />
-      )}
-    </Page>
+    <div className={cn(panelOpen && "xl:pr-[560px]")}>
+      <Page title="Jobs" description={description}>
+        {viewer.isPending ? (
+          <div aria-label="Loading" className="h-40 animate-pulse rounded-xl bg-muted/60" />
+        ) : viewer.isError ? (
+          <EmptyState
+            icon={<AlertTriangle />}
+            title="Couldn't reach Ardua"
+            action={
+              <Button variant="outline" onClick={() => viewer.refetch()}>
+                <RotateCw /> Try again
+              </Button>
+            }
+          >
+            Check your connection and try again.
+          </EmptyState>
+        ) : viewer.data ? (
+          <Feed />
+        ) : (
+          <TryTheDemo />
+        )}
+      </Page>
+    </div>
   );
 }

@@ -1,4 +1,15 @@
-import type { JobCard, JobListingTab, JobListingsResponse, WarningTag } from "@ardua/shared";
+import {
+  countsTowardLabel,
+  judgedVerdict,
+  type Checklist,
+  type JobCard,
+  type JobDetails,
+  type JobListingTab,
+  type JobListingsResponse,
+  type MatchLabel,
+  type MatchRequirement,
+  type WarningTag,
+} from "@ardua/shared";
 import { and, asc, desc, eq, gte, not, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
 import { SAMPLE_DATES_ANCHOR } from "./demo-accounts.ts";
@@ -20,6 +31,15 @@ function postedAtFor(viewer: Viewer): SQL<Date> {
   return sql<Date>`case when ${jobListings.kind} = 'sample'
     then ${jobListings.postedAt} + ${shiftMs} * interval '1 millisecond'
     else ${jobListings.postedAt} end`.mapWith(jobListings.postedAt);
+}
+
+// The warning tags a Match shows on its card and in the job details panel.
+function warningTags(m: { location: string; contradictory: boolean; scoredBeforeProfileChange: boolean }) {
+  const warnings: WarningTag[] = [];
+  if (m.location === "unclear") warnings.push("Check location");
+  if (m.contradictory) warnings.push("Check this");
+  if (m.scoredBeforeProfileChange) warnings.push("Scored before your Profile changed");
+  return warnings;
 }
 
 // The Jobs feed: the viewer's Matched Job Listings, filtered by tab.
@@ -90,10 +110,7 @@ export async function listJobsFeed(
 
   return {
     jobListings: rows.map((r): JobCard => {
-      const warnings: WarningTag[] = [];
-      if (r.location === "unclear") warnings.push("Check location");
-      if (r.contradictory) warnings.push("Check this");
-      if (r.scoredBeforeProfileChange) warnings.push("Scored before your Profile changed");
+      const warnings = warningTags(r);
       return {
         id: r.id,
         title: r.title,
@@ -108,5 +125,85 @@ export async function listJobsFeed(
       };
     }),
     counts: { "for-you": counts!.forYou, new: counts!.new, "not-for-you": counts!.notForYou },
+  };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// The job details panel: one Job Listing the viewer may see, with their Match explained.
+// Null when the id isn't a Job Listing this viewer may see.
+export async function getJobDetails(db: Database, viewer: Viewer, id: string): Promise<JobDetails | null> {
+  if (!UUID.test(id)) return null;
+  const [row] = await db
+    .select({
+      id: jobListings.id,
+      title: jobListings.title,
+      companyName: jobListings.companyName,
+      companyDomain: jobListings.companyDomain,
+      locationText: jobListings.locationText,
+      workMode: jobListings.workMode,
+      salaryText: jobListings.salaryText,
+      description: jobListings.description,
+      postedAt: postedAtFor(viewer),
+      match: {
+        label: matches.label,
+        isLoose: matches.isLoose,
+        hasConflict: matches.hasConflict,
+        scoredBeforeProfileChange: matches.scoredBeforeProfileChange,
+        checklist: matches.checklist,
+      },
+      applicationStage: applications.stage,
+    })
+    .from(jobListings)
+    .leftJoin(matches, and(eq(matches.jobListingId, jobListings.id), eq(matches.userId, viewer.userId)))
+    .leftJoin(
+      applications,
+      and(eq(applications.jobListingId, jobListings.id), eq(applications.userId, viewer.userId)),
+    )
+    .where(and(eq(jobListings.id, id), visibleTo(viewer)));
+  if (!row) return null;
+
+  const { match, postedAt, ...listing } = row;
+  return {
+    ...listing,
+    postedAt: postedAt.toISOString(),
+    match: match ? explainMatch(match) : null,
+  };
+}
+
+function explainMatch(m: {
+  label: MatchLabel;
+  isLoose: boolean;
+  hasConflict: boolean;
+  scoredBeforeProfileChange: boolean;
+  checklist: Checklist;
+}): NonNullable<JobDetails["match"]> {
+  const { checklist } = m;
+  const requirements = checklist.requirements.map((r): MatchRequirement => ({
+    kind: r.kind,
+    mustHave: r.mustHave,
+    countsTowardLabel: countsTowardLabel(r),
+    verdict: judgedVerdict(r),
+    verified: r.verified,
+    listingQuote: r.listingQuote,
+    evidenceQuote: r.evidenceQuote,
+    evidenceSource: r.evidenceSource,
+  }));
+  const counted = requirements.filter((r) => r.countsTowardLabel);
+  const tally = (v: MatchRequirement["verdict"]) => counted.filter((r) => r.verdict === v).length;
+  return {
+    label: m.label,
+    isLoose: m.isLoose,
+    summary: checklist.summary,
+    warnings: warningTags({ ...checklist, scoredBeforeProfileChange: m.scoredBeforeProfileChange }),
+    conflictQuote: m.hasConflict ? checklist.locationQuote : null,
+    locationQuote: checklist.locationQuote,
+    counts: {
+      met: tally("met"),
+      partial: tally("partial"),
+      notMet: tally("not_met"),
+      unknown: tally("unknown"),
+    },
+    requirements,
   };
 }

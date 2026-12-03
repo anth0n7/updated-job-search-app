@@ -13,6 +13,15 @@ export default defineConfig({
         },
       },
       {
+        // React components, rendered in jsdom with the API stubbed at fetch.
+        extends: "./packages/web/vite.config.ts",
+        test: {
+          name: "web",
+          include: ["packages/web/src/**/*.test.tsx"],
+          environment: "jsdom",
+        },
+      },
+      {
         test: {
           name: "integration",
           include: ["packages/*/src/**/*.int.test.ts"],

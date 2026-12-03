@@ -399,11 +399,18 @@ export const SAMPLE_JOB_LISTINGS = {
     label: "good",
     work: "target",
     summary: "A target role, but the listing says it is fully remote and also requires office days.",
+    // This Match shows every marker at once: Check location, Check this, From your
+    // Profile, Couldn't verify, and a soft trait that doesn't count.
     requirements: [
       req("skill", "met", "Build web apps with React and Node.js", R.budget),
       req("skill", "partial", "Talk directly with clients about requirements", R.helpDesk),
       req("skill", "partial", "Deploy apps to the cloud", R.deploy),
       req("skill", "met", "Write maintainable, tested code", R.tests),
+      req("skill", "met", "Style client sites with Tailwind CSS", P.tailwind, { from: "profile" }),
+      req("skill", "met", "Experience with GraphQL APIs", "Built GraphQL APIs for a retail client", {
+        unverified: true,
+      }),
+      req("soft", "unknown", "Calm and friendly with clients"),
     ],
   }),
   signalwaveAdvocate: listing({
