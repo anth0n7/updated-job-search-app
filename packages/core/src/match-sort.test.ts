@@ -44,6 +44,11 @@ describe("matchSortColumns", () => {
     { name: "unknown is not missed", rows: [row("unknown")], missed: 0 },
     { name: "nice-to-haves never count", rows: [row("not_met", { mustHave: false })], missed: 0 },
     { name: "soft traits never count", rows: [row("not_met", { kind: "soft" })], missed: 0 },
+    {
+      name: "Couldn't verify is unknown, never missed",
+      rows: [row("partial", { verified: false }), row("not_met", { verified: false })],
+      missed: 0,
+    },
   ])("counts missed must-haves: $name", ({ rows, missed }) => {
     expect(matchSortColumns(checklist({ requirements: rows })).missedMustHaves).toBe(missed);
   });

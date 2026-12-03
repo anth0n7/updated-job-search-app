@@ -3,6 +3,7 @@ import {
   copyDemoSeed,
   createLogger,
   deleteAccount,
+  getJobDetails,
   listJobsFeed,
   liveMatchesLeft,
   resetDemoAccount,
@@ -146,6 +147,16 @@ export function createApp({ db, clock, authSecret, logger = createLogger() }: Ap
       return;
     }
     res.json(await listJobsFeed(db, viewerOf(res), query.data.tab, clock.now()));
+  });
+
+  api.get("/job-listings/:id", requireViewer, async (req, res) => {
+    // One path segment, so always a string.
+    const details = await getJobDetails(db, viewerOf(res), String(req.params.id));
+    if (!details) {
+      res.status(404).json({ error: "Job Listing not found" });
+      return;
+    }
+    res.json(details);
   });
 
   api.use((_req, res) => {

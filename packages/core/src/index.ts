@@ -12,7 +12,7 @@ export {
   liveMatchesLeft,
   resetDemoAccount,
 } from "./demo-accounts.ts";
-export { listJobsFeed } from "./job-listings.ts";
+export { getJobDetails, listJobsFeed } from "./job-listings.ts";
 export { createLogger, type Logger, type LoggerOptions } from "./log.ts";
 export { loadLocalEnv, requireEnv } from "./env.ts";
 export type { Viewer } from "./viewer.ts";

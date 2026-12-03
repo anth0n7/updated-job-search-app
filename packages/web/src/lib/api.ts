@@ -1,5 +1,6 @@
 import {
   demoStatusResponse,
+  jobDetails,
   jobListingsResponse,
   startDemoResponse,
   viewerResponse,
@@ -35,6 +36,10 @@ export async function fetchJobListings(tab: JobListingTab) {
   return jobListingsResponse.parse(await request(`/api/job-listings?tab=${tab}`));
 }
 
+export async function fetchJobDetails(id: string) {
+  return jobDetails.parse(await request(`/api/job-listings/${encodeURIComponent(id)}`));
+}
+
 export async function startDemo() {
   return startDemoResponse.parse(await request("/api/demo", { method: "POST" }));
 }
@@ -59,6 +64,11 @@ export function useStartDemo() {
     mutationFn: startDemo,
     onSuccess: () => queryClient.invalidateQueries(),
   });
+}
+
+// One Job Listing and the viewer's Match, for the job details panel.
+export function useJobDetails(id: string) {
+  return useQuery({ queryKey: ["job-listings", "details", id], queryFn: () => fetchJobDetails(id) });
 }
 
 // When the Demo Account ends and how many live Matches it has left.
