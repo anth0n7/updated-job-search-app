@@ -1,6 +1,6 @@
 // `npm run screenshots`: the main views, for pull-request evidence (docs/agents/pr-screenshots.md).
 // Saves to screenshots/ (git-ignored), or SCREENSHOT_DIR.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import path from "node:path";
 
 const dir = process.env.SCREENSHOT_DIR ?? "screenshots";
@@ -11,9 +11,15 @@ const tabs = [
   { slug: "not-for-you", name: "Probably not for you" },
 ] as const;
 
-// Phones capture just the screen: a full-page capture strands the fixed tab bar mid-page.
-async function shoot(page: Page, name: string, fullPage = true) {
-  await page.screenshot({ path: path.join(dir, `${name}.png`), fullPage });
+// Layout shots capture the visible screen, as a person sees it: a full-page capture of a long feed
+// is too tall to read and strands fixed bars mid-page.
+async function shoot(page: Page, name: string) {
+  await page.screenshot({ path: path.join(dir, `${name}.png`), animations: "disabled" });
+}
+
+// Close-ups capture one element, such as a card or a panel.
+async function shootElement(element: Locator, name: string) {
+  await element.screenshot({ path: path.join(dir, `${name}.png`), animations: "disabled" });
 }
 
 async function useTheme(page: Page, theme: (typeof themes)[number]) {
@@ -38,10 +44,14 @@ test("main views", async ({ page }) => {
       await expect(page.getByRole("tabpanel", { name: tab.name }).getByRole("article").first()).toBeVisible();
       await shoot(page, `${tab.slug}-${theme}`);
     }
+    await shootElement(
+      page.getByRole("tabpanel", { name: "Probably not for you" }).getByRole("article").first(),
+      `job-card-${theme}`,
+    );
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/jobs");
   await expect(page.getByRole("tabpanel", { name: "For you" }).getByRole("article").first()).toBeVisible();
-  await shoot(page, "for-you-phone", false);
+  await shoot(page, "for-you-phone");
 });
