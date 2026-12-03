@@ -15,6 +15,8 @@ export default defineConfig({
           name: "integration",
           include: ["packages/*/src/**/*.int.test.ts"],
           testTimeout: 20_000,
+          // Better Auth warns on every request without it, burying failures in noise.
+          env: { BETTER_AUTH_URL: "http://localhost:3100" },
           hookTimeout: 30_000,
         },
       },
