@@ -2,6 +2,13 @@
 # Installed by `npm install` (the prepare script sets core.hooksPath to .githooks).
 set -euo pipefail
 
+# A fresh worktree has no node_modules, and the Prettier step below would fail with a confusing
+# "npx canceled due to missing packages" message.
+if [ ! -d node_modules ]; then
+  echo "pre-commit: this checkout has no node_modules. Run: npm ci" >&2
+  exit 1
+fi
+
 if ! command -v gitleaks >/dev/null 2>&1; then
   echo "pre-commit: gitleaks is required to scan for secrets. Install it: brew install gitleaks" >&2
   exit 1
