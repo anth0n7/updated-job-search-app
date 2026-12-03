@@ -9,7 +9,7 @@ node_modules/
 .vercel/
 playwright-report/
 test-results/
-screenshots/
+/screenshots/
 **/dist/
 
 # Resume files and other documents. Real ones live in private/; only fictional
