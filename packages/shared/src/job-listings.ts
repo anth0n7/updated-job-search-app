@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { matchLabels } from "./matches.ts";
+import { matchLabels, requirementKinds, verdicts } from "./matches.ts";
 
 export const jobListingTabs = ["for-you", "new", "not-for-you"] as const;
 
@@ -43,3 +43,37 @@ export const jobListingsResponse = z.object({
   counts: z.object({ "for-you": z.number(), new: z.number(), "not-for-you": z.number() }),
 });
 export type JobListingsResponse = z.infer<typeof jobListingsResponse>;
+
+// One requirement as the Match tab shows it. A quote that couldn't be verified is
+// shown as "Couldn't verify" and judged unknown, whatever the AI said.
+export const matchRequirement = z.object({
+  kind: z.enum(requirementKinds),
+  mustHave: z.boolean(),
+  // false for soft traits and nice-to-haves: shown, never counted.
+  countsTowardLabel: z.boolean(),
+  verdict: z.enum(verdicts),
+  verified: z.boolean(),
+  listingQuote: z.string(),
+  evidenceQuote: z.string(),
+  evidenceSource: z.enum(["resume", "profile", "none"]),
+});
+export type MatchRequirement = z.infer<typeof matchRequirement>;
+
+// The job details panel: a Job Listing and, when it has one, the viewer's Match explained.
+export const jobDetails = jobCard.omit({ match: true }).extend({
+  description: z.string().nullable(),
+  match: z
+    .object({
+      label: z.enum(matchLabels),
+      isLoose: z.boolean(),
+      summary: z.string(),
+      warnings: z.array(z.enum(warningTags)),
+      conflictQuote: z.string().nullable(),
+      // The listing's own words about where the job is.
+      locationQuote: z.string(),
+      counts: z.object({ met: z.number(), partial: z.number(), notMet: z.number(), unknown: z.number() }),
+      requirements: z.array(matchRequirement),
+    })
+    .nullable(),
+});
+export type JobDetails = z.infer<typeof jobDetails>;

@@ -36,22 +36,37 @@ test("main views", async ({ page }) => {
   }
 
   await page.getByRole("button", { name: "Try the demo" }).click();
-  await expect(page.getByRole("tabpanel", { name: "For you" }).getByRole("article").first()).toBeVisible();
+  await expect(page.getByRole("tabpanel", { name: "For you" }).getByRole("listitem").first()).toBeVisible();
   for (const theme of themes) {
     await useTheme(page, theme);
     for (const tab of tabs) {
       await page.getByRole("tab", { name: new RegExp(`^${tab.name}`) }).click();
-      await expect(page.getByRole("tabpanel", { name: tab.name }).getByRole("article").first()).toBeVisible();
+      await expect(
+        page.getByRole("tabpanel", { name: tab.name }).getByRole("listitem").first(),
+      ).toBeVisible();
       await shoot(page, `${tab.slug}-${theme}`);
     }
     await shootElement(
-      page.getByRole("tabpanel", { name: "Probably not for you" }).getByRole("article").first(),
+      page.getByRole("tabpanel", { name: "Probably not for you" }).getByRole("listitem").first(),
       `job-card-${theme}`,
     );
   }
 
+  await page.getByRole("tab", { name: /^For you/ }).click();
+  const panel = page.getByRole("complementary", { name: "Job details" });
+  await page.getByRole("button", { name: "Software Developer at Granite Ridge Consulting" }).click();
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    await expect(panel.getByRole("heading", { name: "Software Developer" })).toBeVisible();
+    await shoot(page, `job-details-${theme}`);
+  }
+  await page.keyboard.press("Escape");
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/jobs");
-  await expect(page.getByRole("tabpanel", { name: "For you" }).getByRole("article").first()).toBeVisible();
+  await expect(page.getByRole("tabpanel", { name: "For you" }).getByRole("listitem").first()).toBeVisible();
   await shoot(page, "for-you-phone");
+  await page.getByRole("button", { name: "Software Developer at Granite Ridge Consulting" }).click();
+  await expect(panel.getByRole("heading", { name: "Software Developer" })).toBeVisible();
+  await shoot(page, "job-details-phone");
 });

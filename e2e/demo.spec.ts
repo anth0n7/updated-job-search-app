@@ -6,24 +6,24 @@ test("Try the demo opens a feed of labelled job cards, and the demo survives a r
   await page.getByRole("button", { name: "Try the demo" }).click();
 
   const feed = page.getByRole("tabpanel", { name: "For you" });
-  const firstCard = feed.getByRole("article").first();
+  const firstCard = feed.getByRole("listitem").first();
   await expect(firstCard).toBeVisible();
-  expect(await feed.getByRole("article").count()).toBeGreaterThan(20);
+  expect(await feed.getByRole("listitem").count()).toBeGreaterThan(20);
   await expect(firstCard).toContainText("Strong");
   await expect(
-    feed.getByRole("article", { name: "Junior Software Engineer at Brightline Health" }),
+    feed.getByRole("button", { name: "Junior Software Engineer at Brightline Health" }),
   ).toContainText("Applied");
   await expect(page.getByRole("complementary", { name: "Sidebar" })).toContainText("Demo Account");
 
   await page.getByRole("tab", { name: /Probably not for you/ }).click();
-  await expect(page.getByRole("tabpanel", { name: "Probably not for you" }).getByRole("article")).toHaveCount(
-    3,
-  );
+  await expect(
+    page.getByRole("tabpanel", { name: "Probably not for you" }).getByRole("listitem"),
+  ).toHaveCount(3);
 
   await page.reload();
-  await expect(page.getByRole("tabpanel", { name: "Probably not for you" }).getByRole("article")).toHaveCount(
-    3,
-  );
+  await expect(
+    page.getByRole("tabpanel", { name: "Probably not for you" }).getByRole("listitem"),
+  ).toHaveCount(3);
   await expect(page.getByRole("button", { name: "Try the demo" })).toBeHidden();
 });
 
@@ -42,5 +42,32 @@ test("the demo strip shows what's left, and Reset demo brings back fresh sample 
   await expect(strip.getByRole("button", { name: "Reset demo" })).toBeEnabled();
   await expect(strip).toContainText("Live Matches left 5 of 5");
   const feed = page.getByRole("tabpanel", { name: "For you" });
-  expect(await feed.getByRole("article").count()).toBeGreaterThan(20);
+  expect(await feed.getByRole("listitem").count()).toBeGreaterThan(20);
+});
+
+test("a job card opens the details panel, which explains the Match and moves with j / k", async ({
+  page,
+}) => {
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "Try the demo" }).click();
+
+  const feed = page.getByRole("tabpanel", { name: "For you" });
+  await feed.getByRole("button", { name: "Software Developer at Granite Ridge Consulting" }).click();
+
+  const panel = page.getByRole("complementary", { name: "Job details" });
+  await expect(panel.getByRole("heading", { name: "Software Developer" })).toBeVisible();
+  for (const marker of ["From your Profile", "Couldn't verify", "Check location", "Check this"]) {
+    await expect(panel.getByText(marker, { exact: true }).first()).toBeVisible();
+  }
+  await expect(panel).toContainText("Soft trait · Nice to have · Doesn't count");
+  // The list stays visible beside the panel.
+  await expect(feed.getByRole("listitem").first()).toBeVisible();
+
+  await page.keyboard.press("k");
+  await expect(panel.getByRole("heading", { name: "Web Developer" })).toBeVisible();
+  await page.keyboard.press("j");
+  await expect(panel.getByRole("heading", { name: "Software Developer" })).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
 });
