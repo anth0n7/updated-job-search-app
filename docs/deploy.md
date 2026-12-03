@@ -5,8 +5,9 @@ Express API as one function under `/api`. Postgres is on Neon Free.
 
 > **Which database `.env` points at:** in the owner's checkout, `.env` holds the Neon **`ardua-dev`**
 > URLs, not local Postgres. `npm run dev` and `npm run db:migrate` use `.env`, so `db:migrate` changes
-> the shared development database. Overriding only `DATABASE_URL` on the command line isn't enough:
-> `db:migrate` prefers `DATABASE_URL_UNPOOLED`, which still comes from `.env`, so set both. Tests never use `.env`: they create throwaway databases on
+> the shared development database. To migrate another database, override both `DATABASE_URL` and
+> `DATABASE_URL_UNPOOLED`: `db:migrate` uses the direct URL, and refuses to run when the two point at
+> different databases (so overriding just one fails instead of migrating `.env`'s). Tests never use `.env`: they create throwaway databases on
 > `TEST_DATABASE_URL` (local Postgres).
 
 ## How a deploy works
