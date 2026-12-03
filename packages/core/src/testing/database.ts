@@ -16,8 +16,8 @@ function adminUrl(): string {
 }
 
 // Creates a fresh, migrated database that only this caller uses.
-export async function createTestDatabase(): Promise<TestDatabase> {
-  const name = `ardua_test_${randomBytes(6).toString("hex")}`;
+export async function createTestDatabase(prefix = "ardua_test"): Promise<TestDatabase> {
+  const name = `${prefix}_${randomBytes(6).toString("hex")}`;
   const admin = new pg.Client({ connectionString: adminUrl() });
   await admin.connect();
   await admin.query(`CREATE DATABASE ${name}`);

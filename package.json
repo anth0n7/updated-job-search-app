@@ -21,8 +21,10 @@
     "test:int": "vitest run --project integration",
     "test:e2e": "playwright test",
     "screenshots": "playwright test --config playwright.screenshots.config.ts",
-    "db:generate": "npm run db:generate -w @ardua/core",
+    "db:generate": "npm run db:generate -w @ardua/core --",
     "db:migrate": "npm run db:migrate -w @ardua/core",
+    "db:scratch": "tsx packages/core/src/db/scratch-cli.ts",
+    "job:hourly": "npm run hourly -w @ardua/jobs",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "check:env-files": "bash scripts/check-env-files.sh"
   },

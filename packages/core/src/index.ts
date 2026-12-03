@@ -1,7 +1,17 @@
 export { connectDatabase, type Database, type DatabaseConnection } from "./db/client.ts";
 export { runMigrations } from "./db/migrate.ts";
 export { systemClock, type Clock } from "./clock.ts";
-export { copyDemoSeed, deleteAccount, DEMO_LIFETIME_MS, DEMO_USER_NAME } from "./demo-accounts.ts";
+export {
+  claimDemoCreation,
+  copyDemoSeed,
+  deleteAccount,
+  deleteExpiredDemoAccounts,
+  deleteOldDemoIpCounts,
+  DEMO_LIFETIME_MS,
+  DEMO_USER_NAME,
+  liveMatchesLeft,
+  resetDemoAccount,
+} from "./demo-accounts.ts";
 export { listJobsFeed } from "./job-listings.ts";
 export { createLogger, type Logger, type LoggerOptions } from "./log.ts";
 export { loadLocalEnv, requireEnv } from "./env.ts";

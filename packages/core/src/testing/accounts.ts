@@ -17,7 +17,7 @@ export interface TestUser {
 export async function createUserWithSession(
   db: Database,
   clock: Clock,
-  overrides: { name?: string; email?: string; kind?: AccountKind } = {},
+  overrides: { name?: string; email?: string; kind?: AccountKind; expiresAt?: Date } = {},
 ): Promise<TestUser> {
   const now = clock.now();
   const userId = randomUUID();
@@ -27,6 +27,7 @@ export async function createUserWithSession(
     email: overrides.email ?? `${userId}@example.test`,
     emailVerified: true,
     kind: overrides.kind ?? "real",
+    expiresAt: overrides.expiresAt ?? null,
     createdAt: now,
     updatedAt: now,
   });

@@ -1,9 +1,25 @@
-import { Briefcase, FolderKanban, Info, Monitor, Moon, Settings, Sun, User } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  Briefcase,
+  FolderKanban,
+  Info,
+  Monitor,
+  Moon,
+  RotateCcw,
+  Settings,
+  Sparkles,
+  Sun,
+  Timer,
+  User,
+} from "lucide-react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router";
-import { useViewer } from "@/lib/api";
+import { useDemoStatus, useResetDemo, useViewer } from "@/lib/api";
 import { useTheme, type ThemePreference } from "@/lib/theme";
+import { timeLeft } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { ArduaMark } from "./ArduaMark";
+import { Button } from "./ui/button";
 
 const MAIN_NAV = [
   { to: "/jobs", label: "Jobs", icon: Briefcase },
@@ -108,7 +124,7 @@ function Sidebar() {
   return (
     <aside
       aria-label="Sidebar"
-      className="sticky top-0 hidden h-svh w-[232px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-3 py-3 md:flex"
+      className="sticky top-(--demo-strip-h) hidden h-[calc(100svh-var(--demo-strip-h))] w-[232px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-3 py-3 md:flex"
     >
       <div className="flex items-center gap-2 px-1.5 pt-1 pb-4">
         <ArduaMark />
@@ -134,7 +150,7 @@ function Sidebar() {
 
 function MobileTopBar() {
   return (
-    <div className="sticky top-0 z-30 flex h-12 items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur md:hidden">
+    <div className="sticky top-(--demo-strip-h) z-30 flex h-12 items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur md:hidden">
       <ArduaMark className="size-5" />
       <span className="text-sm font-semibold">Ardua</span>
       <nav aria-label="Shortcuts" className="ml-auto flex items-center gap-1">
@@ -184,15 +200,103 @@ function MobileTabBar() {
   );
 }
 
-export function Shell() {
+// The current time, updated every minute.
+function useMinuteClock(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
+}
+
+const RESET_CONFIRMATION =
+  "Reset the demo? Your edits are replaced with fresh sample data. Live Matches don't refill.";
+
+// A thin strip across the top of every page in a Demo Account: what's left, and the way out.
+function DemoStrip() {
+  const status = useDemoStatus(true);
+  const reset = useResetDemo();
+  const queryClient = useQueryClient();
+  const now = useMinuteClock();
+  const ended = status.data ? new Date(status.data.expiresAt) <= now : false;
+
+  // Once the demo ends the API refuses it: refetch the viewer, which brings back Try the demo.
+  useEffect(() => {
+    if (ended || status.isError) void queryClient.invalidateQueries({ queryKey: ["viewer"] });
+  }, [ended, status.isError, queryClient]);
+
   return (
-    <div className="flex min-h-svh bg-background">
-      <Sidebar />
-      <div className="min-w-0 flex-1 pb-16 md:pb-0">
-        <MobileTopBar />
-        <main>
-          <Outlet />
-        </main>
+    <div
+      role="region"
+      aria-label="Demo Account"
+      className="sticky top-0 z-40 flex h-(--demo-strip-h) items-center gap-x-3 border-b border-primary/20 bg-primary/10 px-3 text-[12.5px] sm:gap-x-4 sm:px-4 whitespace-nowrap"
+    >
+      <span className="hidden items-center gap-1.5 font-medium text-primary sm:inline-flex">
+        <Sparkles className="size-3.5" /> Demo Account{" "}
+      </span>
+      {status.data ? (
+        <>
+          <span className="inline-flex items-center gap-1.5 text-foreground/80">
+            <Timer className="size-3.5 text-muted-foreground" />
+            <span>
+              <span className="hidden sm:inline">Deleted in </span>
+              <b className="font-semibold tabular-nums">{timeLeft(status.data.expiresAt, now)}</b>
+            </span>
+          </span>
+          <span className="text-foreground/80">
+            Live<span className="hidden sm:inline"> Matches left</span>{" "}
+            <b className="font-semibold tabular-nums">
+              {status.data.liveMatchesLeft} of {status.data.liveMatchesPerDemo}
+            </b>
+          </span>
+        </>
+      ) : null}
+      <span className="flex-1" />
+      <Button
+        size="xs"
+        variant="ghost"
+        disabled={reset.isPending}
+        onClick={() => {
+          if (window.confirm(RESET_CONFIRMATION)) reset.mutate();
+        }}
+      >
+        <RotateCcw />
+        {reset.isPending ? (
+          "Resetting…"
+        ) : (
+          <span>
+            Reset<span className="hidden sm:inline"> demo</span>
+          </span>
+        )}
+      </Button>
+      {/* Google sign-in arrives with its own ticket (#20). */}
+      <Button size="xs" variant="outline" disabled title="Google sign-in is coming soon">
+        Sign in with Google
+      </Button>
+    </div>
+  );
+}
+
+export function Shell() {
+  const { data: viewer } = useViewer();
+  const demo = viewer?.kind === "demo";
+  return (
+    <div
+      className={cn(
+        "flex min-h-svh flex-col bg-background",
+        demo ? "[--demo-strip-h:2.25rem]" : "[--demo-strip-h:0px]",
+      )}
+    >
+      {demo ? <DemoStrip /> : null}
+      <div className="flex flex-1">
+        <Sidebar />
+        <div className="min-w-0 flex-1 pb-16 md:pb-0">
+          <MobileTopBar />
+          <main>
+            <Outlet />
+          </main>
+        </div>
       </div>
       <MobileTabBar />
     </div>

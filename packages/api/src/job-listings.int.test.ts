@@ -10,7 +10,14 @@ import { and, count, eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
-import { TEST_AUTH_SECRET, cookieHeader, sessionCookieFor, userIdFromCookie, testLogger } from "./testing.ts";
+import {
+  TEST_AUTH_SECRET,
+  cookieHeader,
+  sessionCookieFor,
+  startDemo,
+  userIdFromCookie,
+  testLogger,
+} from "./testing.ts";
 
 let testDb: TestDatabase;
 // Better Auth checks session expiry against the real time, so the fake clock starts now.
@@ -25,10 +32,6 @@ afterAll(async () => {
 
 function app() {
   return createApp({ db: testDb.db, clock, authSecret: TEST_AUTH_SECRET, logger: testLogger });
-}
-
-async function startDemo(): Promise<string> {
-  return cookieHeader(await request(app()).post("/api/demo"));
 }
 
 async function feed(cookie: string, tab = "for-you") {
@@ -50,13 +53,13 @@ describe("GET /api/job-listings", () => {
   it("rejects an unknown tab with 400", async () => {
     const res = await request(app())
       .get("/api/job-listings?tab=everything")
-      .set("Cookie", await startDemo());
+      .set("Cookie", await startDemo(app()));
 
     expect(res.status).toBe(400);
   });
 
   it("ranks For you by label, then target roles, then fewest missed must-haves, then newest", async () => {
-    const { jobListings: cards } = await feed(await startDemo());
+    const { jobListings: cards } = await feed(await startDemo(app()));
 
     const strong = cards.filter((c) => c.match.label === "strong").map((c) => c.title);
     expect(strong).toEqual([
@@ -88,7 +91,7 @@ describe("GET /api/job-listings", () => {
   });
 
   it("shows each card's details, warning tags, and the Stage of an Application", async () => {
-    const { jobListings: cards } = await feed(await startDemo());
+    const { jobListings: cards } = await feed(await startDemo(app()));
 
     expect(byTitle(cards, "Junior Software Engineer")).toMatchObject({
       companyName: "Brightline Health",
@@ -109,7 +112,7 @@ describe("GET /api/job-listings", () => {
   });
 
   it("lists location conflicts under Probably not for you, with the listing's words", async () => {
-    const { jobListings: cards, counts } = await feed(await startDemo(), "not-for-you");
+    const { jobListings: cards, counts } = await feed(await startDemo(app()), "not-for-you");
 
     expect(cards.map((c) => c.companyName).sort()).toEqual([
       "Granite Systems",
@@ -123,7 +126,7 @@ describe("GET /api/job-listings", () => {
   });
 
   it("lists Job Listings posted in the last 3 days under New, newest first", async () => {
-    const { jobListings: cards, counts } = await feed(await startDemo(), "new");
+    const { jobListings: cards, counts } = await feed(await startDemo(app()), "new");
 
     expect(cards.slice(0, 3).map((c) => c.title)).toEqual([
       "Junior Frontend Engineer", // 1h
@@ -139,7 +142,7 @@ describe("GET /api/job-listings", () => {
 
 describe("account separation", () => {
   it("never shows sample Job Listings to a real User, even one with a Match on one", async () => {
-    const demoCookie = await startDemo();
+    const demoCookie = await startDemo(app());
     const real = await createUserWithSession(testDb.db, clock);
     const [sample] = await testDb.db
       .select()
@@ -164,8 +167,8 @@ describe("account separation", () => {
   });
 
   it("keeps each Demo Account's rows to itself", async () => {
-    const aliceCookie = await startDemo();
-    const bobCookie = await startDemo();
+    const aliceCookie = await startDemo(app());
+    const bobCookie = await startDemo(app());
     const alice = await userIdFromCookie(testDb.db, aliceCookie);
     const bob = await userIdFromCookie(testDb.db, bobCookie);
     expect(alice).not.toBe(bob);
@@ -213,10 +216,10 @@ describe("returning to the demo", () => {
 
 describe("sample dates", () => {
   it("dates each Demo Account's sample Job Listings from its own creation, untouched by later demos", async () => {
-    const firstCookie = await startDemo();
+    const firstCookie = await startDemo(app());
     const firstCreated = clock.now().getTime();
     clock.advance(5 * HOUR_MS);
-    const secondCookie = await startDemo();
+    const secondCookie = await startDemo(app());
     const secondCreated = clock.now().getTime();
 
     const postedFirst = byTitle((await feed(firstCookie)).jobListings, "Junior Software Engineer").postedAt;

@@ -10,7 +10,18 @@ export interface DatabaseConnection {
   close: () => Promise<void>;
 }
 
+// pg already treats sslmode=require (Neon's URLs) as verify-full, and warns on every connection
+// that this will change. Naming verify-full keeps today's behaviour and silences the warning.
+function withExplicitSslMode(connectionString: string): string {
+  const url = new URL(connectionString);
+  const mode = url.searchParams.get("sslmode");
+  if (mode === "prefer" || mode === "require" || mode === "verify-ca") {
+    url.searchParams.set("sslmode", "verify-full");
+  }
+  return url.toString();
+}
+
 export function connectDatabase(connectionString: string): DatabaseConnection {
-  const pool = new pg.Pool({ connectionString, max: 5 });
+  const pool = new pg.Pool({ connectionString: withExplicitSslMode(connectionString), max: 5 });
   return { db: drizzle(pool, { schema }), pool, close: () => pool.end() };
 }

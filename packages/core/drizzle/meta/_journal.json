@@ -15,6 +15,13 @@
       "when": 1796184830196,
       "tag": "0001_demo_accounts_and_sample_feed",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796321753807,
+      "tag": "0002_demo_lifecycle",
+      "breakpoints": true
     }
   ]
 }

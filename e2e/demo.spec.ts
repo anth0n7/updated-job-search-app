@@ -26,3 +26,21 @@ test("Try the demo opens a feed of labelled job cards, and the demo survives a r
   );
   await expect(page.getByRole("button", { name: "Try the demo" })).toBeHidden();
 });
+
+test("the demo strip shows what's left, and Reset demo brings back fresh sample data", async ({ page }) => {
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "Try the demo" }).click();
+
+  const strip = page.getByRole("region", { name: "Demo Account" });
+  await expect(strip).toContainText(/Deleted in 2[34]h \d+m/);
+  await expect(strip).toContainText("Live Matches left 5 of 5");
+  await expect(strip.getByRole("button", { name: "Sign in with Google" })).toBeDisabled();
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await strip.getByRole("button", { name: "Reset demo" }).click();
+
+  await expect(strip.getByRole("button", { name: "Reset demo" })).toBeEnabled();
+  await expect(strip).toContainText("Live Matches left 5 of 5");
+  const feed = page.getByRole("tabpanel", { name: "For you" });
+  expect(await feed.getByRole("article").count()).toBeGreaterThan(20);
+});

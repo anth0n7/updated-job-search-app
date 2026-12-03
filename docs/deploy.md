@@ -5,7 +5,11 @@ Express API as one function under `/api`. Postgres is on Neon Free.
 
 > **Which database `.env` points at:** in the owner's checkout, `.env` holds the Neon **`ardua-dev`**
 > URLs, not local Postgres. `npm run dev` and `npm run db:migrate` use `.env`, so `db:migrate` changes
-> the shared development database. Tests never use `.env`: they create throwaway databases on
+> the shared development database. To try a script on a throwaway database instead, run
+> `npm run db:scratch -- <command>` (for example `npm run db:scratch -- npm run job:hourly`): it
+> creates and migrates one on `TEST_DATABASE_URL`, points both `DATABASE_URL` and
+> `DATABASE_URL_UNPOOLED` at it, and drops it afterwards. `db:migrate` refuses to run when those two
+> URLs point at different databases. Tests never use `.env`: they create throwaway databases on
 > `TEST_DATABASE_URL` (local Postgres).
 
 ## How a deploy works
@@ -96,6 +100,20 @@ Run each step from the repo root. The owner only approves the browser sign-ins.
 4. **Deploy.** Push to `main`. The production build migrates `ardua-prod` and deploys. Previews sit
    behind Vercel's login; call one from the CLI with `npx vercel curl <preview-url>/api/job-listings`.
 
+## Hourly job
+
+`.github/workflows/hourly.yml` runs `npm run job:hourly` at minute 23 of every hour (and on demand
+from the Actions tab). It deletes expired Demo Accounts with all their personal rows, and demo IP
+counts older than 48 hours. It acts on production through the repository secret `DATABASE_URL`
+(ardua-prod's pooled URL):
+
+```sh
+grep "^DATABASE_URL=" .env.production.local | cut -d= -f2- | tr -d '"' | gh secret set DATABASE_URL
+```
+
+To run it locally against the development database: `npm run job:hourly`. On a throwaway database:
+`npm run db:scratch -- npm run job:hourly`.
+
 ## Neon CLI
 
 `neon.ts` declares which Neon services the project uses (Postgres only: sign-in is Better Auth in the
@@ -122,7 +140,7 @@ npm run db:migrate
 npm run dev              # API on :3100, web on :5173 (proxies /api)
 ```
 
-To change the schema, edit `packages/core/src/db/schema.ts`, run `npm run db:generate`, review the
+To change the schema, edit `packages/core/src/db/schema.ts`, run `npm run db:generate -- --name <what_changed>`, review the
 generated SQL, and commit it.
 
 ## Checks

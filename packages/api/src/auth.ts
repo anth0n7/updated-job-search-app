@@ -63,8 +63,25 @@ export function createAuth({ db, clock, secret }: AuthDeps) {
 
 export type Auth = ReturnType<typeof createAuth>;
 
-// The signed-in account behind a request, or null.
-export async function getViewer(auth: Auth, headers: IncomingHttpHeaders): Promise<Viewer | null> {
+export type Authentication =
+  { viewer: Viewer; refusal?: never } | { viewer?: never; refusal: "signed_out" | "demo_expired" };
+
+// Who a request acts for. An expired Demo Account counts as refused, whatever its session says:
+// Better Auth's session outlives the demo, and the hourly job deletes the account later.
+export async function authenticate(
+  auth: Auth,
+  headers: IncomingHttpHeaders,
+  now: Date,
+): Promise<Authentication> {
+  const viewer = await getViewer(auth, headers);
+  if (!viewer) return { refusal: "signed_out" };
+  if (viewer.kind === "demo" && (!viewer.expiresAt || viewer.expiresAt <= now))
+    return { refusal: "demo_expired" };
+  return { viewer };
+}
+
+// The account behind a request's session, or null. Doesn't check Demo Account expiry: use authenticate.
+async function getViewer(auth: Auth, headers: IncomingHttpHeaders): Promise<Viewer | null> {
   const result = await auth.api.getSession({ headers: fromNodeHeaders(headers) });
   if (!result) return null;
   const user = result.user as typeof result.user & { kind: AccountKind; expiresAt?: Date | null };
