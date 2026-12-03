@@ -1,12 +1,13 @@
-import type { JobCard as JobCardData, Stage } from "@ardua/shared";
+import type { JobCard as JobCardData, Stage, WarningTag } from "@ardua/shared";
 import { AlertTriangle, Ban, BookmarkCheck, Clock, MapPin, Wallet } from "lucide-react";
 import { postedAgo } from "@/lib/time";
+import { cn } from "@/lib/utils";
 import { CompanyLogo } from "./CompanyLogo";
 import { SignalLabel } from "./SignalLabel";
 
 const WORK_MODES = { remote: "Remote", hybrid: "Hybrid", on_site: "On-site" } as const;
 
-const STAGES: Record<Stage, string> = {
+export const STAGES: Record<Stage, string> = {
   saved: "Saved",
   applied: "Applied",
   interviewing: "Interviewing",
@@ -15,19 +16,57 @@ const STAGES: Record<Stage, string> = {
   withdrawn: "Withdrawn",
 };
 
-function placeLine(job: JobCardData): string | null {
+export function placeLine(job: Pick<JobCardData, "locationText" | "workMode">): string | null {
   const mode = job.workMode ? WORK_MODES[job.workMode] : null;
   // "Remote (US)" already says Remote.
   if (job.locationText && mode && !job.locationText.startsWith(mode)) return `${job.locationText} · ${mode}`;
   return job.locationText ?? mode;
 }
 
-export function JobCard({ job, now }: { job: JobCardData; now: Date }) {
+// Warning tags such as Check location, on a card or in the job details panel.
+export function WarningTags({ warnings }: { warnings: WarningTag[] }) {
+  return warnings.map((w) => (
+    <span
+      key={w}
+      className="inline-flex items-center gap-1 rounded-md bg-warn/10 px-1.5 py-0.5 text-[11.5px] font-medium text-warn"
+    >
+      <AlertTriangle className="size-3" />
+      {w}
+    </span>
+  ));
+}
+
+// A job card. Clicking it (or Enter or Space) opens the job details panel.
+export function JobCard({
+  job,
+  now,
+  selected,
+  onOpen,
+}: {
+  job: JobCardData;
+  now: Date;
+  selected: boolean;
+  onOpen: () => void;
+}) {
   const place = placeLine(job);
   return (
-    <article
+    // A div, not a <button>: the card holds a heading, which a button can't.
+    <div
+      role="button"
+      tabIndex={0}
       aria-label={`${job.title} at ${job.companyName}`}
-      className="flex gap-4 rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/15 sm:p-5"
+      aria-current={selected || undefined}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
+      className={cn(
+        "flex cursor-pointer gap-4 rounded-xl border border-border bg-card p-4 transition-all outline-none hover:border-foreground/15 hover:shadow-[0_1px_0_0_var(--border),0_8px_24px_-12px_rgb(0_0_0/0.25)] focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:p-5",
+        selected && "border-primary/40 ring-1 ring-primary/30",
+      )}
     >
       <CompanyLogo name={job.companyName} domain={job.companyDomain} />
       <div className="min-w-0 flex-1">
@@ -62,15 +101,7 @@ export function JobCard({ job, now }: { job: JobCardData; now: Date }) {
               {STAGES[job.applicationStage]}
             </span>
           ) : null}
-          {job.match.warnings.map((w) => (
-            <span
-              key={w}
-              className="inline-flex items-center gap-1 rounded-md bg-warn/10 px-1.5 py-0.5 text-[11.5px] font-medium text-warn"
-            >
-              <AlertTriangle className="size-3" />
-              {w}
-            </span>
-          ))}
+          <WarningTags warnings={job.match.warnings} />
         </div>
 
         {job.match.conflictQuote ? (
@@ -80,6 +111,6 @@ export function JobCard({ job, now }: { job: JobCardData; now: Date }) {
           </p>
         ) : null}
       </div>
-    </article>
+    </div>
   );
 }
