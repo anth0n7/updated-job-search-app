@@ -1,0 +1,32 @@
+name: Hourly job
+
+# Deletes expired Demo Accounts and demo IP counts older than 48 hours. Later tickets add
+# collecting Match batches, retrying file deletions, and deleting long-closed Job Listings.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never two at once; a late run waits rather than overlapping.
+concurrency:
+  group: hourly-job
+  cancel-in-progress: false
+
+jobs:
+  hourly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run job:hourly
+        env:
+          # Production's pooled URL (ardua-prod), a repository secret.
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

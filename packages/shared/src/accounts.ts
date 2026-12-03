@@ -20,3 +20,13 @@ export const startDemoResponse = z.object({
   expiresAt: z.iso.datetime(),
 });
 export type StartDemoResponse = z.infer<typeof startDemoResponse>;
+
+// Live Matches each Demo Account may run. Reset demo doesn't refill them.
+export const LIVE_MATCHES_PER_DEMO = 5;
+
+export const demoStatusResponse = z.object({
+  expiresAt: z.iso.datetime(),
+  liveMatchesLeft: z.number().int(),
+  liveMatchesPerDemo: z.number().int(),
+});
+export type DemoStatusResponse = z.infer<typeof demoStatusResponse>;

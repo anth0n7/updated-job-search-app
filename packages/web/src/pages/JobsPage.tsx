@@ -5,7 +5,7 @@ import { useSearchParams } from "react-router";
 import { JobCard } from "@/components/JobCard";
 import { EmptyState, Page } from "@/components/Page";
 import { Button } from "@/components/ui/button";
-import { fetchJobListings, useStartDemo, useViewer } from "@/lib/api";
+import { ApiError, fetchJobListings, useStartDemo, useViewer } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const TAB_NAMES: Record<JobListingTab, string> = {
@@ -52,7 +52,9 @@ function TryTheDemo() {
           </Button>
           {startDemo.isError ? (
             <p role="alert" className="text-[13px] text-destructive">
-              Couldn't start the demo. Try again in a moment.
+              {startDemo.error instanceof ApiError && startDemo.error.status === 429
+                ? startDemo.error.serverMessage
+                : "Couldn't start the demo. Try again in a moment."}
             </p>
           ) : null}
         </div>

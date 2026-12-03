@@ -314,3 +314,49 @@ export const applicationNotes = pgTable(
   },
   (t) => [index("application_notes_application_id_idx").on(t.applicationId)],
 );
+
+// ---------------------------------------------------------------------------
+// AI usage and demo limits
+// ---------------------------------------------------------------------------
+
+export const aiPurpose = pgEnum("ai_purpose", ["match", "demo_live_match", "resume_parse"]);
+// reserved → settled (the call finished) or released (it never ran).
+export const aiUsageStatus = pgEnum("ai_usage_status", ["reserved", "settled", "released"]);
+
+// The AI usage ledger: one row per AI call, written by the AI gateway. Rows outlive the
+// account (user_id is nulled) so monthly app-wide totals stay right after deletions.
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    at: timestamptz("at").notNull(),
+    userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+    accountKind: accountKind("account_kind").notNull(),
+    purpose: aiPurpose("purpose").notNull(),
+    jobListingId: uuid("job_listing_id").references(() => jobListings.id, { onDelete: "set null" }),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens"),
+    cachedInputTokens: integer("cached_input_tokens"),
+    outputTokens: integer("output_tokens"),
+    isBatch: boolean("is_batch").notNull().default(false),
+    // Costs in millionths of a US dollar.
+    reservedCostMicroUsd: integer("reserved_cost_micro_usd").notNull(),
+    actualCostMicroUsd: integer("actual_cost_micro_usd"),
+    status: aiUsageStatus("status").notNull(),
+    // Anthropic's request or batch id.
+    anthropicId: text("anthropic_id"),
+  },
+  (t) => [index("ai_usage_user_id_idx").on(t.userId), index("ai_usage_at_idx").on(t.at)],
+);
+
+// One row per Demo Account created, keyed by a keyed hash of the client address (never
+// the address itself). Counts the per-address limit; the hourly job deletes rows after 48 hours.
+export const demoIpCounts = pgTable(
+  "demo_ip_counts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ipHash: text("ip_hash").notNull(),
+    at: timestamptz("at").notNull(),
+  },
+  (t) => [index("demo_ip_counts_ip_hash_at_idx").on(t.ipHash, t.at)],
+);
