@@ -1,7 +1,6 @@
 name: Hourly job
 
-# Deletes expired Demo Accounts and demo IP counts older than 48 hours. Later tickets add
-# collecting Match batches, retrying file deletions, and deleting long-closed Job Listings.
+# Runs packages/jobs/src/hourly.ts, which lists what the job does.
 on:
   schedule:
     - cron: "23 * * * *"

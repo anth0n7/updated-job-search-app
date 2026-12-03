@@ -166,6 +166,16 @@ describe("creating Demo Accounts", () => {
     expect((await createFrom(address)).status).toBe(201);
   });
 
+  it("counts IPv6 clients by their /64 network, which one connection usually holds whole", async () => {
+    clock.advance(2 * HOUR_MS);
+    for (let i = 1; i <= 5; i++) {
+      expect((await createFrom(`2001:db8:aa:1::${i}`)).status).toBe(201);
+    }
+
+    expect((await createFrom("2001:db8:aa:1:ffff:1:2:3")).status).toBe(429);
+    expect((await createFrom("2001:db8:aa:2::1")).status).toBe(201);
+  });
+
   // Runs last: it fills the demo up.
   it("allows at most 200 active Demo Accounts overall", async () => {
     clock.advance(25 * HOUR_MS); // every earlier demo has expired

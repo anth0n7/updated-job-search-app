@@ -73,12 +73,14 @@ async function upsertSampleJobListings(tx: Tx) {
 // Profile, Primary Resume, Saved Searches, hand-added Job Listings, Applications,
 // and the stored Matches from the sample data. Every date is relative to `now`.
 export async function copyDemoSeed(db: Database, userId: string, now: Date): Promise<void> {
-  await db.transaction((tx) => seedPersonalRows(tx, userId, now));
+  await db.transaction(async (tx) => {
+    await upsertSampleJobListings(tx);
+    await seedPersonalRows(tx, userId, now);
+  });
 }
 
+// The Demo Account's own rows. Expects the shared sample Job Listings to exist already.
 async function seedPersonalRows(tx: Tx, userId: string, now: Date): Promise<void> {
-  await upsertSampleJobListings(tx);
-
   await tx.insert(profiles).values({ userId, ...sample.PROFILE, updatedAt: daysAgo(now, 7) });
 
   const [resume] = await tx
