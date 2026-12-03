@@ -2,6 +2,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
+    // `npm run test:unit` (CI's checks job) runs every project except integration, so a new project
+    // runs in CI without editing the script. Integration needs Postgres and has its own CI job.
     projects: [
       {
         test: {
