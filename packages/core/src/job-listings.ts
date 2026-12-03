@@ -1,18 +1,8 @@
-import {
-  countsTowardLabel,
-  judgedVerdict,
-  type Checklist,
-  type JobCard,
-  type JobDetails,
-  type JobListingTab,
-  type JobListingsResponse,
-  type MatchLabel,
-  type MatchRequirement,
-  type WarningTag,
-} from "@ardua/shared";
+import type { JobCard, JobDetails, JobListingTab, JobListingsResponse } from "@ardua/shared";
 import { and, asc, desc, eq, gte, not, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
 import { applications, matches } from "./db/schema.ts";
+import { explainMatch, matchCardFields, matchOnCard, matchTabFields } from "./matches.ts";
 import type { Viewer } from "./viewer.ts";
 import { viewerJobListings } from "./viewer-job-listings.ts";
 
@@ -21,15 +11,6 @@ export const NEW_WITHIN_MS = 3 * 24 * 60 * 60 * 1000;
 const FEED_LIMIT = 200;
 
 const countWhere = (condition: SQL) => sql<number>`count(*) filter (where ${condition})`.mapWith(Number);
-
-// The warning tags a Match shows on its card and in the job details panel.
-function warningTags(m: { location: string; contradictory: boolean; scoredBeforeProfileChange: boolean }) {
-  const warnings: WarningTag[] = [];
-  if (m.location === "unclear") warnings.push("Check location");
-  if (m.contradictory) warnings.push("Check this");
-  if (m.scoredBeforeProfileChange) warnings.push("Scored before your Profile changed");
-  return warnings;
-}
 
 // The Jobs feed: the viewer's Matched Job Listings, filtered by tab.
 // - For you: everything without a conflict, ranked by label, then target roles
@@ -74,12 +55,7 @@ export async function listJobsFeed(
       workMode: listings.workMode,
       salaryText: listings.salaryText,
       postedAt: listings.postedAt,
-      label: matches.label,
-      hasConflict: matches.hasConflict,
-      scoredBeforeProfileChange: matches.scoredBeforeProfileChange,
-      location: sql<string>`${matches.checklist}->>'location'`,
-      locationQuote: sql<string>`${matches.checklist}->>'locationQuote'`,
-      contradictory: sql<boolean>`(${matches.checklist}->>'contradictory')::boolean`,
+      match: matchCardFields,
       applicationStage: applications.stage,
     })
     .from(matches)
@@ -103,21 +79,11 @@ export async function listJobsFeed(
     .where(scope);
 
   return {
-    jobListings: rows.map((r): JobCard => {
-      const warnings = warningTags(r);
-      return {
-        id: r.id,
-        title: r.title,
-        companyName: r.companyName,
-        companyDomain: r.companyDomain,
-        locationText: r.locationText,
-        workMode: r.workMode,
-        salaryText: r.salaryText,
-        postedAt: r.postedAt.toISOString(),
-        match: { label: r.label, warnings, conflictQuote: r.hasConflict ? r.locationQuote : null },
-        applicationStage: r.applicationStage,
-      };
-    }),
+    jobListings: rows.map(({ postedAt, match, ...card }): JobCard => ({
+      ...card,
+      postedAt: postedAt.toISOString(),
+      match: matchOnCard(match),
+    })),
     counts: { "for-you": counts!.forYou, new: counts!.new, "not-for-you": counts!.notForYou },
   };
 }
@@ -140,13 +106,7 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
       salaryText: listings.salaryText,
       description: listings.description,
       postedAt: listings.postedAt,
-      match: {
-        label: matches.label,
-        isLoose: matches.isLoose,
-        hasConflict: matches.hasConflict,
-        scoredBeforeProfileChange: matches.scoredBeforeProfileChange,
-        checklist: matches.checklist,
-      },
+      match: matchTabFields,
       applicationStage: applications.stage,
     })
     .from(listings)
@@ -163,42 +123,5 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
     ...listing,
     postedAt: postedAt.toISOString(),
     match: match ? explainMatch(match) : null,
-  };
-}
-
-function explainMatch(m: {
-  label: MatchLabel;
-  isLoose: boolean;
-  hasConflict: boolean;
-  scoredBeforeProfileChange: boolean;
-  checklist: Checklist;
-}): NonNullable<JobDetails["match"]> {
-  const { checklist } = m;
-  const requirements = checklist.requirements.map((r): MatchRequirement => ({
-    kind: r.kind,
-    mustHave: r.mustHave,
-    countsTowardLabel: countsTowardLabel(r),
-    verdict: judgedVerdict(r),
-    verified: r.verified,
-    listingQuote: r.listingQuote,
-    evidenceQuote: r.evidenceQuote,
-    evidenceSource: r.evidenceSource,
-  }));
-  const counted = requirements.filter((r) => r.countsTowardLabel);
-  const tally = (v: MatchRequirement["verdict"]) => counted.filter((r) => r.verdict === v).length;
-  return {
-    label: m.label,
-    isLoose: m.isLoose,
-    summary: checklist.summary,
-    warnings: warningTags({ ...checklist, scoredBeforeProfileChange: m.scoredBeforeProfileChange }),
-    conflictQuote: m.hasConflict ? checklist.locationQuote : null,
-    locationQuote: checklist.locationQuote,
-    counts: {
-      met: tally("met"),
-      partial: tally("partial"),
-      notMet: tally("not_met"),
-      unknown: tally("unknown"),
-    },
-    requirements,
   };
 }
