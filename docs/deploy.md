@@ -83,6 +83,10 @@ Run each step from the repo root. The owner only approves the browser sign-ins.
    done
    ```
 
+   `ANTHROPIC_API_KEY` comes from the separate Anthropic organization (prepaid credits, auto-reload
+   off, $6 monthly limit; see #14). Add it once Haiku scoring ships (#22). Production gets its own
+   key; development uses a second key from the same organization in `.env`. Tests never need one.
+
    `VITE_LOGO_DEV_TOKEN` (Logo.dev's publishable key) is optional and public: it is built into the
    web bundle. Without it, job cards show letter tiles.
 
@@ -128,4 +132,5 @@ npm run lint && npm run format:check && npm run typecheck
 npm run test:unit
 npm run test:int     # needs Postgres; TEST_DATABASE_URL defaults to postgres://localhost:5432/postgres
 npm run test:e2e     # builds, then runs Playwright against a throwaway database
+npm run screenshots  # saves the main views to screenshots/ (docs/agents/pr-screenshots.md)
 ```

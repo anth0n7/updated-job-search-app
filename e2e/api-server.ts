@@ -6,7 +6,8 @@ import { createTestDatabase } from "@ardua/core/testing";
 
 const testDb = await createTestDatabase();
 const port = Number(process.env.API_PORT ?? 3100);
-const logger = createLogger();
+// Logs each failed request's actual cause, which production logs leave out.
+const logger = createLogger(undefined, { codedErrorMessages: true });
 const server = createApp({
   db: testDb.db,
   clock: systemClock,
