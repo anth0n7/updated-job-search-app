@@ -20,7 +20,7 @@ import {
 } from "./db/schema.ts";
 import { SAMPLE_JOB_LISTINGS, type SampleListing } from "./demo-seed/sample-job-listings.ts";
 import * as sample from "./demo-seed/sample-user.ts";
-import { matchSortColumns } from "./match-sort.ts";
+import { saveMatch } from "./matches.ts";
 import type { Viewer } from "./viewer.ts";
 import { SAMPLE_DATES_ANCHOR } from "./viewer-job-listings.ts";
 
@@ -161,20 +161,15 @@ async function seedPersonalRows(tx: Tx, userId: string, now: Date): Promise<void
     }
   }
 
-  await tx.insert(matches).values(
-    Object.values(SAMPLE_JOB_LISTINGS).map((l: SampleListing) => ({
+  for (const l of Object.values(SAMPLE_JOB_LISTINGS)) {
+    await saveMatch(tx, {
       userId,
       jobListingId: l.id,
-      label: l.match.label,
-      isLoose: l.match.isLoose,
-      ...matchSortColumns(l.match.checklist),
-      checklistVersion: l.match.checklist.version,
-      checklist: l.match.checklist,
-      scoredBeforeProfileChange: l.match.scoredBeforeProfileChange,
-      // Scored shortly after each listing was posted.
+      ...l.match,
+      // Scored shortly after each Job Listing was posted.
       scoredAt: hoursAgo(now, Math.max(0, l.postedHoursAgo - 0.5)),
-    })),
-  );
+    });
+  }
 }
 
 // Reset demo: replaces the Demo Account's personal rows with a fresh copy of the sample

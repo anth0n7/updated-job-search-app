@@ -40,15 +40,3 @@ export const checklist = z.object({
   requirements: z.array(checklistRequirement),
 });
 export type Checklist = z.infer<typeof checklist>;
-
-// The verdict code acts on. A quote that couldn't be verified is unknown, whatever
-// the AI said, so it never counts for or against the User.
-export function judgedVerdict(r: ChecklistRequirement): Verdict {
-  return r.verified ? r.verdict : "unknown";
-}
-
-// Whether a requirement counts toward the label. Soft traits and nice-to-haves are
-// shown, never counted.
-export function countsTowardLabel(r: Pick<ChecklistRequirement, "mustHave" | "kind">): boolean {
-  return r.mustHave && r.kind !== "soft";
-}
