@@ -1,16 +1,6 @@
-import { FolderKanban, Info, Settings, User } from "lucide-react";
+import { Info, Settings, User } from "lucide-react";
 import { EmptyState, Page } from "@/components/Page";
 import { ThemeToggle } from "@/components/Shell";
-
-export function ApplicationsPage() {
-  return (
-    <Page title="Applications" description="Every Job Listing you've saved or applied to, by Stage.">
-      <EmptyState icon={<FolderKanban />} title="No Applications yet">
-        Save a Job Listing from Jobs to start tracking it here.
-      </EmptyState>
-    </Page>
-  );
-}
 
 export function ProfilePage() {
   return (

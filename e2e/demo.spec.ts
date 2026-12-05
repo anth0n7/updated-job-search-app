@@ -71,3 +71,27 @@ test("a job card opens the details panel, which explains the Match and moves wit
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
 });
+
+test("save a job as an Application, then move its Stage", async ({ page }) => {
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "Try the demo" }).click();
+
+  const feed = page.getByRole("tabpanel", { name: "For you" });
+  const card = feed.getByRole("button", { name: "Junior Mobile Developer at Bluegill Apps" });
+  await card.hover();
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card).toContainText("Saved");
+
+  await card.click();
+  const panel = page.getByRole("complementary", { name: "Job details" });
+  await panel.getByRole("button", { name: /Application · Saved/ }).click();
+  await panel.getByRole("combobox", { name: "Stage" }).selectOption("applied");
+  await expect(panel.getByRole("list", { name: "Timeline" })).toContainText("Moved to Applied");
+  await expect(card).toContainText("Applied");
+
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Applications" }).click();
+  const applied = page.getByRole("region", { name: "Applied" });
+  await expect(
+    applied.getByRole("button", { name: "Junior Mobile Developer at Bluegill Apps" }),
+  ).toBeVisible();
+});

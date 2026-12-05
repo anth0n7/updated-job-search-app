@@ -7,7 +7,7 @@ import { JobCard } from "@/components/JobCard";
 import { JobDetailsPanel } from "@/components/JobDetailsPanel";
 import { EmptyState, Page } from "@/components/Page";
 import { Button } from "@/components/ui/button";
-import { ApiError, fetchJobListings, useStartDemo, useViewer } from "@/lib/api";
+import { ApiError, fetchJobListings, useSaveApplication, useStartDemo, useViewer } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const TAB_NAMES: Record<JobListingTab, string> = {
@@ -62,7 +62,7 @@ function useFeedParams() {
   return { tab, setTab, openJobId, openJob, closeJob };
 }
 
-function TryTheDemo() {
+export function TryTheDemo() {
   const startDemo = useStartDemo();
   return (
     <EmptyState
@@ -98,6 +98,7 @@ function TryTheDemo() {
 function Feed() {
   const { tab, setTab, openJobId, openJob, closeJob } = useFeedParams();
   const query = useQuery({ queryKey: ["job-listings", tab], queryFn: () => fetchJobListings(tab) });
+  const save = useSaveApplication();
   const now = new Date();
 
   return (
@@ -170,6 +171,8 @@ function Feed() {
                     now={now}
                     selected={job.id === openJobId}
                     onOpen={() => openJob(job.id)}
+                    onSave={() => save.mutate(job.id)}
+                    saving={save.isPending && save.variables === job.id}
                   />
                 </li>
               ))}

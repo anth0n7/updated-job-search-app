@@ -1,9 +1,10 @@
 import type { JobCard as JobCardData, Stage, WarningTag } from "@ardua/shared";
-import { AlertTriangle, Ban, BookmarkCheck, Clock, MapPin, Wallet } from "lucide-react";
+import { AlertTriangle, Ban, Bookmark, BookmarkCheck, Clock, MapPin, Wallet } from "lucide-react";
 import { postedAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { CompanyLogo } from "./CompanyLogo";
 import { SignalLabel } from "./SignalLabel";
+import { Button } from "./ui/button";
 
 const WORK_MODES = { remote: "Remote", hybrid: "Hybrid", on_site: "On-site" } as const;
 
@@ -36,17 +37,22 @@ export function WarningTags({ warnings }: { warnings: WarningTag[] }) {
   ));
 }
 
-// A job card. Clicking it (or Enter or Space) opens the job details panel.
+// A job card. Clicking it (or Enter or Space) opens the job details panel. Save (shown on
+// hover or focus on wide screens, always on phones) saves it as an Application.
 export function JobCard({
   job,
   now,
   selected,
   onOpen,
+  onSave,
+  saving = false,
 }: {
   job: JobCardData;
   now: Date;
   selected: boolean;
   onOpen: () => void;
+  onSave: () => void;
+  saving?: boolean;
 }) {
   const place = placeLine(job);
   return (
@@ -64,7 +70,7 @@ export function JobCard({
         }
       }}
       className={cn(
-        "flex cursor-pointer gap-4 rounded-xl border border-border bg-card p-4 transition-all outline-none hover:border-foreground/15 hover:shadow-[0_1px_0_0_var(--border),0_8px_24px_-12px_rgb(0_0_0/0.25)] focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:p-5",
+        "group flex cursor-pointer gap-4 rounded-xl border border-border bg-card p-4 transition-all outline-none hover:border-foreground/15 hover:shadow-[0_1px_0_0_var(--border),0_8px_24px_-12px_rgb(0_0_0/0.25)] focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:p-5",
         selected && "border-primary/40 ring-1 ring-primary/30",
       )}
     >
@@ -75,6 +81,24 @@ export function JobCard({
             <h3 className="truncate text-[15px] font-semibold tracking-tight">{job.title}</h3>
             <div className="truncate text-sm text-muted-foreground">{job.companyName}</div>
           </div>
+          {job.applicationStage ? null : (
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Save"
+              title="Save as an Application"
+              disabled={saving}
+              className="-my-1 opacity-100 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 md:opacity-0"
+              // The card opens the panel on click and on Enter or Space; saving shouldn't.
+              onClick={(e) => {
+                e.stopPropagation();
+                onSave();
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <Bookmark />
+            </Button>
+          )}
           <SignalLabel label={job.match.label} className="shrink-0 pt-0.5" />
         </div>
 

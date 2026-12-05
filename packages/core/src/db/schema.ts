@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   index,
@@ -298,6 +299,9 @@ export const stageChanges = pgTable(
       .references(() => applications.id, { onDelete: "cascade" }),
     stage: stage("stage").notNull(),
     changedAt: timestamptz("changed_at").notNull(),
+    // Recording order: breaks ties between Stage changes dated the same moment, so the
+    // later-recorded one is the current Stage.
+    seq: bigint("seq", { mode: "number" }).generatedAlwaysAsIdentity().notNull(),
   },
   (t) => [index("stage_changes_application_id_idx").on(t.applicationId)],
 );

@@ -29,11 +29,22 @@ export default tseslint.config(
     plugins: { "react-hooks": reactHooks, ardua: { rules: { "glossary-words": glossaryWords } } },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      // Phrases that may use an avoided word, matched case-sensitively: "Jobs" is the page's name
-      // and "job search" is what the whole app is for.
+      // Phrases that may use an avoided word, matched case-sensitively: "Jobs" is the page's name,
+      // "job search" is what the whole app is for, "Add a job you found elsewhere" is the action's
+      // name in the spec (#14), and "Job title" is the form field people expect.
       "ardua/glossary-words": [
         "error",
-        { glossary: "GLOSSARY.md", allow: ["Jobs", "Jobs feed", "Job details", "job search"] },
+        {
+          glossary: "GLOSSARY.md",
+          allow: [
+            "Jobs",
+            "Jobs feed",
+            "Job details",
+            "job search",
+            "Add a job you found elsewhere",
+            "Job title",
+          ],
+        },
       ],
       // The browser bundle must never reach database or server code.
       "no-restricted-imports": [
@@ -72,6 +83,7 @@ export default tseslint.config(
     ignores: [
       "packages/core/src/viewer-job-listings.ts",
       "packages/core/src/demo-accounts.ts",
+      "packages/core/src/hand-added-job-listings.ts",
       "packages/core/src/db/schema.ts",
       "**/*.test.ts",
     ],

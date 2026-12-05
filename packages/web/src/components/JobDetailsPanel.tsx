@@ -1,9 +1,9 @@
 import type { JobDetails, MatchRequirement } from "@ardua/shared";
 import {
   AlertTriangle,
+  ArrowRightLeft,
   Ban,
   Bookmark,
-  BookmarkCheck,
   ChevronDown,
   ChevronUp,
   CircleCheck,
@@ -18,12 +18,13 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useJobDetails } from "@/lib/api";
+import { useJobDetails, useSaveApplication, useViewer } from "@/lib/api";
 import { postedAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { ApplicationTab } from "./ApplicationTab";
 import { CompanyLogo } from "./CompanyLogo";
 import { placeLine, STAGES, WarningTags } from "./JobCard";
 import { SignalLabel } from "./SignalLabel";
@@ -103,10 +104,13 @@ function RequirementRow({ r }: { r: MatchRequirement }) {
 
 function MatchTab({ job }: { job: JobDetails }) {
   const { match } = job;
+  const { data: viewer } = useViewer();
   if (!match) {
     return (
       <div className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-        This Job Listing hasn't been scored for you yet.
+        {job.handAdded && viewer?.kind === "demo"
+          ? "Not scored in the demo. Job Listings you add by hand get a Match in a real account."
+          : "This Job Listing hasn't been scored for you yet."}
       </div>
     );
   }
@@ -199,31 +203,23 @@ function MatchTab({ job }: { job: JobDetails }) {
   );
 }
 
-function ApplicationTab({ job }: { job: JobDetails }) {
-  return (
-    <div className="rounded-xl border border-dashed border-border p-6 text-center">
-      {job.applicationStage ? (
-        <>
-          <BookmarkCheck className="mx-auto mb-2 size-5 text-primary" />
-          <p className="font-medium">Application · {STAGES[job.applicationStage]}</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Stage changes, notes, and the Resume you sent will show here.
-          </p>
-        </>
-      ) : (
-        <>
-          <Bookmark className="mx-auto mb-2 size-5 text-primary" />
-          <p className="font-medium">Not tracking this Job Listing yet</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Saving a Job Listing as an Application will start its Stage, notes, and timeline here.
-          </p>
-        </>
-      )}
-    </div>
-  );
-}
+export type PanelTab = "match" | "application";
 
-function Details({ job, now }: { job: JobDetails; now: Date }) {
+function Details({
+  job,
+  now,
+  tab,
+  onTab,
+  onDeleted,
+}: {
+  job: JobDetails;
+  now: Date;
+  tab: PanelTab;
+  onTab: (tab: PanelTab) => void;
+  onDeleted: () => void;
+}) {
+  const save = useSaveApplication();
+  const saveAndShow = () => save.mutate(job.id, { onSuccess: () => onTab("application") });
   const place = placeLine(job);
   return (
     <>
@@ -253,8 +249,19 @@ function Details({ job, now }: { job: JobDetails; now: Date }) {
         </span>
         {job.match ? <WarningTags warnings={job.match.warnings} /> : null}
       </div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {job.applicationStage ? (
+          <Button variant="secondary" onClick={() => onTab("application")}>
+            <ArrowRightLeft /> Application · {STAGES[job.applicationStage]}
+          </Button>
+        ) : (
+          <Button disabled={save.isPending} onClick={saveAndShow}>
+            <Bookmark /> Save
+          </Button>
+        )}
+      </div>
 
-      <Tabs defaultValue="match" className="mt-6">
+      <Tabs value={tab} onValueChange={(v) => onTab(v as PanelTab)} className="mt-6">
         <TabsList variant="line" className="w-full justify-start gap-4 border-b border-border px-0">
           <TabsTrigger value="match" className="flex-none px-0">
             <FileText /> Match
@@ -270,7 +277,12 @@ function Details({ job, now }: { job: JobDetails; now: Date }) {
           <MatchTab job={job} />
         </TabsContent>
         <TabsContent value="application" className="pt-5">
-          <ApplicationTab job={job} />
+          <ApplicationTab
+            applicationId={job.applicationId}
+            onSave={saveAndShow}
+            saving={save.isPending}
+            onDeleted={onDeleted}
+          />
         </TabsContent>
       </Tabs>
     </>
@@ -289,14 +301,18 @@ export function JobDetailsPanel({
   jobIds,
   onOpen,
   onClose,
+  initialTab = "match",
 }: {
   jobId: string;
   // The list's order, for j / k.
   jobIds: string[];
   onOpen: (id: string) => void;
   onClose: () => void;
+  initialTab?: PanelTab;
 }) {
   const query = useJobDetails(jobId);
+  // Kept while moving with j / k, so reviewing Applications stays on the Application tab.
+  const [tab, setTab] = useState<PanelTab>(initialTab);
   const index = jobIds.indexOf(jobId);
   const prev = index > 0 ? jobIds[index - 1] : undefined;
   const next = index >= 0 && index < jobIds.length - 1 ? jobIds[index + 1] : undefined;
@@ -361,7 +377,7 @@ export function JobDetailsPanel({
           </Button>
         </div>
       ) : (
-        <Details job={query.data} now={new Date()} />
+        <Details job={query.data} now={new Date()} tab={tab} onTab={setTab} onDeleted={onClose} />
       )}
     </aside>
   );

@@ -1,4 +1,4 @@
-import { applications, jobListings, matches, sessions, users } from "@ardua/core/schema";
+import { jobListings, matches, sessions, users } from "@ardua/core/schema";
 import {
   createFakeClock,
   createTestDatabase,
@@ -173,20 +173,15 @@ describe("account separation", () => {
     const bob = await userIdFromCookie(testDb.db, bobCookie);
     expect(alice).not.toBe(bob);
 
-    // Alice's copy changes; Bob's must not.
-    await testDb.db.update(applications).set({ stage: "offer" }).where(eq(applications.userId, alice));
+    // Alice's copy changes; Bob's must not. Matches are edited in the database because no
+    // endpoint changes one until live scoring (#22). Applications are covered through the
+    // API in applications.int.test.ts.
     await testDb.db.update(matches).set({ label: "unlikely" }).where(eq(matches.userId, alice));
 
     const bobCards = (await feed(bobCookie)).jobListings;
-    expect(byTitle(bobCards, "Junior Software Engineer")).toMatchObject({
-      match: { label: "strong" },
-      applicationStage: "applied",
-    });
+    expect(byTitle(bobCards, "Junior Software Engineer")).toMatchObject({ match: { label: "strong" } });
     const aliceCards = (await feed(aliceCookie)).jobListings;
-    expect(byTitle(aliceCards, "Junior Software Engineer")).toMatchObject({
-      match: { label: "unlikely" },
-      applicationStage: "offer",
-    });
+    expect(byTitle(aliceCards, "Junior Software Engineer")).toMatchObject({ match: { label: "unlikely" } });
 
     // Hand-added Job Listings are private to each copy.
     const handAdded = await testDb.db

@@ -6,7 +6,8 @@ import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 import { Shell } from "@/components/Shell";
 import { ThemeProvider } from "@/lib/theme";
 import { JobsPage } from "@/pages/JobsPage";
-import { ApplicationsPage, HowItWorksPage, ProfilePage, SettingsPage } from "@/pages/PlaceholderPages";
+import { ApplicationsPage } from "@/pages/ApplicationsPage";
+import { HowItWorksPage, ProfilePage, SettingsPage } from "@/pages/PlaceholderPages";
 
 const router = createBrowserRouter([
   {

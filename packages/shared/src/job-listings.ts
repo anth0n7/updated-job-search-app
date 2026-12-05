@@ -62,6 +62,10 @@ export type MatchRequirement = z.infer<typeof matchRequirement>;
 // The job details panel: a Job Listing and, when it has one, the viewer's Match explained.
 export const jobDetails = jobCard.omit({ match: true }).extend({
   description: z.string().nullable(),
+  // Added by the viewer through "Add a job you found elsewhere".
+  handAdded: z.boolean(),
+  // The viewer's Application for this Job Listing, if they saved it.
+  applicationId: z.string().nullable(),
   match: z
     .object({
       label: z.enum(matchLabels),

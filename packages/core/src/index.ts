@@ -16,3 +16,19 @@ export { getJobDetails, listJobsFeed } from "./job-listings.ts";
 export { createLogger, type Logger, type LoggerOptions } from "./log.ts";
 export { loadLocalEnv, requireEnv } from "./env.ts";
 export type { Viewer } from "./viewer.ts";
+export {
+  addFoundElsewhere,
+  addNote,
+  addStageChange,
+  DEMO_ROW_LIMITS,
+  deleteApplication,
+  deleteNote,
+  editNote,
+  editStageChange,
+  getApplication,
+  listApplications,
+  saveApplication,
+  setResumeSent,
+  type EditRefusal,
+  type EditResult,
+} from "./applications.ts";

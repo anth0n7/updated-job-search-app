@@ -16,7 +16,8 @@ export const SAMPLE_DATES_ANCHOR = new Date("2026-01-01T00:00:00Z");
 //   fictional companies.
 // - postedAt as the viewer sees it: a sample Job Listing is dated relative to the
 //   Demo Account's creation, so every Demo Account's copy looks freshly made.
-export function viewerJobListings(db: Database, viewer: Viewer) {
+// Takes the database or a transaction.
+export function viewerJobListings(db: Pick<Database, "select">, viewer: Viewer) {
   const kinds = [
     eq(jobListings.kind, "fetched"),
     and(eq(jobListings.kind, "hand_added"), eq(jobListings.ownerUserId, viewer.userId)),
@@ -31,6 +32,7 @@ export function viewerJobListings(db: Database, viewer: Viewer) {
   return db
     .select({
       id: jobListings.id,
+      kind: jobListings.kind,
       title: jobListings.title,
       companyName: jobListings.companyName,
       companyDomain: jobListings.companyDomain,

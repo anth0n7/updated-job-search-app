@@ -106,7 +106,9 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
       salaryText: listings.salaryText,
       description: listings.description,
       postedAt: listings.postedAt,
+      kind: listings.kind,
       match: matchTabFields,
+      applicationId: applications.id,
       applicationStage: applications.stage,
     })
     .from(listings)
@@ -118,9 +120,10 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
     .where(eq(listings.id, id));
   if (!row) return null;
 
-  const { match, postedAt, ...listing } = row;
+  const { match, postedAt, kind, ...listing } = row;
   return {
     ...listing,
+    handAdded: kind === "hand_added",
     postedAt: postedAt.toISOString(),
     match: match ? explainMatch(match) : null,
   };

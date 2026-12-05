@@ -1,10 +1,19 @@
 import {
+  applicationDetails,
+  applicationsResponse,
+  deleteApplicationResponse,
   demoStatusResponse,
   jobDetails,
   jobListingsResponse,
   startDemoResponse,
   viewerResponse,
+  type AddElsewhereRequest,
+  type AddNoteRequest,
+  type AddStageChangeRequest,
+  type EditNoteRequest,
+  type EditStageChangeRequest,
   type JobListingTab,
+  type UpdateApplicationRequest,
 } from "@ardua/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -83,4 +92,84 @@ export function useResetDemo() {
     mutationFn: resetDemo,
     onSuccess: () => queryClient.invalidateQueries(),
   });
+}
+
+// Applications ---------------------------------------------------------------
+
+const sendJson = (method: string, body?: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+
+const applicationUrl = (id: string) => `/api/applications/${encodeURIComponent(id)}`;
+
+export async function fetchApplications() {
+  return applicationsResponse.parse(await request("/api/applications")).applications;
+}
+
+export async function fetchApplication(id: string) {
+  return applicationDetails.parse(await request(applicationUrl(id)));
+}
+
+// Every change to an Application can move a card's Stage, a row on the Applications page,
+// or the panel, so each one refetches all three.
+function useApplicationMutation<T>(mutationFn: (input: T) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["job-listings"] }),
+        queryClient.invalidateQueries({ queryKey: ["applications"] }),
+      ]);
+    },
+  });
+}
+
+export function useApplications(enabled = true) {
+  return useQuery({ queryKey: ["applications", "list"], queryFn: fetchApplications, enabled });
+}
+
+export function useApplication(id: string) {
+  return useQuery({ queryKey: ["applications", "details", id], queryFn: () => fetchApplication(id) });
+}
+
+// Saves a Job Listing as an Application at Stage Saved.
+export function useSaveApplication() {
+  return useApplicationMutation(async (jobListingId: string) =>
+    applicationDetails.parse(await request("/api/applications", sendJson("POST", { jobListingId }))),
+  );
+}
+
+export function useAddFoundElsewhere() {
+  return useApplicationMutation(async (job: AddElsewhereRequest) =>
+    applicationDetails.parse(await request("/api/applications/elsewhere", sendJson("POST", job))),
+  );
+}
+
+export function useDeleteApplication() {
+  return useApplicationMutation(async (id: string) =>
+    deleteApplicationResponse.parse(await request(applicationUrl(id), sendJson("DELETE"))),
+  );
+}
+
+// Every edit to one Application, each answered with the Application as it now stands.
+export function useApplicationEdits(id: string) {
+  const url = applicationUrl(id);
+  const edit = (path: string, method: string, body?: unknown) =>
+    request(`${url}${path}`, sendJson(method, body)).then((b) => applicationDetails.parse(b));
+  return {
+    setResumeSent: useApplicationMutation((body: UpdateApplicationRequest) => edit("", "PATCH", body)),
+    moveStage: useApplicationMutation((body: AddStageChangeRequest) => edit("/stage-changes", "POST", body)),
+    editStageChange: useApplicationMutation(
+      ({ changeId, ...body }: EditStageChangeRequest & { changeId: string }) =>
+        edit(`/stage-changes/${changeId}`, "PATCH", body),
+    ),
+    addNote: useApplicationMutation((body: AddNoteRequest) => edit("/notes", "POST", body)),
+    editNote: useApplicationMutation(({ noteId, ...body }: EditNoteRequest & { noteId: string }) =>
+      edit(`/notes/${noteId}`, "PATCH", body),
+    ),
+    deleteNote: useApplicationMutation((noteId: string) => edit(`/notes/${noteId}`, "DELETE")),
+  };
 }
