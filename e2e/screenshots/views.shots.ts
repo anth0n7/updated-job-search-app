@@ -70,3 +70,62 @@ test("main views", async ({ page }) => {
   await expect(panel.getByRole("heading", { name: "Software Developer" })).toBeVisible();
   await shoot(page, "job-details-phone");
 });
+
+test("Applications views", async ({ page }) => {
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  const feed = page.getByRole("tabpanel", { name: "For you" });
+  const card = feed.getByRole("button", { name: "Junior Mobile Developer at Bluegill Apps" });
+
+  // Save on a card shows on hover; once saved, the card shows its Stage.
+  await card.hover();
+  await shootElement(card, "job-card-save-hover");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card).toContainText("Saved");
+  await shootElement(card, "job-card-saved");
+
+  // The Application tab, after a Stage change and a note.
+  await card.click();
+  const panel = page.getByRole("complementary", { name: "Job details" });
+  await panel.getByRole("button", { name: /Application · Saved/ }).click();
+  await panel.getByRole("combobox", { name: "Stage" }).selectOption("applied");
+  await panel.getByRole("textbox", { name: "New note" }).fill("Recruiter call Friday at 2pm.");
+  await panel.getByRole("button", { name: "Add note" }).click();
+  await expect(panel.getByRole("list", { name: "Timeline" })).toContainText("Recruiter call Friday");
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    // A reload reopens the panel on its Match tab.
+    await panel.getByRole("tab", { name: /Application/ }).click();
+    await expect(panel.getByRole("list", { name: "Timeline" })).toContainText("Moved to Applied");
+    await shoot(page, `application-tab-${theme}`);
+  }
+
+  await page.goto("/applications");
+  await expect(page.getByRole("region", { name: "Saved" }).getByRole("listitem").first()).toBeVisible();
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    await expect(page.getByRole("region", { name: "Applied" }).getByRole("listitem").first()).toBeVisible();
+    await shoot(page, `applications-${theme}`);
+  }
+
+  await page.getByRole("button", { name: "Add a job you found elsewhere" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Job title" }).fill("Junior Developer");
+  await dialog.getByRole("textbox", { name: "Company" }).fill("Corner Bakery Software");
+  await dialog.getByRole("textbox", { name: "Location" }).fill("Columbus, OH");
+  await shoot(page, "add-elsewhere-dialog");
+  await dialog.getByRole("button", { name: "Add as Saved" }).click();
+  await expect(page.getByRole("region", { name: "Saved" })).toContainText("Corner Bakery Software");
+  await page.getByRole("button", { name: "Junior Developer at Corner Bakery Software" }).click();
+  await expect(panel.getByRole("button", { name: "Delete Application" })).toBeVisible();
+  await shoot(page, "hand-added-application");
+  await panel.getByRole("tab", { name: /Match/ }).click();
+  await expect(panel).toContainText("Not scored in the demo");
+  await shootElement(panel.getByRole("tabpanel"), "hand-added-not-scored");
+  await page.keyboard.press("Escape");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Saved" }).getByRole("listitem").first()).toBeVisible();
+  await shoot(page, "applications-phone");
+});
