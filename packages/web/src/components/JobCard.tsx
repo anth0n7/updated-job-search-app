@@ -6,7 +6,7 @@ import { CompanyLogo } from "./CompanyLogo";
 import { SignalLabel } from "./SignalLabel";
 import { Button } from "./ui/button";
 
-const WORK_MODES = { remote: "Remote", hybrid: "Hybrid", on_site: "On-site" } as const;
+export const WORK_MODES = { remote: "Remote", hybrid: "Hybrid", on_site: "On-site" } as const;
 
 export const STAGES: Record<Stage, string> = {
   saved: "Saved",

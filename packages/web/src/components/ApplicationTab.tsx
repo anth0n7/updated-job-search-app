@@ -116,6 +116,8 @@ function TimelineItem({ entry, application }: { entry: TimelineEntry; applicatio
               type="date"
               aria-label="Date"
               value={day}
+              // A future-dated Stage change would stay current whatever came next; the server refuses it.
+              max={entry.kind === "stage" ? toDateField(new Date().toISOString()) : undefined}
               onChange={(e) => setDay(e.target.value)}
               className="w-40"
               required

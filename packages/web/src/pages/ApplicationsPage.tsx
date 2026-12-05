@@ -11,7 +11,7 @@ import { useCallback, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 import { StageSelect } from "@/components/ApplicationTab";
 import { CompanyLogo } from "@/components/CompanyLogo";
-import { STAGES } from "@/components/JobCard";
+import { STAGES, WORK_MODES } from "@/components/JobCard";
 import { JobDetailsPanel } from "@/components/JobDetailsPanel";
 import { EmptyState, Page } from "@/components/Page";
 import { SignalLabel } from "@/components/SignalLabel";
@@ -41,8 +41,6 @@ const STAGE_DOT: Record<Stage, string> = {
 
 // Ended pursuits start collapsed, so active ones stand out.
 const COLLAPSED_AT_FIRST: Stage[] = ["rejected", "withdrawn"];
-
-const WORK_MODE_NAMES = { remote: "Remote", hybrid: "Hybrid", on_site: "On-site" } as const;
 
 const dayFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
@@ -224,7 +222,7 @@ function AddElsewhereDialog({
                 <option value="">Work mode</option>
                 {workModes.map((m) => (
                   <option key={m} value={m}>
-                    {WORK_MODE_NAMES[m]}
+                    {WORK_MODES[m]}
                   </option>
                 ))}
               </select>

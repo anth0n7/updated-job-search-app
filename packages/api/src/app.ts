@@ -60,7 +60,14 @@ const APPLICATION_NOT_FOUND = { error: "Application not found" };
 const EDIT_REFUSALS = {
   not_found: { status: 404, body: APPLICATION_NOT_FOUND },
   resume_not_found: { status: 400, body: { error: "Resume not found" } },
-  limit: { status: 422, body: { error: "This demo has reached its limit for these.", code: "demo_limit" } },
+  limit: {
+    status: 422,
+    body: {
+      error: "Demo Accounts can't add more of these. Reset the demo to start over.",
+      code: "demo_limit",
+    },
+  },
+  future_date: { status: 400, body: { error: "A Stage change can't be dated in the future" } },
 } as const;
 
 // Parses a request body, or answers 400 and returns null.
@@ -91,9 +98,9 @@ export function createApp({ db, clock, authSecret, logger = createLogger() }: Ap
   const hashAddress = createAddressHasher(authSecret);
   const app = express();
   app.disable("x-powered-by");
-  app.use("/api", express.json({ limit: "64kb" }));
 
   const api = express.Router();
+  api.use(express.json({ limit: "64kb" }));
 
   // Personal routes: refuses requests without a signed-in account or from an expired Demo Account.
   const requireViewer: RequestHandler = async (req, res, next) => {
@@ -303,6 +310,16 @@ export function createApp({ db, clock, authSecret, logger = createLogger() }: Ap
 
   // Logs only the method, path (no query string) and a scrubbed error summary.
   const handleError: ErrorRequestHandler = (err, req, res, _next) => {
+    // Body parser errors: the client's fault, so no log.
+    const bodyError = (err as { type?: string }).type;
+    if (bodyError === "entity.parse.failed") {
+      res.status(400).json({ error: "Invalid request" });
+      return;
+    }
+    if (bodyError === "entity.too.large") {
+      res.status(413).json({ error: "Request too large" });
+      return;
+    }
     logger.error("request_failed", err, { method: req.method, path: req.originalUrl.split("?")[0] });
     res.status(500).json({ error: "Something went wrong" });
   };

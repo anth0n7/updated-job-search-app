@@ -1,4 +1,4 @@
-import type { FoundElsewhereJob } from "@ardua/shared";
+import type { HandAddedJobListingInput } from "@ardua/shared";
 import { and, count, eq } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
 import { jobListings } from "./db/schema.ts";
@@ -11,12 +11,12 @@ type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 export async function insertHandAddedJobListing(
   tx: Tx,
   ownerUserId: string,
-  job: FoundElsewhereJob,
+  listing: HandAddedJobListingInput,
   now: Date,
 ): Promise<string> {
   const [row] = await tx
     .insert(jobListings)
-    .values({ ...job, kind: "hand_added", ownerUserId, postedAt: now, createdAt: now })
+    .values({ ...listing, kind: "hand_added", ownerUserId, postedAt: now, createdAt: now })
     .returning({ id: jobListings.id });
   return row!.id;
 }

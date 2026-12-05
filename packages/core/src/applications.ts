@@ -1,7 +1,7 @@
 import type {
   ApplicationDetails,
   ApplicationRow,
-  FoundElsewhereJob,
+  HandAddedJobListingInput,
   Stage,
   TimelineEntry,
 } from "@ardua/shared";
@@ -144,8 +144,9 @@ async function syncCurrentStage(tx: Tx, applicationId: string, now: Date) {
 
 // Why an edit was refused. not_found: the Application (or the Stage change or note
 // edited) isn't the viewer's. resume_not_found: the Resume isn't the viewer's.
-// limit: a row count cap (see DEMO_ROW_LIMITS).
-export type EditRefusal = "not_found" | "resume_not_found" | "limit";
+// limit: a row count cap (see DEMO_ROW_LIMITS). future_date: a Stage change dated after
+// now, which would stay the current Stage whatever the User picked next.
+export type EditRefusal = "not_found" | "resume_not_found" | "limit" | "future_date";
 export type EditResult = { ok: true; application: ApplicationDetails } | { ok: false; refusal: EditRefusal };
 
 const refuse = (refusal: EditRefusal): EditResult => ({ ok: false, refusal });
@@ -231,6 +232,7 @@ export async function addStageChange(
   change: { stage: Stage; at?: Date },
   now: Date,
 ): Promise<EditResult> {
+  if (change.at && change.at > now) return refuse("future_date");
   return editApplication(db, viewer, id, async (tx, applicationId) => {
     await checkDemoLimit(viewer, "stageChangesPerApplication", () =>
       countRows(tx, stageChanges, eq(stageChanges.applicationId, applicationId)),
@@ -250,6 +252,7 @@ export async function editStageChange(
   now: Date,
 ): Promise<EditResult> {
   if (!UUID.test(changeId)) return refuse("not_found");
+  if (edit.at && edit.at > now) return refuse("future_date");
   return editApplication(db, viewer, id, async (tx, applicationId) => {
     const updated = await tx
       .update(stageChanges)
@@ -385,7 +388,7 @@ export async function listApplications(db: Database, viewer: Viewer): Promise<Ap
 export async function addFoundElsewhere(
   db: Database,
   viewer: Viewer,
-  job: FoundElsewhereJob,
+  listing: HandAddedJobListingInput,
   now: Date,
 ): Promise<EditResult> {
   return inTransaction(db, viewer, async (tx) => {
@@ -394,7 +397,7 @@ export async function addFoundElsewhere(
     await checkDemoLimit(viewer, "applications", () =>
       countRows(tx, applications, eq(applications.userId, viewer.userId)),
     );
-    const jobListingId = await insertHandAddedJobListing(tx, viewer.userId, job, now);
+    const jobListingId = await insertHandAddedJobListing(tx, viewer.userId, listing, now);
     return startApplication(tx, viewer, jobListingId, now);
   });
 }

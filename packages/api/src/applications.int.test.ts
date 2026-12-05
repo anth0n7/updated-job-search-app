@@ -130,7 +130,7 @@ describe("Stage history", () => {
   it("orders two Stage changes dated the same moment by when they were recorded", async () => {
     const cookie = await startDemo(app());
     const { id } = await savedApplication(cookie);
-    const at = daysAgo(-1);
+    const at = clock.now().toISOString();
 
     await moveStage(cookie, id, { stage: "withdrawn", at });
     const res = await moveStage(cookie, id, { stage: "offer", at });
@@ -278,7 +278,7 @@ describe("the Applications page", () => {
   });
 });
 
-describe("a job found elsewhere", () => {
+describe("Add a job you found elsewhere", () => {
   it("creates a hand-added Job Listing, private to its owner, and its Application at Saved", async () => {
     const cookie = await startDemo(app());
     const other = await startDemo(app());
@@ -435,7 +435,7 @@ describe("demo limits", () => {
     expect((await moveStage(cookie, id, { stage: "offer" })).status).toBe(422);
   });
 
-  it("caps a Demo Account's jobs found elsewhere", async () => {
+  it("caps a Demo Account's hand-added Job Listings", async () => {
     const cookie = await startDemo(app());
     const job = { title: "Junior Developer", companyName: "Corner Bakery Software" };
     // The sample data already has 2.
@@ -463,5 +463,33 @@ describe("demo limits", () => {
         ).status,
       ).toBe(201);
     }
+  });
+});
+
+describe("bad requests", () => {
+  it("refuses a Stage change dated in the future, which would pin the current Stage", async () => {
+    const cookie = await startDemo(app());
+    const { id, timeline } = await savedApplication(cookie);
+    const tomorrow = daysAgo(-1);
+
+    expect((await moveStage(cookie, id, { stage: "offer", at: tomorrow })).status).toBe(400);
+    const edit = await request(app())
+      .patch(`/api/applications/${id}/stage-changes/${timeline[0]!.id}`)
+      .set("Cookie", cookie)
+      .send({ at: tomorrow });
+    expect(edit.status).toBe(400);
+  });
+
+  it("answers malformed JSON with a JSON 400", async () => {
+    const cookie = await startDemo(app());
+
+    const res = await request(app())
+      .post("/api/applications")
+      .set("Cookie", cookie)
+      .set("Content-Type", "application/json")
+      .send("{not json");
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: "Invalid request" });
   });
 });

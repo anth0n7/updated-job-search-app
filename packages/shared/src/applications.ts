@@ -36,7 +36,7 @@ export const addElsewhereRequest = z.object({
 });
 export type AddElsewhereRequest = z.input<typeof addElsewhereRequest>;
 // The hand-added Job Listing as the server stores it, after parsing.
-export type FoundElsewhereJob = z.output<typeof addElsewhereRequest>;
+export type HandAddedJobListingInput = z.output<typeof addElsewhereRequest>;
 
 export const updateApplicationRequest = z.object({
   // The Resume sent with this Application; null clears it.
