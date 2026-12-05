@@ -57,6 +57,9 @@ Run each step from the repo root. The owner only approves the browser sign-ins.
 
    Then cap both projects' compute at 0.25–0.5 CU. The existing IDs are listed under "Neon CLI" below.
 
+   `neon link --project-name` **creates** a project. Both projects exist now, so on another machine
+   follow "Setting up another machine" below instead.
+
 2. **Vercel.** Link the folder to the Hobby project `ardua` (framework "Other", Node.js 22.x;
    `vercel.json` sets the build commands):
 
@@ -130,6 +133,30 @@ neon env pull --project-id muddy-salad-68559168 --branch production --file .env.
 
 Keep production URLs out of `.env`: `npm run dev` and `npm run db:migrate` read `.env`, and should act on
 the development database.
+
+## Setting up another machine
+
+The Neon and Vercel projects already exist. Sign-ins and links are per machine, so a second machine can
+be connected at the same time as the first. Run each step from the repo root:
+
+```sh
+npm ci                                       # also points git at .githooks
+cp .env.example .env                         # set BETTER_AUTH_SECRET: openssl rand -base64 32
+npx neon login
+npx neon link --project-id fancy-firefly-56671529   # writes .neon and pulls ardua-dev's URLs into .env
+npx neon env pull --project-id muddy-salad-68559168 --branch production --file .env.production.local
+npx vercel login
+npx vercel link --project ardua              # writes .vercel/ and .env.local
+```
+
+- `neon link` replaces only the Neon variables in `.env` and keeps the other lines. To use local Postgres
+  instead, set `DATABASE_URL` back to it and delete `DATABASE_URL_UNPOOLED`.
+- Point `TEST_DATABASE_URL` in `.env` at your local Postgres server's `postgres` database. If the server
+  has a password, put the user and password in the URL.
+- `.env.local` holds only Vercel's `VERCEL_OIDC_TOKEN`; the app doesn't read it. `vercel link` also adds
+  lines to `.gitignore`: discard them. `.gitignore` already covers `.vercel` and `.env.*`, and a bare
+  `.env*` line would stop tracking `.env.example`.
+- `ardua-dev` is shared. Don't run `npm run db:migrate` against it from a branch with unmerged migrations.
 
 ## Local development
 
