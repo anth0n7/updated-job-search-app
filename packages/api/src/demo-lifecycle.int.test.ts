@@ -46,7 +46,7 @@ describe("an expired Demo Account", () => {
     expect(res.body).toEqual({ error: "This demo has ended", code: "demo_expired" });
 
     const session = await request(app()).get("/api/session").set("Cookie", cookie);
-    expect(session.body).toEqual({ viewer: null });
+    expect(session.body).toEqual({ viewer: null, signInWithGoogle: false });
   });
 });
 

@@ -28,7 +28,6 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useAddFoundElsewhere, useApplicationEdits, useApplications, useViewer } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { TryTheDemo } from "./JobsPage";
 
 const STAGE_DOT: Record<Stage, string> = {
   saved: "bg-muted-foreground/60",
@@ -382,9 +381,7 @@ export function ApplicationsPage() {
           <div aria-label="Loading" className="h-40 animate-pulse rounded-xl bg-muted/60" />
         ) : viewer.data ? (
           <ApplicationsList onAdd={() => setAdding(true)} />
-        ) : (
-          <TryTheDemo />
-        )}
+        ) : null}
       </Page>
       <AddElsewhereDialog open={adding} onOpenChange={setAdding} />
     </div>

@@ -1,6 +1,7 @@
 // `npm run screenshots`: the main views, for pull-request evidence (docs/agents/pr-screenshots.md).
 // Saves to screenshots/ (git-ignored), or SCREENSHOT_DIR.
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
+import { expect, test } from "../fixtures";
 import path from "node:path";
 
 const dir = process.env.SCREENSHOT_DIR ?? "screenshots";
@@ -32,7 +33,7 @@ test("main views", async ({ page }) => {
   for (const theme of themes) {
     await useTheme(page, theme);
     await expect(page.getByRole("button", { name: "Try the demo" })).toBeVisible();
-    await shoot(page, `signed-out-${theme}`);
+    await shoot(page, `landing-${theme}`);
   }
 
   await page.getByRole("button", { name: "Try the demo" }).click();

@@ -79,7 +79,10 @@ function stubApi() {
     const path = String(input);
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
     if (path === "/api/session") {
-      const body: ViewerResponse = { viewer: { name: "Sample User", kind: "demo", expiresAt: null } };
+      const body: ViewerResponse = {
+        viewer: { name: "Sample User", kind: "demo", expiresAt: null },
+        signInWithGoogle: true,
+      };
       return json(body);
     }
     if (path.startsWith("/api/job-listings?")) {
