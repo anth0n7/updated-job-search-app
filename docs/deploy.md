@@ -133,6 +133,11 @@ OAuth callback is mounted (`/api/auth/callback/google`); sign-in starts at `POST
 
    For local development, put the same three in `.env` (`BETTER_AUTH_URL=http://localhost:5173`).
    Without a client, the app offers only the demo and production logs `google_sign_in_not_configured`.
+   If a local sign-in sometimes fails with `Failed to validate authorization code` and `ETIMEDOUT`, the
+   machine has an IPv6 address that can't reach the internet (Tailscale gives one) and its IPv4
+   connections to Google sometimes take over 250 ms, Node's limit per address. It's the machine, not
+   the app, and production isn't affected. Try again, or run
+   `NODE_OPTIONS=--no-network-family-autoselection npm run dev`, which waits for the connection.
 
 Pull-request previews never offer Google sign-in, even if the variables are set (`googleFromEnv` in
 `packages/api/src/auth.ts`); visitors there use the Demo Account. No login shortcut is ever deployed.
