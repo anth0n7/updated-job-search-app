@@ -48,7 +48,54 @@ describe("text people see uses GLOSSARY.md words", () => {
     ).toEqual([expect.stringMatching(/^ardua\/glossary-words: .*Job Listing/)]);
   });
 
+  it.each([
+    ["a constant", 'export const WARNING = "The job is deleted with it.";'],
+    ["a function argument", 'export const ask = () => window.confirm("Delete this job?");'],
+    ["a ternary in JSX", 'export const A = ({ n }: { n: number }) => <p>{n ? "Saved" : "No jobs yet"}</p>;'],
+    ["a template string", "export const A = (n: number) => `Showing ${n} postings`;"],
+  ])("flags an avoided word in sentence-like text held in %s", async (_where, code) => {
+    expect(await errors("packages/web/src/components/New.tsx", code)).toEqual([
+      expect.stringMatching(/^ardua\/glossary-words: .*Job Listing/),
+    ]);
+  });
+
   it("leaves code names alone", async () => {
     expect(await errors("packages/web/src/components/New.tsx", "export const postingId = 1;")).toEqual([]);
+  });
+
+  it.each([
+    ["a route path", 'export const path = "/jobs/posting";'],
+    ["an import path", 'import { postings } from "./postings.ts";\nexport const used = postings;'],
+    ["a lowercase key", 'export const key = ["job", "postings"];'],
+    ["a class name", 'export const A = () => <p className="job Posting">Saved</p>;'],
+    [
+      "a test name",
+      'it("Save on a job card saves it", () => {});\ndescribe.each([])("Jobs and postings", () => {});',
+    ],
+  ])("leaves strings that aren't sentences alone: %s", async (_what, code) => {
+    expect(await errors("packages/web/src/components/New.tsx", code)).toEqual([]);
+  });
+});
+
+describe("each package declares the packages it imports", () => {
+  it.each([
+    ["packages/core/src/new.ts", 'import { z } from "zod";'],
+    ["packages/web/src/new.ts", 'import * as z from "zod/mini";'],
+    ["packages/api/src/new.ts", 'import { useState } from "react";'],
+  ])("refuses an import its own package.json doesn't list, in %s: %s", async (file, code) => {
+    expect(await errors(file, usingImport(code))).toEqual([
+      expect.stringMatching(/^ardua\/declared-dependencies: .*package\.json/),
+    ]);
+  });
+
+  it.each([
+    ["packages/api/src/new.ts", 'import { z } from "zod";'],
+    ["packages/api/src/new.ts", 'import { shared } from "@ardua/shared";'],
+    ["packages/api/src/new.ts", 'import { join } from "node:path";'],
+    ["packages/core/src/new.ts", 'import { helper } from "./helper.ts";'],
+    ["packages/web/src/new.tsx", 'import { cn } from "@/lib/utils";'],
+    ["packages/api/src/new.test.ts", 'import { expect } from "vitest";'],
+  ])("allows %s: %s", async (file, code) => {
+    expect(await errors(file, usingImport(code))).toEqual([]);
   });
 });
