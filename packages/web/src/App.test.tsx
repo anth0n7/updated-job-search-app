@@ -89,6 +89,19 @@ describe("a signed-out visitor", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "How it works" })).toBeTruthy();
     expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
   });
+
+  it("can read Privacy without signing in, linked from the landing page", async () => {
+    createFakeApi({ jobs: [], viewerKind: null });
+    renderApp("/");
+    const link = await screen.findByRole("link", { name: "Privacy" });
+    expect(link.getAttribute("href")).toBe("/privacy");
+    cleanup();
+
+    createFakeApi({ jobs: [], viewerKind: null });
+    renderApp("/privacy");
+    expect(await screen.findByRole("heading", { level: 1, name: "Privacy" })).toBeTruthy();
+    expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
+  });
 });
 
 describe("a Demo Account", () => {

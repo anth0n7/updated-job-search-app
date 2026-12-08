@@ -117,6 +117,12 @@ OAuth callback is mounted (`/api/auth/callback/google`); sign-in starts at `POST
    "Web application" with these authorized redirect URIs:
    - `https://<production address>/api/auth/callback/google`
    - `http://localhost:5173/api/auth/callback/google`
+
+   Then publish the app (Audience → Publish app) so anyone can sign in; in Testing, only listed test
+   users can. Publishing needs the Branding page filled in: home page `https://<production address>`,
+   privacy policy `https://<production address>/privacy`, and the production domain under authorized
+   domains. Don't upload a logo: that sends the app to Google's brand review.
+
 2. Add the client to production, reading each value rather than pasting it into a command:
 
    ```sh

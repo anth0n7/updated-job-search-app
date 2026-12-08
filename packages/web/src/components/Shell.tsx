@@ -281,10 +281,13 @@ function DemoStrip() {
   );
 }
 
-// Signed out: the landing page, except How it works, which anyone may read.
+// Pages anyone may read without signing in.
+const PUBLIC_PATHS = new Set(["/how-it-works", "/privacy"]);
+
+// Signed out: the landing page, except the pages anyone may read.
 function SignedOut() {
   const { pathname } = useLocation();
-  if (pathname !== "/how-it-works") return <LandingPage />;
+  if (!PUBLIC_PATHS.has(pathname)) return <LandingPage />;
   return (
     <div className="min-h-svh bg-background">
       <header className="mx-auto flex max-w-6xl items-center gap-2 px-5 py-5">

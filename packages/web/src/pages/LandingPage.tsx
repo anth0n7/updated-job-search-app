@@ -123,7 +123,7 @@ function TryTheDemoButton({ size = "lg" }: { size?: "lg" | "inline" }) {
   );
 }
 
-// What a signed-out visitor sees at every page except How it works.
+// What a signed-out visitor sees at every page except How it works and Privacy.
 export function LandingPage() {
   return (
     <div className="min-h-svh bg-background">
@@ -172,6 +172,11 @@ export function LandingPage() {
         </div>
         <ProductPreview />
       </main>
+      <footer className="mx-auto max-w-6xl px-5 pb-10 text-xs text-muted-foreground">
+        <Link to="/privacy" className="underline-offset-2 hover:underline">
+          Privacy
+        </Link>
+      </footer>
     </div>
   );
 }
