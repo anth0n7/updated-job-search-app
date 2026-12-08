@@ -9,8 +9,10 @@ A change that shows on screen gets screenshots in its PR body (the Evidence sect
    visible screen) to show layout, and `shootElement` for a close-up of one part.
 2. Look at every image before using it.
 3. `scripts/push-pr-screenshots.sh <pr-number> <image>...` commits the images to the `pr-assets`
-   branch under `pr-<number>/` and prints an `<img>` tag for each. Paste them into the PR body
-   (`gh pr edit <number> --body-file ...`).
+   branch under `pr-<number>/` and prints an `<img>` tag for each. It needs the PR number, so open
+   the PR with a stub body first. Paste the tags into the PR body and set it with
+   `gh api --method PATCH repos/{owner}/{repo}/pulls/<number> -F body=@<file>`. (`gh pr edit`
+   fails in this repo: it trips over GitHub retiring classic Projects.)
 
 `pr-assets` holds only images, is never merged, and must not be deleted: PR bodies load their images
 from it. The repo is private, so the images show only to people with access.

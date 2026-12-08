@@ -2,23 +2,45 @@ import {
   claimDemoCreation,
   copyDemoSeed,
   createLogger,
+  addFoundElsewhere,
+  addNote,
+  addStageChange,
   deleteAccount,
+  deleteApplication,
+  deleteNote,
+  editNote,
+  editStageChange,
+  getApplication,
   getJobDetails,
   listJobsFeed,
+  listApplications,
   liveMatchesLeft,
   resetDemoAccount,
+  saveApplication,
+  setResumeSent,
+  type EditResult,
   type Clock,
   type Database,
   type Logger,
   type Viewer,
 } from "@ardua/core";
 import {
+  addElsewhereRequest,
+  addNoteRequest,
+  addStageChangeRequest,
+  editNoteRequest,
+  editStageChangeRequest,
   jobListingsQuery,
+  saveApplicationRequest,
+  updateApplicationRequest,
   LIVE_MATCHES_PER_DEMO,
+  type ApplicationsResponse,
+  type DeleteApplicationResponse,
   type DemoStatusResponse,
   type StartDemoResponse,
   type ViewerResponse,
 } from "@ardua/shared";
+import type { z } from "zod";
 import express, { type ErrorRequestHandler, type RequestHandler, type Response } from "express";
 import { authenticate, createAuth } from "./auth.ts";
 import { clientAddress, createAddressHasher } from "./client-address.ts";
@@ -32,6 +54,31 @@ const CREATION_REFUSALS = {
   address_limit: { error: "Too many demos from your network. Try again in an hour.", code: "demo_ip_limit" },
   full: { error: "The demo is full right now. Try again later.", code: "demo_full" },
 } as const;
+
+const APPLICATION_NOT_FOUND = { error: "Application not found" };
+
+const EDIT_REFUSALS = {
+  not_found: { status: 404, body: APPLICATION_NOT_FOUND },
+  resume_not_found: { status: 400, body: { error: "Resume not found" } },
+  limit: {
+    status: 422,
+    body: {
+      error: "Demo Accounts can't add more of these. Reset the demo to start over.",
+      code: "demo_limit",
+    },
+  },
+  future_date: { status: 400, body: { error: "A Stage change can't be dated in the future" } },
+} as const;
+
+// Parses a request body, or answers 400 and returns null.
+function parse<T>(schema: z.ZodType<T>, body: unknown, res: Response): T | null {
+  const result = schema.safeParse(body ?? {});
+  if (!result.success) {
+    res.status(400).json({ error: "Invalid request", issues: result.error.issues });
+    return null;
+  }
+  return result.data;
+}
 
 // The account a route behind requireViewer acts for.
 function viewerOf(res: Response): Viewer {
@@ -53,6 +100,7 @@ export function createApp({ db, clock, authSecret, logger = createLogger() }: Ap
   app.disable("x-powered-by");
 
   const api = express.Router();
+  api.use(express.json({ limit: "64kb" }));
 
   // Personal routes: refuses requests without a signed-in account or from an expired Demo Account.
   const requireViewer: RequestHandler = async (req, res, next) => {
@@ -159,12 +207,119 @@ export function createApp({ db, clock, authSecret, logger = createLogger() }: Ap
     res.json(details);
   });
 
+  // Applications --------------------------------------------------------------
+
+  // Answers with the Application after an edit, or why the edit was refused.
+  const sendEdited = (res: Response, result: EditResult, status = 200) => {
+    if (result.ok) res.status(status).json(result.application);
+    else res.status(EDIT_REFUSALS[result.refusal].status).json(EDIT_REFUSALS[result.refusal].body);
+  };
+  const dateOf = (at: string | undefined) => (at ? new Date(at) : undefined);
+
+  api.post("/applications", requireViewer, async (req, res) => {
+    const input = parse(saveApplicationRequest, req.body, res);
+    if (!input) return;
+    const saved = await saveApplication(db, viewerOf(res), input.jobListingId, clock.now());
+    if (!saved.ok && saved.refusal === "not_found") {
+      res.status(404).json({ error: "Job Listing not found" });
+      return;
+    }
+    sendEdited(res, saved, saved.created ? 201 : 200);
+  });
+
+  api.get("/applications", requireViewer, async (_req, res) => {
+    const body: ApplicationsResponse = { applications: await listApplications(db, viewerOf(res)) };
+    res.json(body);
+  });
+
+  api.post("/applications/elsewhere", requireViewer, async (req, res) => {
+    const input = parse(addElsewhereRequest, req.body, res);
+    if (!input) return;
+    sendEdited(res, await addFoundElsewhere(db, viewerOf(res), input, clock.now()), 201);
+  });
+
+  api.delete("/applications/:id", requireViewer, async (req, res) => {
+    const deleted = await deleteApplication(db, viewerOf(res), String(req.params.id));
+    if (!deleted) {
+      res.status(404).json(APPLICATION_NOT_FOUND);
+      return;
+    }
+    const body: DeleteApplicationResponse = deleted;
+    res.json(body);
+  });
+
+  api.get("/applications/:id", requireViewer, async (req, res) => {
+    const application = await getApplication(db, viewerOf(res), String(req.params.id));
+    if (!application) {
+      res.status(404).json(APPLICATION_NOT_FOUND);
+      return;
+    }
+    res.json(application);
+  });
+
+  api.post("/applications/:id/stage-changes", requireViewer, async (req, res) => {
+    const input = parse(addStageChangeRequest, req.body, res);
+    if (!input) return;
+    const change = { stage: input.stage, at: dateOf(input.at) };
+    sendEdited(res, await addStageChange(db, viewerOf(res), String(req.params.id), change, clock.now()), 201);
+  });
+
+  api.patch("/applications/:id/stage-changes/:changeId", requireViewer, async (req, res) => {
+    const input = parse(editStageChangeRequest, req.body, res);
+    if (!input) return;
+    const edit = { stage: input.stage, at: dateOf(input.at) };
+    const { id, changeId } = req.params;
+    sendEdited(
+      res,
+      await editStageChange(db, viewerOf(res), String(id), String(changeId), edit, clock.now()),
+    );
+  });
+
+  api.patch("/applications/:id", requireViewer, async (req, res) => {
+    const input = parse(updateApplicationRequest, req.body, res);
+    if (!input) return;
+    sendEdited(
+      res,
+      await setResumeSent(db, viewerOf(res), String(req.params.id), input.resumeSentId, clock.now()),
+    );
+  });
+
+  api.post("/applications/:id/notes", requireViewer, async (req, res) => {
+    const input = parse(addNoteRequest, req.body, res);
+    if (!input) return;
+    const note = { body: input.body, at: dateOf(input.at) };
+    sendEdited(res, await addNote(db, viewerOf(res), String(req.params.id), note, clock.now()), 201);
+  });
+
+  api.patch("/applications/:id/notes/:noteId", requireViewer, async (req, res) => {
+    const input = parse(editNoteRequest, req.body, res);
+    if (!input) return;
+    const edit = { body: input.body, at: dateOf(input.at) };
+    const { id, noteId } = req.params;
+    sendEdited(res, await editNote(db, viewerOf(res), String(id), String(noteId), edit, clock.now()));
+  });
+
+  api.delete("/applications/:id/notes/:noteId", requireViewer, async (req, res) => {
+    const { id, noteId } = req.params;
+    sendEdited(res, await deleteNote(db, viewerOf(res), String(id), String(noteId), clock.now()));
+  });
+
   api.use((_req, res) => {
     res.status(404).json({ error: "Not found" });
   });
 
   // Logs only the method, path (no query string) and a scrubbed error summary.
   const handleError: ErrorRequestHandler = (err, req, res, _next) => {
+    // Body parser errors: the client's fault, so no log.
+    const bodyError = (err as { type?: string }).type;
+    if (bodyError === "entity.parse.failed") {
+      res.status(400).json({ error: "Invalid request" });
+      return;
+    }
+    if (bodyError === "entity.too.large") {
+      res.status(413).json({ error: "Request too large" });
+      return;
+    }
     logger.error("request_failed", err, { method: req.method, path: req.originalUrl.split("?")[0] });
     res.status(500).json({ error: "Something went wrong" });
   };

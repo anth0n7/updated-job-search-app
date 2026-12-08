@@ -1,0 +1,215 @@
+// Test-only: our own API, faked at fetch for component tests. It keeps a little state, so
+// a save or a Stage change shows up in the next read, and records every write.
+import type {
+  AccountKind,
+  ApplicationDetails,
+  ApplicationRow,
+  ApplicationsResponse,
+  JobCard,
+  JobDetails,
+  JobListingsResponse,
+  Stage,
+  ViewerResponse,
+} from "@ardua/shared";
+import { vi } from "vitest";
+
+export interface FakeJob {
+  card: JobCard;
+  handAdded?: boolean;
+}
+
+export interface FakeApplication {
+  id: string;
+  jobListingId: string;
+  stage: Stage;
+  resumeSentId: string | null;
+  timeline: ApplicationDetails["timeline"];
+}
+
+export interface Write {
+  method: string;
+  path: string;
+  body: unknown;
+}
+
+export const RESUMES = [{ id: "r1", fileName: "Sam_Rivera_Resume.pdf" }];
+const NOW = "2026-12-01T12:00:00.000Z";
+
+export function jobCard(id: string, title: string, overrides: Partial<JobCard> = {}): JobCard {
+  return {
+    id,
+    title,
+    companyName: `${title} Co`,
+    companyDomain: null,
+    locationText: "United States",
+    workMode: "remote",
+    salaryText: null,
+    postedAt: "2026-12-01T00:00:00.000Z",
+    match: { label: "good", warnings: [], conflictQuote: null },
+    applicationStage: null,
+    ...overrides,
+  };
+}
+
+export function createFakeApi({
+  jobs,
+  applications = [],
+  viewerKind = "demo",
+}: {
+  jobs: FakeJob[];
+  applications?: FakeApplication[];
+  viewerKind?: AccountKind;
+}) {
+  const state = { jobs: [...jobs], applications: [...applications] };
+  const writes: Write[] = [];
+  let nextId = 1;
+  const newId = (prefix: string) => `${prefix}${nextId++}`;
+
+  const appFor = (jobId: string) => state.applications.find((a) => a.jobListingId === jobId);
+  const job = (id: string) => state.jobs.find((j) => j.card.id === id);
+
+  const details = (a: FakeApplication): ApplicationDetails => ({
+    id: a.id,
+    jobListingId: a.jobListingId,
+    stage: a.stage,
+    resumeSentId: a.resumeSentId,
+    resumes: RESUMES,
+    handAdded: !!job(a.jobListingId)?.handAdded,
+    timeline: [...a.timeline].sort((x, y) => x.at.localeCompare(y.at)),
+  });
+
+  const syncStage = (a: FakeApplication) => {
+    const stages = details(a).timeline.filter((e) => e.kind === "stage");
+    a.stage = stages.at(-1)!.stage;
+  };
+
+  const card = (j: FakeJob): JobCard => ({ ...j.card, applicationStage: appFor(j.card.id)?.stage ?? null });
+
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  const notFound = () => json({ error: "Not found" }, 404);
+
+  async function handle(method: string, path: string, body: unknown): Promise<Response> {
+    if (path === "/api/session") {
+      const res: ViewerResponse = { viewer: { name: "Sam Rivera", kind: viewerKind, expiresAt: null } };
+      return json(res);
+    }
+    if (path.startsWith("/api/job-listings?")) {
+      const cards = state.jobs.filter((j) => !j.handAdded).map(card);
+      const res: JobListingsResponse = {
+        jobListings: cards,
+        counts: { "for-you": cards.length, new: 0, "not-for-you": 0 },
+      };
+      return json(res);
+    }
+    const jobMatch = path.match(/^\/api\/job-listings\/([^/]+)$/);
+    if (jobMatch) {
+      const j = job(jobMatch[1]!);
+      if (!j) return notFound();
+      const { match, ...rest } = card(j);
+      const res: JobDetails = {
+        ...rest,
+        description: `About the ${j.card.title} role.`,
+        handAdded: !!j.handAdded,
+        applicationId: appFor(j.card.id)?.id ?? null,
+        match: j.handAdded
+          ? null
+          : {
+              ...match,
+              isLoose: false,
+              summary: `Why ${j.card.title} is ${match.label}.`,
+              locationQuote: "Remote (US)",
+              counts: { met: 0, partial: 0, notMet: 0, unknown: 0 },
+              requirements: [],
+            },
+      };
+      return json(res);
+    }
+    if (path === "/api/applications" && method === "GET") {
+      const rows: ApplicationRow[] = state.applications.map((a) => {
+        const j = job(a.jobListingId)!;
+        const notes = details(a).timeline.filter((e) => e.kind === "note");
+        return {
+          id: a.id,
+          stage: a.stage,
+          updatedAt: NOW,
+          jobListing: {
+            id: j.card.id,
+            title: j.card.title,
+            companyName: j.card.companyName,
+            companyDomain: null,
+            locationText: j.card.locationText,
+            handAdded: !!j.handAdded,
+          },
+          matchLabel: j.handAdded ? null : j.card.match.label,
+          lastNote: notes.at(-1)?.body ?? null,
+        };
+      });
+      const res: ApplicationsResponse = { applications: rows };
+      return json(res);
+    }
+    if (path === "/api/applications" && method === "POST") {
+      const { jobListingId } = body as { jobListingId: string };
+      const a: FakeApplication = {
+        id: newId("app"),
+        jobListingId,
+        stage: "saved",
+        resumeSentId: null,
+        timeline: [{ kind: "stage", id: newId("sc"), stage: "saved", at: NOW }],
+      };
+      state.applications.push(a);
+      return json(details(a), 201);
+    }
+    if (path === "/api/applications/elsewhere" && method === "POST") {
+      const input = body as { title: string; companyName: string };
+      const id = newId("job");
+      state.jobs.push({
+        card: jobCard(id, input.title, { companyName: input.companyName }),
+        handAdded: true,
+      });
+      return handle("POST", "/api/applications", { jobListingId: id });
+    }
+
+    const appMatch = path.match(/^\/api\/applications\/([^/]+)(\/(stage-changes|notes)(\/([^/]+))?)?$/);
+    const a = appMatch && state.applications.find((x) => x.id === appMatch[1]);
+    if (!appMatch || !a) return notFound();
+    const [, , , part, , partId] = appMatch;
+    const input = (body ?? {}) as Record<string, string>;
+    if (!part) {
+      if (method === "GET") return json(details(a));
+      if (method === "PATCH") a.resumeSentId = input.resumeSentId ?? null;
+      if (method === "DELETE") {
+        state.applications = state.applications.filter((x) => x !== a);
+        const handAdded = !!job(a.jobListingId)?.handAdded;
+        if (handAdded) state.jobs = state.jobs.filter((j) => j.card.id !== a.jobListingId);
+        return json({ deletedJobListing: handAdded });
+      }
+      return json(details(a));
+    }
+    if (method === "POST") {
+      const at = input.at ?? NOW;
+      a.timeline.push(
+        part === "notes"
+          ? { kind: "note", id: newId("n"), body: input.body!, at }
+          : { kind: "stage", id: newId("sc"), stage: input.stage as Stage, at },
+      );
+      syncStage(a);
+      return json(details(a), 201);
+    }
+    const entry = a.timeline.find((e) => e.id === partId);
+    if (!entry) return notFound();
+    if (method === "DELETE") a.timeline = a.timeline.filter((e) => e !== entry);
+    if (method === "PATCH") Object.assign(entry, input);
+    syncStage(a);
+    return json(details(a));
+  }
+
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input);
+    const method = init?.method ?? "GET";
+    const body = typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
+    if (method !== "GET") writes.push({ method, path, body });
+    return handle(method, path, body);
+  });
+
+  return { state, writes };
+}

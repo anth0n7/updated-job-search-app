@@ -2,7 +2,13 @@ import js from "@eslint/js";
 import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+import declaredDependencies from "./eslint-rules/declared-dependencies.js";
 import glossaryWords from "./eslint-rules/glossary-words.js";
+
+// The repo's own lint rules (eslint-rules/, tested in eslint-rules/lint-rules.test.ts).
+const ardua = {
+  rules: { "declared-dependencies": declaredDependencies, "glossary-words": glossaryWords },
+};
 
 export default tseslint.config(
   {
@@ -24,16 +30,33 @@ export default tseslint.config(
     },
   },
   {
+    // A shared node_modules lets an undeclared import work locally; this makes each package list it.
+    files: ["packages/*/src/**/*.{ts,tsx}"],
+    plugins: { ardua },
+    rules: { "ardua/declared-dependencies": "error" },
+  },
+  {
     files: ["packages/web/**/*.{ts,tsx}"],
     languageOptions: { globals: { ...globals.browser } },
-    plugins: { "react-hooks": reactHooks, ardua: { rules: { "glossary-words": glossaryWords } } },
+    plugins: { "react-hooks": reactHooks, ardua },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      // Phrases that may use an avoided word, matched case-sensitively: "Jobs" is the page's name
-      // and "job search" is what the whole app is for.
+      // Phrases that may use an avoided word, matched case-sensitively: "Jobs" is the page's name,
+      // "job search" is what the whole app is for, "Add a job you found elsewhere" is the action's
+      // name in the spec (#14), and "Job title" is the form field people expect.
       "ardua/glossary-words": [
         "error",
-        { glossary: "GLOSSARY.md", allow: ["Jobs", "Jobs feed", "Job details", "job search"] },
+        {
+          glossary: "GLOSSARY.md",
+          allow: [
+            "Jobs",
+            "Jobs feed",
+            "Job details",
+            "job search",
+            "Add a job you found elsewhere",
+            "Job title",
+          ],
+        },
       ],
       // The browser bundle must never reach database or server code.
       "no-restricted-imports": [
@@ -72,6 +95,7 @@ export default tseslint.config(
     ignores: [
       "packages/core/src/viewer-job-listings.ts",
       "packages/core/src/demo-accounts.ts",
+      "packages/core/src/hand-added-job-listings.ts",
       "packages/core/src/db/schema.ts",
       "**/*.test.ts",
     ],
