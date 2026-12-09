@@ -22,3 +22,12 @@ while IFS= read -r -d '' file; do staged+=("$file"); done < <(git diff --cached 
 if [ "${#staged[@]}" -gt 0 ]; then
   npx --no-install prettier --check --ignore-unknown --log-level warn "${staged[@]}"
 fi
+
+# Lint of staged code files, including the glossary-words rule (CI lints the whole repo).
+code=()
+for file in "${staged[@]}"; do
+  case "$file" in *.ts | *.tsx | *.js | *.mjs) code+=("$file") ;; esac
+done
+if [ "${#code[@]}" -gt 0 ]; then
+  npx --no-install eslint --max-warnings 0 --no-warn-ignored "${code[@]}"
+fi
