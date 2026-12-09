@@ -1,0 +1,59 @@
+import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  createFakeClock,
+  createTestDatabase,
+  createUserWithSession,
+  type TestDatabase,
+} from "./testing/index.ts";
+
+const run = promisify(execFile);
+const cli = fileURLToPath(new URL("./accounts-cli.ts", import.meta.url));
+
+let testDb: TestDatabase;
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+});
+afterAll(async () => {
+  await testDb.destroy();
+});
+
+// Runs `npm run accounts -- <args>` against the test database.
+async function accounts(...args: string[]) {
+  const env = { ...process.env, DATABASE_URL: testDb.url, DATABASE_URL_UNPOOLED: testDb.url };
+  try {
+    const { stdout } = await run("npx", ["tsx", cli, ...args], { env });
+    return { code: 0, output: stdout };
+  } catch (err) {
+    const e = err as { code: number; stdout: string; stderr: string };
+    return { code: e.code, output: e.stdout + e.stderr };
+  }
+}
+
+describe("npm run accounts", () => {
+  it("adds, lists, and removes invites", async () => {
+    expect((await accounts("invite", "Friend@Example.com")).code).toBe(0);
+    expect((await accounts("invite", "family@example.com")).code).toBe(0);
+
+    const listed = await accounts("invites");
+    expect(listed.output).toContain("friend@example.com  not used");
+    expect(listed.output).toContain("family@example.com  not used");
+
+    expect((await accounts("uninvite", "friend@example.com")).code).toBe(0);
+    expect((await accounts("invites")).output).not.toContain("friend@example.com");
+  });
+
+  it("disables and enables an account by email", async () => {
+    await createUserWithSession(testDb.db, createFakeClock(new Date()), { email: "someone@example.com" });
+
+    expect(await accounts("disable", "someone@example.com")).toMatchObject({ code: 0 });
+    expect(await accounts("enable", "someone@example.com")).toMatchObject({ code: 0 });
+  });
+
+  it("fails on an unknown account or command", async () => {
+    expect((await accounts("disable", "nobody@example.com")).code).toBe(1);
+    expect((await accounts("frobnicate")).code).toBe(1);
+  });
+});

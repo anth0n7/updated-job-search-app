@@ -1,5 +1,6 @@
 export { connectDatabase, type Database, type DatabaseConnection } from "./db/client.ts";
 export { runMigrations } from "./db/migrate.ts";
+export { addInvite, isDisabled, isInvited, markInviteUsed, setDisabled } from "./accounts.ts";
 export { systemClock, type Clock } from "./clock.ts";
 export {
   claimDemoCreation,

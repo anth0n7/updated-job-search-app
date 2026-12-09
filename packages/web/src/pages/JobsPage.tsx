@@ -1,13 +1,13 @@
 import { jobListingTabs, type JobListingTab } from "@ardua/shared";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, Briefcase, RotateCw, Sparkles } from "lucide-react";
+import { AlertTriangle, Briefcase, RotateCw } from "lucide-react";
 import { useCallback } from "react";
 import { useSearchParams } from "react-router";
 import { JobCard } from "@/components/JobCard";
 import { JobDetailsPanel } from "@/components/JobDetailsPanel";
 import { EmptyState, Page } from "@/components/Page";
 import { Button } from "@/components/ui/button";
-import { ApiError, fetchJobListings, useSaveApplication, useStartDemo, useViewer } from "@/lib/api";
+import { fetchJobListings, useSaveApplication, useViewer } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const TAB_NAMES: Record<JobListingTab, string> = {
@@ -60,39 +60,6 @@ function useFeedParams() {
   const openJob = useCallback((id: string) => update({ job: id }), [update]);
   const closeJob = useCallback(() => update({ job: null }), [update]);
   return { tab, setTab, openJobId, openJob, closeJob };
-}
-
-export function TryTheDemo() {
-  const startDemo = useStartDemo();
-  return (
-    <EmptyState
-      icon={<Sparkles />}
-      title="See Ardua with sample data"
-      action={
-        <div className="flex flex-col items-center gap-2">
-          <Button
-            size="lg"
-            className="px-4"
-            disabled={startDemo.isPending}
-            onClick={() => startDemo.mutate()}
-          >
-            {startDemo.isPending ? "Setting up your demo…" : "Try the demo"}
-            {startDemo.isPending ? null : <ArrowRight />}
-          </Button>
-          {startDemo.isError ? (
-            <p role="alert" className="text-[13px] text-destructive">
-              {startDemo.error instanceof ApiError && startDemo.error.status === 429
-                ? startDemo.error.serverMessage
-                : "Couldn't start the demo. Try again in a moment."}
-            </p>
-          ) : null}
-        </div>
-      }
-    >
-      Get your own private copy of a junior developer's job search: about 30 ranked Job Listings and their
-      Applications. No sign-up. It's deleted after 24 hours.
-    </EmptyState>
-  );
 }
 
 function Feed() {
@@ -222,9 +189,7 @@ export function JobsPage() {
           </EmptyState>
         ) : viewer.data ? (
           <Feed />
-        ) : (
-          <TryTheDemo />
-        )}
+        ) : null}
       </Page>
     </div>
   );

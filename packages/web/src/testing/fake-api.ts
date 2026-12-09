@@ -5,6 +5,7 @@ import type {
   ApplicationDetails,
   ApplicationRow,
   ApplicationsResponse,
+  DemoStatusResponse,
   JobCard,
   JobDetails,
   JobListingsResponse,
@@ -55,12 +56,15 @@ export function createFakeApi({
   jobs,
   applications = [],
   viewerKind = "demo",
+  signInWithGoogle = true,
 }: {
   jobs: FakeJob[];
   applications?: FakeApplication[];
-  viewerKind?: AccountKind;
+  // Who is signed in; null for a signed-out visitor. Sign out makes it null.
+  viewerKind?: AccountKind | null;
+  signInWithGoogle?: boolean;
 }) {
-  const state = { jobs: [...jobs], applications: [...applications] };
+  const state = { jobs: [...jobs], applications: [...applications], viewerKind };
   const writes: Write[] = [];
   let nextId = 1;
   const newId = (prefix: string) => `${prefix}${nextId++}`;
@@ -90,7 +94,22 @@ export function createFakeApi({
 
   async function handle(method: string, path: string, body: unknown): Promise<Response> {
     if (path === "/api/session") {
-      const res: ViewerResponse = { viewer: { name: "Sam Rivera", kind: viewerKind, expiresAt: null } };
+      const res: ViewerResponse = {
+        viewer: state.viewerKind ? { name: "Sam Rivera", kind: state.viewerKind, expiresAt: null } : null,
+        signInWithGoogle,
+      };
+      return json(res);
+    }
+    if (path === "/api/sign-out" && method === "POST") {
+      state.viewerKind = null;
+      return json({ signedOut: true });
+    }
+    if (path === "/api/demo" && method === "GET") {
+      const res: DemoStatusResponse = {
+        expiresAt: "2026-12-02T12:00:00.000Z",
+        liveMatchesLeft: 5,
+        liveMatchesPerDemo: 5,
+      };
       return json(res);
     }
     if (path.startsWith("/api/job-listings?")) {

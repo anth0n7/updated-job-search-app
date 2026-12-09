@@ -3,6 +3,7 @@ import {
   applicationsResponse,
   deleteApplicationResponse,
   demoStatusResponse,
+  signOutResponse,
   jobDetails,
   jobListingsResponse,
   startDemoResponse,
@@ -37,8 +38,8 @@ async function request(path: string, init?: RequestInit): Promise<unknown> {
   return res.json();
 }
 
-export async function fetchViewer() {
-  return viewerResponse.parse(await request("/api/session")).viewer;
+export async function fetchSession() {
+  return viewerResponse.parse(await request("/api/session"));
 }
 
 export async function fetchJobListings(tab: JobListingTab) {
@@ -61,9 +62,25 @@ export async function resetDemo() {
   return demoStatusResponse.parse(await request("/api/demo/reset", { method: "POST" }));
 }
 
+const sessionQuery = { queryKey: ["viewer"], queryFn: fetchSession };
+
 // The signed-in account, or null. Shared by the shell and every page.
 export function useViewer() {
-  return useQuery({ queryKey: ["viewer"], queryFn: fetchViewer });
+  return useQuery({ ...sessionQuery, select: (s) => s.viewer });
+}
+
+// Whether to offer Sign in with Google (off on pull-request previews).
+export function useGoogleSignInOffered(): boolean {
+  return useQuery({ ...sessionQuery, select: (s) => s.signInWithGoogle }).data ?? false;
+}
+
+// Sign out: ends the session, then everything is refetched as a signed-out visitor.
+export function useSignOut() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => signOutResponse.parse(await request("/api/sign-out", { method: "POST" })),
+    onSuccess: () => queryClient.resetQueries(),
+  });
 }
 
 // Try the demo: creates (or resumes) a Demo Account, then refetches everything as it.

@@ -28,9 +28,10 @@ this file holds what they can't. Each rule names where it was decided. Cite a ru
 - **Table-driven unit tests only for the decision rules #14 names:** label rules, quote
   verification, the location parser, redaction, experience-year counting. Everything else is
   tested through the API.
-- **Fake only** the Anthropic client, the Job Source HTTP fetcher, blob storage, and the clock
-  (and our own API in component tests; see "UI behaviour gets a component test"). Postgres is real
-  and throwaway. _(#14)_
+- **Fake only** the Anthropic client, the Job Source HTTP fetcher, blob storage, the clock, and
+  Google's OAuth token endpoint (`signInWithGoogle` in `packages/api/src/testing.ts`), plus our own
+  API in component tests (see "UI behaviour gets a component test"). Postgres is real and
+  throwaway. _(#14; Google added in #20)_
 - **UI behaviour gets a component test** (`packages/web/src/**/*.test.tsx`, jsdom): render the
   page, stub our own API at `fetch` with responses typed by the `@ardua/shared` schemas, and drive
   it with Testing Library. Only browser behaviour (keys, panels, what renders) is tested there;

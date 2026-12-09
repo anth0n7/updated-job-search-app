@@ -37,8 +37,23 @@ export const users = pgTable("users", {
   kind: accountKind("kind").notNull().default("real"),
   // When a Demo Account expires. Always null for real Users.
   expiresAt: timestamptz("expires_at"),
+  // A disabled account can't sign in and has no sessions (`npm run accounts -- disable`).
+  disabled: boolean("disabled").notNull().default(false),
+  // How much AI the account may use each month, in millionths of a dollar: $1 for a User,
+  // $3 for the owner.
+  monthlyAiLimitMicroUsd: integer("monthly_ai_limit_micro_usd").notNull().default(1_000_000),
+  isOwner: boolean("is_owner").notNull().default(false),
   createdAt: timestamptz("created_at").notNull(),
   updatedAt: timestamptz("updated_at").notNull(),
+});
+
+// Who may create a real account: Google sign-in checks this list only when an account is
+// first made. Emails are stored lowercase. Edited with `npm run accounts`.
+export const invites = pgTable("invites", {
+  email: text("email").primaryKey(),
+  createdAt: timestamptz("created_at").notNull(),
+  // When the invite made an account; null until then.
+  usedAt: timestamptz("used_at"),
 });
 
 export const sessions = pgTable(

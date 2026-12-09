@@ -71,6 +71,6 @@ describe("Try the demo", () => {
     const res = await request(app()).get("/api/session");
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ viewer: null });
+    expect(res.body).toEqual({ viewer: null, signInWithGoogle: false });
   });
 });

@@ -1,0 +1,23 @@
+import { Navigate, type RouteObject } from "react-router";
+import { Shell } from "@/components/Shell";
+import { ApplicationsPage } from "@/pages/ApplicationsPage";
+import { JobsPage } from "@/pages/JobsPage";
+import { HowItWorksPage, ProfilePage, SettingsPage } from "@/pages/PlaceholderPages";
+import { PrivacyPage } from "@/pages/PrivacyPage";
+
+// Every page. The Shell shows a signed-out visitor the landing page instead (or How it works, or Privacy).
+export const routes: RouteObject[] = [
+  {
+    element: <Shell />,
+    children: [
+      { index: true, element: <Navigate to="/jobs" replace /> },
+      { path: "jobs", element: <JobsPage /> },
+      { path: "applications", element: <ApplicationsPage /> },
+      { path: "profile", element: <ProfilePage /> },
+      { path: "how-it-works", element: <HowItWorksPage /> },
+      { path: "settings", element: <SettingsPage /> },
+      { path: "privacy", element: <PrivacyPage /> },
+      { path: "*", element: <Navigate to="/jobs" replace /> },
+    ],
+  },
+];

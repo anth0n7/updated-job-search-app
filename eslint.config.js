@@ -10,6 +10,14 @@ const ardua = {
   rules: { "declared-dependencies": declaredDependencies, "glossary-words": glossaryWords },
 };
 
+// Shared by two blocks below: a later block's no-restricted-imports replaces an earlier one's.
+const jobListingsImport = {
+  group: ["**/db/schema", "**/db/schema.ts", "@ardua/core/schema"],
+  importNames: ["jobListings"],
+  message:
+    "Read Job Listings through viewerJobListings(db, viewer) in packages/core/src/viewer-job-listings.ts: it applies who may see which and the Demo Account's dates.",
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -103,14 +111,29 @@ export default tseslint.config(
       "no-restricted-imports": [
         "error",
         {
-          patterns: [
+          patterns: [jobListingsImport],
+        },
+      ],
+    },
+  },
+  {
+    // e2e/fixtures.ts gives each test its own client address, so the limit of 5 new Demo
+    // Accounts per address per hour can't fail a growing suite.
+    files: ["e2e/**/*.ts"],
+    ignores: ["e2e/fixtures.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
             {
-              group: ["**/db/schema", "**/db/schema.ts", "@ardua/core/schema"],
-              importNames: ["jobListings"],
+              name: "@playwright/test",
+              importNames: ["test", "expect"],
               message:
-                "Read Job Listings through viewerJobListings(db, viewer) in packages/core/src/viewer-job-listings.ts: it applies who may see which and the Demo Account's dates.",
+                "Import test and expect from e2e/fixtures.ts: it gives each test its own client address.",
             },
           ],
+          patterns: [jobListingsImport],
         },
       ],
     },

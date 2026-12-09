@@ -1,6 +1,8 @@
-import { Info, Settings, User } from "lucide-react";
+import { Info, LogOut, Settings, User } from "lucide-react";
 import { EmptyState, Page } from "@/components/Page";
 import { ThemeToggle } from "@/components/Shell";
+import { Button } from "@/components/ui/button";
+import { useSignOut, useViewer } from "@/lib/api";
 
 export function ProfilePage() {
   return (
@@ -37,9 +39,38 @@ export function SettingsPage() {
           <ThemeToggle />
         </div>
       </section>
-      <EmptyState icon={<Settings />} title="Nothing to set yet">
-        Account and hidden-company settings will live here.
+      <AccountSettings />
+      <EmptyState icon={<Settings />} title="Nothing else to set yet">
+        Hidden companies will live here.
       </EmptyState>
     </Page>
+  );
+}
+
+function AccountSettings() {
+  const { data: viewer } = useViewer();
+  const signOut = useSignOut();
+  if (!viewer) return null;
+  return (
+    <section className="mb-6 rounded-xl border border-border bg-card px-4 py-3">
+      <h2 className="text-sm font-medium">Account</h2>
+      {viewer.kind === "demo" ? (
+        <p className="text-[13px] text-muted-foreground">
+          Demo Accounts are deleted automatically 24 hours after they start.
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="flex-1 text-[13px] text-muted-foreground">Signed in with Google</span>
+          <Button variant="outline" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
+            <LogOut /> Sign out
+          </Button>
+        </div>
+      )}
+      {signOut.isError ? (
+        <p role="alert" className="mt-2 text-[13px] text-destructive">
+          Couldn't sign out. Try again.
+        </p>
+      ) : null}
+    </section>
   );
 }

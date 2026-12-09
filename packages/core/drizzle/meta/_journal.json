@@ -29,6 +29,13 @@
       "when": 1796509634576,
       "tag": "0003_application_stage_order",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796759113928,
+      "tag": "0004_accounts_and_invites",
+      "breakpoints": true
     }
   ]
 }

@@ -90,6 +90,10 @@ Run each step from the repo root. The owner only approves the browser sign-ins.
    done
    ```
 
+   Production also needs `BETTER_AUTH_URL` (the production address, such as
+   `https://ardua.vercel.app`) and the Google client from "Google sign-in" below. Previews need
+   neither: they never offer Google sign-in.
+
    `ANTHROPIC_API_KEY` comes from the separate Anthropic organization (prepaid credits, auto-reload
    off, $6 monthly limit; see #14). Add it once Haiku scoring ships (#22). Production gets its own
    key; development uses a second key from the same organization in `.env`. Tests never need one.
@@ -102,6 +106,64 @@ Run each step from the repo root. The owner only approves the browser sign-ins.
 
 4. **Deploy.** Push to `main`. The production build migrates `ardua-prod` and deploys. Previews sit
    behind Vercel's login; call one from the CLI with `npx vercel curl <preview-url>/api/job-listings`.
+
+## Google sign-in
+
+Real accounts sign in with Google through Better Auth; there are no passwords and no email. Only the
+OAuth callback is mounted (`/api/auth/callback/google`); sign-in starts at `POST /api/sign-in/google`.
+
+1. In the Google Cloud console (no payment card), create a project, set up the OAuth consent screen
+   (External, scopes `openid`, `email`, `profile` only), and create an **OAuth client ID** of type
+   "Web application" with these authorized redirect URIs:
+   - `https://<production address>/api/auth/callback/google`
+   - `http://localhost:5173/api/auth/callback/google`
+
+   Then publish the app (Audience → Publish app) so anyone can sign in; in Testing, only listed test
+   users can. Publishing needs the Branding page filled in: home page `https://<production address>`,
+   privacy policy `https://<production address>/privacy`, and the production domain under authorized
+   domains. Don't upload a logo: that sends the app to Google's brand review.
+
+2. Add the client to production, reading each value rather than pasting it into a command:
+
+   ```sh
+   npx vercel env add GOOGLE_CLIENT_ID --environment production
+   npx vercel env add GOOGLE_CLIENT_SECRET --environment production --sensitive
+   npx vercel env add BETTER_AUTH_URL --environment production   # https://<production address>
+   ```
+
+   For local development, put the same three in `.env` (`BETTER_AUTH_URL=http://localhost:5173`).
+   Without a client, the app offers only the demo and production logs `google_sign_in_not_configured`.
+   If a local sign-in sometimes fails with `Failed to validate authorization code` and `ETIMEDOUT`, the
+   machine has an IPv6 address that can't reach the internet (Tailscale gives one) and its IPv4
+   connections to Google sometimes take over 250 ms, Node's limit per address. It's the machine, not
+   the app, and production isn't affected. Try again, or run
+   `NODE_OPTIONS=--no-network-family-autoselection npm run dev`, which waits for the connection.
+
+Pull-request previews never offer Google sign-in, even if the variables are set (`googleFromEnv` in
+`packages/api/src/auth.ts`); visitors there use the Demo Account. No login shortcut is ever deployed.
+
+### Invites and disabled accounts
+
+Only invited addresses can create an account, and Google must have verified the address. The invite
+is checked once, when the account is first made; removing it later doesn't lock anyone out. Edit the
+list with `npm run accounts`, which acts on `DATABASE_URL` (`.env`, so the development database):
+
+```sh
+npm run accounts -- invite friend@example.com    # capital letters don't matter
+npm run accounts -- invites                      # list, with when each was used
+npm run accounts -- uninvite friend@example.com
+npm run accounts -- disable friend@example.com   # ends their sessions now and blocks sign-in
+npm run accounts -- enable friend@example.com
+```
+
+For production, point it at `ardua-prod` for one command:
+
+```sh
+DATABASE_URL="$(grep '^DATABASE_URL=' .env.production.local | cut -d= -f2- | tr -d '"')" npm run accounts -- invite friend@example.com
+```
+
+Sessions last 30 days and renew with use; Sign out (Settings) deletes the session at once. Signing in
+with Google from a Demo Account deletes the demo and carries nothing over.
 
 ## Hourly job
 

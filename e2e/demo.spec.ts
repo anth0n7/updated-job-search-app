@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("Try the demo opens a feed of labelled job cards, and the demo survives a reload", async ({ page }) => {
   await page.goto("/jobs");
@@ -34,7 +34,8 @@ test("the demo strip shows what's left, and Reset demo brings back fresh sample 
   const strip = page.getByRole("region", { name: "Demo Account" });
   await expect(strip).toContainText(/Deleted in 2[34]h \d+m/);
   await expect(strip).toContainText("Live Matches left 5 of 5");
-  await expect(strip.getByRole("button", { name: "Sign in with Google" })).toBeDisabled();
+  // End-to-end runs have no Google client, like pull-request previews.
+  await expect(strip.getByRole("button", { name: "Sign in with Google" })).toBeHidden();
 
   page.once("dialog", (dialog) => void dialog.accept());
   await strip.getByRole("button", { name: "Reset demo" }).click();

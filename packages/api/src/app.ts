@@ -37,12 +37,15 @@ import {
   type ApplicationsResponse,
   type DeleteApplicationResponse,
   type DemoStatusResponse,
+  type SignInError,
+  type SignOutResponse,
   type StartDemoResponse,
   type ViewerResponse,
 } from "@ardua/shared";
 import type { z } from "zod";
 import express, { type ErrorRequestHandler, type RequestHandler, type Response } from "express";
-import { authenticate, createAuth } from "./auth.ts";
+import { fromNodeHeaders } from "better-auth/node";
+import { ACCOUNT_DISABLED, authenticate, createAuth, INVITE_ONLY, type GoogleClient } from "./auth.ts";
 import { clientAddress, createAddressHasher } from "./client-address.ts";
 
 const REFUSALS = {
@@ -90,11 +93,33 @@ export interface AppDeps {
   clock: Clock;
   // Signs session cookies (BETTER_AUTH_SECRET).
   authSecret: string;
+  // Google sign-in's OAuth client; null hides Google sign-in (pull-request previews).
+  google?: GoogleClient | null;
   logger?: Logger;
 }
 
-export function createApp({ db, clock, authSecret, logger = createLogger() }: AppDeps) {
-  const auth = createAuth({ db, clock, secret: authSecret });
+// Passes on cookies Better Auth set: a session, a cleared one, or sign-in state.
+function sendCookies(res: Response, cookies: string[]) {
+  for (const cookie of cookies) res.append("Set-Cookie", cookie);
+}
+
+// Where the browser goes after Google sends it back. Better Auth redirects refusals to the
+// landing page with the reason in the query string; this moves it into the fragment, so the
+// visitor's email address never reaches a request log.
+export function signInRedirect(location: string): string {
+  const url = new URL(location, "http://localhost");
+  const error = url.searchParams.get("error");
+  if (!error) return location;
+  const known: SignInError[] = [INVITE_ONLY, ACCOUNT_DISABLED];
+  const reason: SignInError = known.find((k) => k === error) ?? "failed";
+  const fragment = new URLSearchParams({ "sign-in-error": reason });
+  const email = url.searchParams.get("error_description");
+  if (reason === INVITE_ONLY && email) fragment.set("email", email);
+  return `/#${fragment.toString()}`;
+}
+
+export function createApp({ db, clock, authSecret, google = null, logger = createLogger() }: AppDeps) {
+  const auth = createAuth({ db, clock, secret: authSecret, google });
   const hashAddress = createAddressHasher(authSecret);
   const app = express();
   app.disable("x-powered-by");
@@ -104,7 +129,8 @@ export function createApp({ db, clock, authSecret, logger = createLogger() }: Ap
 
   // Personal routes: refuses requests without a signed-in account or from an expired Demo Account.
   const requireViewer: RequestHandler = async (req, res, next) => {
-    const { viewer, refusal } = await authenticate(auth, req.headers, clock.now());
+    const { viewer, refusal, setCookies } = await authenticate(auth, req.headers, clock.now());
+    sendCookies(res, setCookies);
     if (refusal) {
       res.status(401).json(REFUSALS[refusal]);
       return;
@@ -114,7 +140,8 @@ export function createApp({ db, clock, authSecret, logger = createLogger() }: Ap
   };
 
   api.get("/session", async (req, res) => {
-    const { viewer } = await authenticate(auth, req.headers, clock.now());
+    const { viewer, setCookies } = await authenticate(auth, req.headers, clock.now());
+    sendCookies(res, setCookies);
     const body: ViewerResponse = {
       viewer: viewer
         ? {
@@ -123,6 +150,7 @@ export function createApp({ db, clock, authSecret, logger = createLogger() }: Ap
             expiresAt: viewer.expiresAt?.toISOString() ?? null,
           }
         : null,
+      signInWithGoogle: google !== null,
     };
     res.json(body);
   });
@@ -155,9 +183,55 @@ export function createApp({ db, clock, authSecret, logger = createLogger() }: Ap
       await deleteAccount(db, user.id);
       throw err;
     }
-    for (const cookie of headers.getSetCookie()) res.append("Set-Cookie", cookie);
+    sendCookies(res, headers.getSetCookie());
     const body: StartDemoResponse = { resumed: false, expiresAt: new Date(user.expiresAt).toISOString() };
     res.status(201).json(body);
+  });
+
+  // Google sign-in -------------------------------------------------------------
+
+  // Starts Google sign-in. The browser posts a plain form here and follows the redirect to
+  // Google's sign-in page, carrying the state cookie Better Auth checks when Google sends it
+  // back. From a Demo Account, signing in deletes the demo (Better Auth's anonymous plugin),
+  // carrying nothing over.
+  api.post("/sign-in/google", async (req, res) => {
+    if (!google) {
+      res.status(404).json({ error: "Google sign-in is off here" });
+      return;
+    }
+    const { headers, response } = await auth.api.signInSocial({
+      body: { provider: "google", callbackURL: "/jobs", errorCallbackURL: "/" },
+      headers: fromNodeHeaders(req.headers),
+      returnHeaders: true,
+    });
+    sendCookies(res, headers.getSetCookie());
+    res.redirect(303, response.url!);
+  });
+
+  // Google sends the browser back here. Better Auth checks the state, exchanges the code,
+  // and makes the account (if invited) and its session.
+  api.get("/auth/callback/google", async (req, res) => {
+    const url = new URL(req.originalUrl, `${req.protocol}://${req.get("host")}`);
+    const response = await auth.handler(new Request(url, { headers: fromNodeHeaders(req.headers) }));
+    sendCookies(res, response.headers.getSetCookie());
+    const location = response.headers.get("location");
+    if (!location) {
+      res.status(response.status).end();
+      return;
+    }
+    res.redirect(302, signInRedirect(location));
+  });
+
+  // Sign out: ends the session at once (it's deleted) and clears the cookie. A Demo Account
+  // signing out leaves the demo to expire.
+  api.post("/sign-out", async (req, res) => {
+    const { headers } = await auth.api.signOut({
+      headers: fromNodeHeaders(req.headers),
+      returnHeaders: true,
+    });
+    sendCookies(res, headers.getSetCookie());
+    const body: SignOutResponse = { signedOut: true };
+    res.json(body);
   });
 
   // Demo-only routes, after requireViewer.

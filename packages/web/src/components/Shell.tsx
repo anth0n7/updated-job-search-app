@@ -13,12 +13,14 @@ import {
   User,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { NavLink, Outlet } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { useDemoStatus, useResetDemo, useViewer } from "@/lib/api";
 import { useTheme, type ThemePreference } from "@/lib/theme";
 import { timeLeft } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { LandingPage } from "@/pages/LandingPage";
 import { ArduaMark } from "./ArduaMark";
+import { GoogleSignInForm, SignInRefusalNotice } from "./GoogleSignIn";
 import { Button } from "./ui/button";
 
 const MAIN_NAV = [
@@ -91,7 +93,7 @@ export function ThemeToggle() {
   );
 }
 
-// Google sign-in arrives with its own ticket; until then an account is either a Demo Account or none.
+// Who is signed in, linking to Settings (where Sign out is).
 function AccountButton() {
   const { data: viewer } = useViewer();
   const demo = viewer?.kind === "demo";
@@ -101,22 +103,25 @@ function AccountButton() {
     .join("")
     .slice(0, 2);
   return (
-    <div className="flex items-center gap-2.5 rounded-md px-1.5 py-1.5">
+    <Link
+      to="/settings"
+      className="flex items-center gap-2.5 rounded-md px-1.5 py-1.5 hover:bg-sidebar-accent/60"
+    >
       <div
         className={cn(
           "grid size-7 place-items-center rounded-full text-xs font-semibold",
           demo ? "bg-primary/15 text-primary" : "bg-sidebar-accent text-sidebar-foreground/70",
         )}
       >
-        {viewer ? initials : <User className="size-3.5" />}
+        {initials}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px] font-medium">{viewer ? viewer.name : "Not signed in"}</div>
+        <div className="truncate text-[13px] font-medium">{viewer?.name}</div>
         <div className="truncate text-[11px] text-sidebar-foreground/55">
-          {demo ? "Demo Account" : "Account"}
+          {demo ? "Demo Account" : "Signed in with Google"}
         </div>
       </div>
-    </div>
+    </Link>
   );
 }
 
@@ -212,6 +217,7 @@ function useMinuteClock(): Date {
 
 const RESET_CONFIRMATION =
   "Reset the demo? Your edits are replaced with fresh sample data. Live Matches don't refill.";
+const SIGN_IN_FROM_DEMO_CONFIRMATION = "Signing in with Google deletes this demo. Nothing carries over.";
 
 // A thin strip across the top of every page in a Demo Account: what's left, and the way out.
 function DemoStrip() {
@@ -221,7 +227,7 @@ function DemoStrip() {
   const now = useMinuteClock();
   const ended = status.data ? new Date(status.data.expiresAt) <= now : false;
 
-  // Once the demo ends the API refuses it: refetch the viewer, which brings back Try the demo.
+  // Once the demo ends the API refuses it: refetch the viewer, which brings back the landing page.
   useEffect(() => {
     if (ended || status.isError) void queryClient.invalidateQueries({ queryKey: ["viewer"] });
   }, [ended, status.isError, queryClient]);
@@ -270,17 +276,41 @@ function DemoStrip() {
           </span>
         )}
       </Button>
-      {/* Google sign-in arrives with its own ticket (#20). */}
-      <Button size="xs" variant="outline" disabled title="Google sign-in is coming soon">
-        Sign in with Google
-      </Button>
+      <GoogleSignInForm size="xs" icon={false} confirmFirst={SIGN_IN_FROM_DEMO_CONFIRMATION} />
+    </div>
+  );
+}
+
+// Pages anyone may read without signing in.
+const PUBLIC_PATHS = new Set(["/how-it-works", "/privacy"]);
+
+// Signed out: the landing page, except the pages anyone may read.
+function SignedOut() {
+  const { pathname } = useLocation();
+  if (!PUBLIC_PATHS.has(pathname)) return <LandingPage />;
+  return (
+    <div className="min-h-svh bg-background">
+      <header className="mx-auto flex max-w-6xl items-center gap-2 px-5 py-5">
+        <Link to="/" className="flex items-center gap-2">
+          <ArduaMark />
+          <span className="text-[15px] font-semibold tracking-tight">Ardua</span>
+        </Link>
+      </header>
+      <main>
+        <Outlet />
+      </main>
     </div>
   );
 }
 
 export function Shell() {
-  const { data: viewer } = useViewer();
+  const viewerQuery = useViewer();
+  const viewer = viewerQuery.data;
   const demo = viewer?.kind === "demo";
+  // Until the session is known, show nothing rather than flash the wrong screen.
+  if (viewerQuery.isPending) return <div className="min-h-svh bg-background" />;
+  // If the session can't be read, the pages say so and offer to try again.
+  if (viewer === null) return <SignedOut />;
   return (
     <div
       className={cn(
@@ -293,6 +323,9 @@ export function Shell() {
         <Sidebar />
         <div className="min-w-0 flex-1 pb-16 md:pb-0">
           <MobileTopBar />
+          <div className="px-4 pt-4 empty:hidden md:px-8">
+            <SignInRefusalNotice />
+          </div>
           <main>
             <Outlet />
           </main>
