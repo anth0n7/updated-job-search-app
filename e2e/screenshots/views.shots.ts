@@ -130,3 +130,23 @@ test("Applications views", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Saved" }).getByRole("listitem").first()).toBeVisible();
   await shoot(page, "applications-phone");
 });
+
+test("Profile views", async ({ page }) => {
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  await expect(page.getByRole("tabpanel", { name: "For you" }).getByRole("listitem").first()).toBeVisible();
+  await page.goto("/profile");
+  const prefs = page.getByRole("region", { name: "What you're looking for" });
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    await expect(prefs).toContainText("Work modes and places");
+    await shoot(page, `profile-${theme}`);
+    await shootElement(prefs, `profile-preferences-${theme}`);
+    await shootElement(page.getByRole("region", { name: "Skills" }), `profile-skills-${theme}`);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(prefs).toContainText("Work modes and places");
+  await shoot(page, "profile-phone");
+});

@@ -33,7 +33,7 @@ describe("the Profile page", () => {
     const prefs = section("What you're looking for");
     expect(within(prefs).getByText("Entry")).toBeTruthy();
     expect(within(prefs).getByText("Columbus, OH")).toBeTruthy();
-    expect(within(prefs).getByText("Remote, Hybrid · Remote (US), Columbus, OH")).toBeTruthy();
+    expect(within(prefs).getByText("Remote (US) · Hybrid in Columbus, OH")).toBeTruthy();
     expect(within(prefs).getByText("Allowed")).toBeTruthy();
     expect(within(prefs).getByText("Full-time")).toBeTruthy();
 
@@ -67,7 +67,7 @@ describe("the Profile page", () => {
     await user.click(within(dialog).getByRole("button", { name: "On-site" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByText("Remote, Hybrid, On-site · Remote (US), Columbus, OH")).toBeTruthy();
+    expect(await screen.findByText("Remote (US) · Hybrid or on-site in Columbus, OH")).toBeTruthy();
     expect(writes).toEqual([
       {
         method: "PUT",

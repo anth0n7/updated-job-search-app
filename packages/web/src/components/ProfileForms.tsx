@@ -648,3 +648,23 @@ export function describeFact(kind: FactKind, entry: Record<string, unknown>): [s
     }
   }
 }
+
+// Work modes with the places each applies to, as the prototype words it:
+// "Remote (US) · Hybrid or on-site in Columbus, OH". Places that start with "Remote" go with
+// remote work; the rest go with hybrid and on-site work, which falls back to the home city.
+export function describeWorkModes(prefs: Profile["preferences"]): string {
+  const remotePlaces = prefs.acceptablePlaces.filter((p) => /^remote\b/i.test(p));
+  const otherPlaces = prefs.acceptablePlaces.filter((p) => !remotePlaces.includes(p));
+  const inPerson = prefs.workModes.filter((m) => m !== "remote");
+  const parts: string[] = [];
+  if (prefs.workModes.includes("remote") || remotePlaces.length > 0)
+    parts.push(remotePlaces.length > 0 ? remotePlaces.join(" or ") : WORK_MODES.remote);
+  if (inPerson.length > 0) {
+    const modes = inPerson.map((m, i) => (i === 0 ? WORK_MODES[m] : WORK_MODES[m].toLowerCase()));
+    const where = otherPlaces.length > 0 ? otherPlaces.join(" or ") : `${prefs.homeCity}, ${prefs.homeState}`;
+    parts.push(`${modes.join(" or ")} ${otherPlaces.length > 0 ? "in" : "near"} ${where}`);
+  } else if (otherPlaces.length > 0) {
+    parts.push(otherPlaces.join(" or "));
+  }
+  return parts.join(" · ");
+}

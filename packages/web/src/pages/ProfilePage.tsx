@@ -12,13 +12,13 @@ import {
   Wrench,
 } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
-import { WORK_MODES } from "@/components/JobCard";
 import { EmptyState, Page } from "@/components/Page";
 import {
   checkFact,
   checkPreferences,
   completePreferences,
   describeFact,
+  describeWorkModes,
   FACT_FORMS,
   FactDialog,
   formatTotal,
@@ -167,10 +167,7 @@ function PreferencesSection({ profile, edits }: { profile: Profile; edits: Edits
         <Detail label="Target titles" value={prefs.targetTitles.join(", ")} />
         <Detail label="Level" value={LEVELS[prefs.level]} />
         <Detail label="Home" value={`${prefs.homeCity}, ${prefs.homeState}`} />
-        <Detail
-          label="Work modes and places"
-          value={`${prefs.workModes.map((m) => WORK_MODES[m]).join(", ")} · ${prefs.acceptablePlaces.join(", ")}`}
-        />
+        <Detail label="Work modes and places" value={describeWorkModes(prefs)} />
         <Detail label="Related roles" value={prefs.relatedRolesAllowed ? "Allowed" : "Not allowed"} />
         <Detail label="Employment types" value={prefs.jobTypes.map((t) => JOB_TYPES[t]).join(", ")} />
       </div>
