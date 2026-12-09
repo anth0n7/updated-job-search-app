@@ -477,6 +477,7 @@ export function FactDialog({
   onOpenChange,
   onSave,
   saving,
+  onDelete,
 }: {
   kind: FactKind;
   // The entry being edited; absent when adding.
@@ -485,6 +486,8 @@ export function FactDialog({
   onOpenChange: (open: boolean) => void;
   onSave: (entry: Record<string, unknown>) => Promise<string | null>;
   saving?: boolean;
+  // Shows a Delete button when editing; for skills, whose chips have no delete button on phones.
+  onDelete?: () => void;
 }) {
   const form = FACT_FORMS[kind];
   const [values, setValues] = useState(() => valuesOf(kind, entry));
@@ -576,6 +579,11 @@ export function FactDialog({
             </p>
           ) : null}
           <DialogFooter>
+            {entry && onDelete ? (
+              <Button type="button" variant="ghost" className="mr-auto text-destructive" onClick={onDelete}>
+                Delete
+              </Button>
+            ) : null}
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
@@ -647,4 +655,24 @@ export function describeFact(kind: FactKind, entry: Record<string, unknown>): [s
       return [e.name, e.description];
     }
   }
+}
+
+// Work modes with the places each applies to, as the prototype words it:
+// "Remote (US) · Hybrid or on-site in Columbus, OH". Places that start with "Remote" go with
+// remote work; the rest go with hybrid and on-site work, which falls back to the home city.
+export function describeWorkModes(prefs: Profile["preferences"]): string {
+  const remotePlaces = prefs.acceptablePlaces.filter((p) => /^remote\b/i.test(p));
+  const otherPlaces = prefs.acceptablePlaces.filter((p) => !remotePlaces.includes(p));
+  const inPerson = prefs.workModes.filter((m) => m !== "remote");
+  const parts: string[] = [];
+  if (prefs.workModes.includes("remote") || remotePlaces.length > 0)
+    parts.push(remotePlaces.length > 0 ? remotePlaces.join(" or ") : WORK_MODES.remote);
+  if (inPerson.length > 0) {
+    const modes = inPerson.map((m, i) => (i === 0 ? WORK_MODES[m] : WORK_MODES[m].toLowerCase()));
+    const where = otherPlaces.length > 0 ? otherPlaces.join(" or ") : `${prefs.homeCity}, ${prefs.homeState}`;
+    parts.push(`${modes.join(" or ")} ${otherPlaces.length > 0 ? "in" : "near"} ${where}`);
+  } else if (otherPlaces.length > 0) {
+    parts.push(otherPlaces.join(" or "));
+  }
+  return parts.join(" · ");
 }

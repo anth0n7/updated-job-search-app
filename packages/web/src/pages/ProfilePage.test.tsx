@@ -33,7 +33,7 @@ describe("the Profile page", () => {
     const prefs = section("What you're looking for");
     expect(within(prefs).getByText("Entry")).toBeTruthy();
     expect(within(prefs).getByText("Columbus, OH")).toBeTruthy();
-    expect(within(prefs).getByText("Remote, Hybrid · Remote (US), Columbus, OH")).toBeTruthy();
+    expect(within(prefs).getByText("Remote (US) · Hybrid in Columbus, OH")).toBeTruthy();
     expect(within(prefs).getByText("Allowed")).toBeTruthy();
     expect(within(prefs).getByText("Full-time")).toBeTruthy();
 
@@ -47,13 +47,13 @@ describe("the Profile page", () => {
     expect(within(section("Education")).getByText("B.S. Computer Science")).toBeTruthy();
     expect(within(section("Certifications")).getByText("None yet")).toBeTruthy();
     expect(within(section("Projects")).getByText("Budget Buddy")).toBeTruthy();
-    // Facts not from a Resume are marked as such.
-    expect(within(section("Skills")).getByText("Docker").closest("li")?.textContent).toContain(
-      "From your Profile",
+    // Facts not from a Resume are marked as such; skills share one key line.
+    const skills = section("Skills");
+    expect(within(skills).getByText("Docker").closest("li")?.textContent).toContain("(from your Profile)");
+    expect(within(skills).getByText("TypeScript").closest("li")?.textContent).not.toContain(
+      "from your Profile",
     );
-    expect(within(section("Skills")).getByText("TypeScript").closest("li")?.textContent).not.toContain(
-      "From your Profile",
-    );
+    expect(within(skills).getByText("From your Profile, not a Resume")).toBeTruthy();
   });
 
   it("edits the preferences", async () => {
@@ -67,7 +67,7 @@ describe("the Profile page", () => {
     await user.click(within(dialog).getByRole("button", { name: "On-site" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByText("Remote, Hybrid, On-site · Remote (US), Columbus, OH")).toBeTruthy();
+    expect(await screen.findByText("Remote (US) · Hybrid or on-site in Columbus, OH")).toBeTruthy();
     expect(writes).toEqual([
       {
         method: "PUT",
@@ -110,6 +110,33 @@ describe("the Profile page", () => {
     ]);
     expect(writes[0]!.body).toEqual({ name: "Figma" });
     expect(writes[1]!.body).toMatchObject({ endDate: "2024-08", startDate: "2022", kind: "professional" });
+  });
+
+  it("deletes a skill from its chip or from its dialog, after asking", async () => {
+    const user = userEvent.setup();
+    const answers = [false, true, true];
+    vi.stubGlobal("confirm", () => answers.shift());
+    const { writes } = createFakeApi({ jobs: [] });
+    renderPage();
+    const skills = await screen.findByRole("region", { name: "Skills" });
+    await within(skills).findByText("Docker");
+
+    // Cancelling the question keeps the dialog open and the skill.
+    await user.click(within(skills).getByRole("button", { name: "Edit Docker" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(writes).toEqual([]);
+
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(within(skills).getByRole("button", { name: "Delete TypeScript" }));
+
+    expect(writes.map((w) => `${w.method} ${w.path}`)).toEqual([
+      "DELETE /api/profile/skills/sk2",
+      "DELETE /api/profile/skills/sk1",
+    ]);
+    expect(await within(skills).findByText("None yet")).toBeTruthy();
   });
 
   it("says what's wrong with an entry in its dialog, and sends nothing", async () => {
