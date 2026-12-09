@@ -2,3 +2,4 @@ export * from "./accounts.ts";
 export * from "./job-listings.ts";
 export * from "./matches.ts";
 export * from "./applications.ts";
+export * from "./profile.ts";

@@ -151,7 +151,8 @@ export const experienceEntries = pgTable("experience_entries", {
   title: text("title").notNull(),
   organization: text("organization").notNull(),
   field: text("field").notNull(),
-  // professional or internship; only professional entries count as years.
+  // professional, internship, volunteer, or project (experienceKinds); only professional
+  // entries count as years. Dates are "YYYY-MM", or "YYYY" when only the year is known.
   entryKind: text("entry_kind").notNull(),
   startDate: text("start_date").notNull(),
   endDate: text("end_date"),
@@ -164,6 +165,14 @@ export const educationEntries = pgTable("education_entries", {
   credential: text("credential").notNull(),
   field: text("field"),
   endDate: text("end_date"),
+});
+
+export const certifications = pgTable("certifications", {
+  ...factColumns(),
+  name: text("name").notNull(),
+  issuer: text("issuer"),
+  // "YYYY-MM" or "YYYY"; null when not given.
+  earnedDate: text("earned_date"),
 });
 
 export const projects = pgTable("projects", {

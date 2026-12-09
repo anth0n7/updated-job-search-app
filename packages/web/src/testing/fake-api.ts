@@ -95,7 +95,9 @@ export function createFakeApi({
   async function handle(method: string, path: string, body: unknown): Promise<Response> {
     if (path === "/api/session") {
       const res: ViewerResponse = {
-        viewer: state.viewerKind ? { name: "Sam Rivera", kind: state.viewerKind, expiresAt: null } : null,
+        viewer: state.viewerKind
+          ? { name: "Sam Rivera", kind: state.viewerKind, expiresAt: null, hasProfile: true }
+          : null,
         signInWithGoogle,
       };
       return json(res);

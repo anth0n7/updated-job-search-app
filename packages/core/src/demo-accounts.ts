@@ -6,6 +6,7 @@ import {
   applicationNotes,
   applications,
   demoIpCounts,
+  certifications,
   educationEntries,
   experienceEntries,
   jobListings,
@@ -182,7 +183,15 @@ export async function resetDemoAccount(db: Database, viewer: Viewer): Promise<vo
     await tx.delete(applications).where(eq(applications.userId, userId));
     await tx.delete(matches).where(eq(matches.userId, userId));
     await tx.delete(jobListings).where(eq(jobListings.ownerUserId, userId));
-    for (const table of [savedSearches, skills, experienceEntries, educationEntries, projects, resumes]) {
+    for (const table of [
+      savedSearches,
+      skills,
+      experienceEntries,
+      educationEntries,
+      certifications,
+      projects,
+      resumes,
+    ]) {
       await tx.delete(table).where(eq(table.userId, userId));
     }
     await tx.delete(profiles).where(eq(profiles.userId, userId));
