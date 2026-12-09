@@ -477,6 +477,7 @@ export function FactDialog({
   onOpenChange,
   onSave,
   saving,
+  onDelete,
 }: {
   kind: FactKind;
   // The entry being edited; absent when adding.
@@ -485,6 +486,8 @@ export function FactDialog({
   onOpenChange: (open: boolean) => void;
   onSave: (entry: Record<string, unknown>) => Promise<string | null>;
   saving?: boolean;
+  // Shows a Delete button when editing; for skills, whose chips have no delete button on phones.
+  onDelete?: () => void;
 }) {
   const form = FACT_FORMS[kind];
   const [values, setValues] = useState(() => valuesOf(kind, entry));
@@ -576,6 +579,11 @@ export function FactDialog({
             </p>
           ) : null}
           <DialogFooter>
+            {entry && onDelete ? (
+              <Button type="button" variant="ghost" className="mr-auto text-destructive" onClick={onDelete}>
+                Delete
+              </Button>
+            ) : null}
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
