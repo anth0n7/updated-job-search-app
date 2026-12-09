@@ -1,6 +1,6 @@
-import type { SetupProfileRequest } from "@ardua/shared";
+import type { SetupProfileRequest, ViewerResponse } from "@ardua/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,7 +19,7 @@ function renderApp(path: string) {
       </QueryClientProvider>
     </ThemeProvider>,
   );
-  return router;
+  return { router, client };
 }
 
 // jsdom has no matchMedia, which the theme reads to follow the system.
@@ -61,7 +61,7 @@ describe("setup for a new User", () => {
   it("skips the Resume step, saves the required fields, and then shows the Jobs page", async () => {
     const user = userEvent.setup();
     const { writes } = createFakeApi({ jobs: [], viewerKind: "real" });
-    const router = renderApp("/jobs");
+    const { router } = renderApp("/jobs");
     await skipResume(user);
     const save = screen.getByRole("button", { name: "Save Profile" });
     expect(save.hasAttribute("disabled")).toBe(true);
@@ -90,6 +90,27 @@ describe("setup for a new User", () => {
     await user.click(screen.getByRole("button", { name: "Go to Jobs" }));
     expect(await screen.findByRole("complementary", { name: "Sidebar" })).toBeTruthy();
     expect(router.state.location.pathname).toBe("/jobs");
+  });
+
+  it("stays on its last step when the session is fetched again, until Go to Jobs", async () => {
+    const user = userEvent.setup();
+    createFakeApi({ jobs: [], viewerKind: "real" });
+    const { client } = renderApp("/jobs");
+    await skipResume(user);
+    await fillRequired(user);
+    await user.click(screen.getByRole("button", { name: "Save Profile" }));
+    await screen.findByRole("heading", { level: 1, name: "You're set up" });
+
+    // As when the browser tab is focused again: the session now says the Profile exists.
+    await act(() => client.refetchQueries({ queryKey: ["viewer"] }));
+    expect(client.getQueryData<ViewerResponse>(["viewer"])?.viewer?.hasProfile).toBe(true);
+    // React Query hands the new session to the screen on its next tick.
+    await act(() => new Promise((r) => setTimeout(r)));
+
+    expect(screen.getByRole("heading", { level: 1, name: "You're set up" })).toBeTruthy();
+    expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Go to Jobs" }));
+    expect(await screen.findByRole("complementary", { name: "Sidebar" })).toBeTruthy();
   });
 
   it("can add background entries before saving", async () => {
@@ -122,6 +143,26 @@ describe("setup for a new User", () => {
         partTime: false,
       },
     ]);
+  });
+
+  it("says what's wrong with an entry in its dialog, and doesn't add it", async () => {
+    const user = userEvent.setup();
+    createFakeApi({ jobs: [], viewerKind: "real" });
+    renderApp("/jobs");
+    await skipResume(user);
+
+    await user.click(screen.getByRole("button", { name: "Add experience" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByRole("textbox", { name: "Job title" }), "Staff Nurse");
+    await user.type(within(dialog).getByRole("textbox", { name: "Organization" }), "Miami Valley Hospital");
+    await user.type(within(dialog).getByRole("textbox", { name: "Field" }), "Nursing");
+    await user.type(within(dialog).getByRole("textbox", { name: "Start" }), "2022-05");
+    await user.type(within(dialog).getByRole("textbox", { name: "End" }), "2022-04");
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+
+    expect(within(dialog).getByText("The end can't be before the start")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Staff Nurse · Miami Valley Hospital")).toBeNull();
   });
 
   it("says why when the server refuses the Profile", async () => {

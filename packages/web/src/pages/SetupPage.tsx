@@ -1,4 +1,10 @@
-import { factKinds, type FactKind, type SetupProfileRequest } from "@ardua/shared";
+import {
+  factInputs,
+  factKinds,
+  PROFILE_ENTRY_LIMITS,
+  type FactKind,
+  type SetupProfileRequest,
+} from "@ardua/shared";
 import { Check, ClipboardPaste, FileUp, PenLine, Plus, ShieldCheck, X } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -24,7 +30,7 @@ const NO_ENTRIES: Entries = { experience: [], education: [], certifications: [],
 
 // Full-screen setup for a new User (Resume · Review · Done), without the sidebar. Until
 // Resume upload arrives, the Resume step can only be skipped, and the Profile is filled in by hand.
-export function SetupPage() {
+export function SetupPage({ onFinished }: { onFinished: () => void }) {
   const [step, setStep] = useState(0);
   return (
     <div className="min-h-svh bg-background">
@@ -63,7 +69,7 @@ export function SetupPage() {
       <main className="mx-auto max-w-3xl px-5 pt-8 pb-24">
         {step === 0 ? <ResumeStep onSkip={() => setStep(1)} /> : null}
         {step === 1 ? <ReviewStep onBack={() => setStep(0)} onSaved={() => setStep(2)} /> : null}
-        {step === 2 ? <DoneStep /> : null}
+        {step === 2 ? <DoneStep onFinished={onFinished} /> : null}
       </main>
     </div>
   );
@@ -206,6 +212,13 @@ function ReviewStep({ onBack, onSaved }: { onBack: () => void; onSaved: () => vo
           open
           onOpenChange={(open) => !open && setAdding(null)}
           onSave={async (entry) => {
+            // Nothing is sent until Save Profile, so each entry is checked here, where its
+            // dialog can say what's wrong with it.
+            const limit = PROFILE_ENTRY_LIMITS[adding];
+            if (entries[adding].length >= limit)
+              return `You can add at most ${limit} ${FACT_FORMS[adding].noun} entries.`;
+            const checked = factInputs[adding].safeParse(entry);
+            if (!checked.success) return checked.error.issues[0]?.message ?? "Check this entry";
             setEntries((all) => ({ ...all, [adding]: [...all[adding], entry] }));
             return null;
           }}
@@ -231,7 +244,7 @@ function ReviewStep({ onBack, onSaved }: { onBack: () => void; onSaved: () => vo
   );
 }
 
-function DoneStep() {
+function DoneStep({ onFinished }: { onFinished: () => void }) {
   const finish = useFinishSetup();
   const navigate = useNavigate();
   return (
@@ -248,6 +261,7 @@ function DoneStep() {
         <Button
           onClick={async () => {
             await finish();
+            onFinished();
             navigate("/jobs", { replace: true });
           }}
         >

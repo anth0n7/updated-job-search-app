@@ -14,6 +14,7 @@ export interface YearsEntry {
 // months in one field count once; part-time counts by calendar time. Only professional entries
 // count as years; internships are totalled separately, and volunteer and project entries not at
 // all. A year-only date is read as the shortest span that fits, and marks its total approximate.
+// Nothing after this month counts.
 export function experienceYears(entries: YearsEntry[], now: Date) {
   const thisMonth = now.getUTCFullYear() * 12 + now.getUTCMonth();
   return {
@@ -32,13 +33,15 @@ export function experienceYears(entries: YearsEntry[], now: Date) {
 function totalByField(entries: YearsEntry[], thisMonth: number): FieldTotal[] {
   const fields = new Map<string, { field: string; months: Set<number>; approximate: boolean }>();
   for (const e of entries) {
+    // Months not yet worked don't count: an entry that starts after this month counts nothing.
+    if (monthOf(e.startDate, "earliest") > thisMonth) continue;
     const key = e.field.trim().replace(/\s+/g, " ").toLowerCase();
     const group = fields.get(key) ?? { field: e.field.trim(), months: new Set<number>(), approximate: false };
     fields.set(key, group);
     // The shortest span that fits: a year-only start is read as late as it can be and a
     // year-only end as early, but neither past the other end's month.
     const latestStart = monthOf(e.startDate, "latest");
-    const earliestEnd = e.endDate ? monthOf(e.endDate, "earliest") : thisMonth;
+    const earliestEnd = e.endDate ? Math.min(monthOf(e.endDate, "earliest"), thisMonth) : thisMonth;
     const startGives = isYearOnly(e.startDate) || !e.endDate;
     const start = latestStart > earliestEnd && startGives ? earliestEnd : latestStart;
     const end = Math.max(earliestEnd, start);

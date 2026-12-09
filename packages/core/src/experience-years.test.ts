@@ -66,6 +66,26 @@ describe("experienceYears", () => {
       professional: [{ field: "Software development", months: 12, approximate: false }],
     },
     {
+      name: "stops an end date after this month at this month",
+      entries: [job({ startDate: "2025-01", endDate: "2030-12" })],
+      professional: [{ field: "Software development", months: 24, approximate: false }],
+    },
+    {
+      name: "doesn't count an ongoing entry that starts after this month",
+      entries: [job({ startDate: "2027-02", endDate: null })],
+      professional: [],
+    },
+    {
+      name: "doesn't count an entry that starts and ends after this month",
+      entries: [job({ startDate: "2027-02", endDate: "2028-06" })],
+      professional: [],
+    },
+    {
+      name: "doesn't count a year-only entry that starts after this year",
+      entries: [job({ startDate: "2027", endDate: "2029" })],
+      professional: [],
+    },
+    {
       // December 2022 to January 2024.
       name: "reads year-only dates as the shortest span that fits, marked approximate",
       entries: [job({ startDate: "2022", endDate: "2024" })],

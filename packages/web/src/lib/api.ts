@@ -208,7 +208,7 @@ export function useProfile() {
 }
 
 // Setup's Save Profile. The viewer isn't refetched here: setup stays open to show its last
-// step, and finishSetup moves on.
+// step (the Shell keeps it up even if the session is refetched), and finishSetup moves on.
 export function useSetUpProfile() {
   const queryClient = useQueryClient();
   return useMutation({

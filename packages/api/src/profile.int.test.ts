@@ -206,6 +206,19 @@ describe("entries filled in by hand", () => {
     expect(res.status).toBe(400);
   });
 
+  it.each(["0000", "9999-01"])("refuses a year as far out as %s and saves nothing", async (date) => {
+    const cookie = await newUser();
+    const entry = { title: "Nurse", organization: "Clinic", field: "Nursing", kind: "professional" };
+
+    const res = await setUp(cookie, {
+      ...REQUIRED,
+      experience: [{ ...entry, startDate: date, endDate: null }],
+    });
+
+    expect(res.status).toBe(400);
+    expect((await getProfile(cookie)).body).toEqual({ profile: null } satisfies ProfileResponse);
+  });
+
   it("refuses a second setup", async () => {
     const cookie = await newUser();
     await setUp(cookie, REQUIRED);

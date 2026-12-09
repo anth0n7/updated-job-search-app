@@ -118,12 +118,15 @@ function ListInput({
   onChange,
   placeholder,
   max,
+  itemMax,
 }: {
   label: string;
   values: string[];
   onChange: (values: string[]) => void;
   placeholder: string;
+  // The most items in the list, and the most characters in each.
   max: number;
+  itemMax: number;
 }) {
   const [text, setText] = useState("");
   const add = () => {
@@ -161,7 +164,7 @@ function ListInput({
       <input
         aria-label={label}
         value={text}
-        maxLength={PROFILE_TEXT_LIMITS.name}
+        maxLength={itemMax}
         placeholder={values.length === 0 ? placeholder : "Add another"}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={onKeyDown}
@@ -241,6 +244,7 @@ export function RequiredFields({
           onChange={(v) => set("targetTitles", v)}
           placeholder="e.g. Registered Nurse, then Enter"
           max={PROFILE_ENTRY_LIMITS.targetTitles}
+          itemMax={PROFILE_TEXT_LIMITS.name}
         />
       </Field>
       <Field label="Level">
@@ -297,6 +301,7 @@ export function RequiredFields({
           onChange={(v) => set("acceptablePlaces", v)}
           placeholder="Places, e.g. Remote (US) or Chicago, IL, then Enter"
           max={PROFILE_ENTRY_LIMITS.acceptablePlaces}
+          itemMax={PROFILE_TEXT_LIMITS.short}
         />
       </Field>
     </div>

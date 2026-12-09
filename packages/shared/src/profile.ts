@@ -46,8 +46,20 @@ const optionalText = (max: number) =>
     .nullish()
     .transform((v) => (v ? v : null));
 
+// The earliest year a date may have; the latest is next year, worked out when the date is checked.
+export const EARLIEST_PROFILE_YEAR = 1950;
+
 // "YYYY-MM", or "YYYY" when only the year is known (the years total is then approximate).
-export const profileDate = z.string().regex(/^\d{4}(-(0[1-9]|1[0-2]))?$/, "Use YYYY-MM or YYYY");
+export const profileDate = z
+  .string()
+  .regex(/^\d{4}(-(0[1-9]|1[0-2]))?$/, "Use YYYY-MM or YYYY")
+  .refine(
+    (date) => {
+      const year = Number(date.slice(0, 4));
+      return year >= EARLIEST_PROFILE_YEAR && year <= new Date().getUTCFullYear() + 1;
+    },
+    { message: `Use a year from ${EARLIEST_PROFILE_YEAR} to next year` },
+  );
 const optionalDate = profileDate.nullish().transform((v) => v ?? null);
 
 // A list of distinct non-empty strings (case-insensitive), between `min` and `max` long.
