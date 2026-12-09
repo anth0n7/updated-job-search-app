@@ -86,6 +86,21 @@ describe("Sign in with Google", () => {
     expect(res.headers.location).toBe("/#sign-in-error=invite_only&email=unverified%40example.com");
   });
 
+  it("sends the visitor back with 'didn't work' when Google can't be reached, and makes no account", async () => {
+    await addInvite(testDb.db, "unreachable@example.com", clock.now());
+
+    const res = await signInWithGoogle(app(), { email: "unreachable@example.com" }, "", {
+      tokenEndpoint: "unreachable",
+    });
+
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe("/#sign-in-error=failed");
+    expect(cookieHeader(res)).not.toContain("session_token");
+    expect(await testDb.db.select().from(users).where(eq(users.email, "unreachable@example.com"))).toEqual(
+      [],
+    );
+  });
+
   it("lets an existing User back in after their invite is gone, without asking again", async () => {
     await addInvite(testDb.db, "returning@example.com", clock.now());
     await signInWithGoogle(app(), { email: "returning@example.com" });

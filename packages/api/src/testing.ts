@@ -88,10 +88,16 @@ function fakeIdToken(profile: GoogleProfile): string {
 }
 
 // Runs a whole Google sign-in against the app: Sign in with Google, then Google sending the
-// browser back with a code. Only Google's token endpoint is faked, answering with `profile`.
+// browser back with a code. Only Google's token endpoint is faked, answering with `profile`,
+// or, with `tokenEndpoint: "unreachable"`, failing the way fetch does when the network is down.
 // `cookie` is the browser's cookies before it started (a Demo Account's, for example).
 // Returns the callback response: a redirect, with the session cookie when sign-in worked.
-export async function signInWithGoogle(app: Express, profile: GoogleProfile, cookie = ""): Promise<Response> {
+export async function signInWithGoogle(
+  app: Express,
+  profile: GoogleProfile,
+  cookie = "",
+  { tokenEndpoint = "answers" }: { tokenEndpoint?: "answers" | "unreachable" } = {},
+): Promise<Response> {
   const start = await request(app).post("/api/sign-in/google").set("Cookie", cookie);
   if (start.status !== 303) throw new Error(`Starting Google sign-in failed with ${start.status}`);
   const state = new URL(start.headers.location!).searchParams.get("state");
@@ -101,6 +107,7 @@ export async function signInWithGoogle(app: Express, profile: GoogleProfile, coo
   globalThis.fetch = async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     if (!url.startsWith(GOOGLE_TOKEN_URL)) return realFetch(input, init);
+    if (tokenEndpoint === "unreachable") throw new TypeError("fetch failed");
     return Response.json({
       access_token: "fake-access-token",
       id_token: fakeIdToken(profile),
