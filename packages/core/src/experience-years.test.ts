@@ -82,6 +82,15 @@ describe("experienceYears", () => {
       professional: [{ field: "Software development", months: 1, approximate: true }],
     },
     {
+      // June 2022 itself, not January: the entry can't end before it starts.
+      name: "never ends a year-only entry before its month-dated start",
+      entries: [
+        job({ startDate: "2022-06", endDate: "2022" }),
+        job({ startDate: "2022-01", endDate: "2022-01" }),
+      ],
+      professional: [{ field: "Software development", months: 2, approximate: true }],
+    },
+    {
       name: "marks a field approximate when any of its entries is",
       entries: [
         job({ startDate: "2020-01", endDate: "2020-12" }),

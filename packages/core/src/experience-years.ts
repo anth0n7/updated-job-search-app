@@ -35,9 +35,13 @@ function totalByField(entries: YearsEntry[], thisMonth: number): FieldTotal[] {
     const key = e.field.trim().replace(/\s+/g, " ").toLowerCase();
     const group = fields.get(key) ?? { field: e.field.trim(), months: new Set<number>(), approximate: false };
     fields.set(key, group);
-    const end = e.endDate ? monthOf(e.endDate, "earliest") : thisMonth;
-    // The shortest span that fits: a year-only start is read as late as it can be, never after the end.
-    const start = Math.min(monthOf(e.startDate, "latest"), end);
+    // The shortest span that fits: a year-only start is read as late as it can be and a
+    // year-only end as early, but neither past the other end's month.
+    const latestStart = monthOf(e.startDate, "latest");
+    const earliestEnd = e.endDate ? monthOf(e.endDate, "earliest") : thisMonth;
+    const startGives = isYearOnly(e.startDate) || !e.endDate;
+    const start = latestStart > earliestEnd && startGives ? earliestEnd : latestStart;
+    const end = Math.max(earliestEnd, start);
     for (let m = start; m <= end; m++) group.months.add(m);
     if (isYearOnly(e.startDate) || (e.endDate && isYearOnly(e.endDate))) group.approximate = true;
   }

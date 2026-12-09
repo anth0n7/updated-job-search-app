@@ -201,6 +201,7 @@ type FactTable = {
 
 const factTable = (kind: FactKind) => FACTS[kind] as unknown as FactTable;
 
+// Marks the Profile changed, refusing when setup isn't finished.
 async function requireProfile(tx: Tx, viewer: Viewer, now: Date) {
   const touched = await tx
     .update(profiles)
@@ -218,12 +219,8 @@ export async function savePreferences(
   now: Date,
 ): Promise<ProfileResult> {
   return inTransaction(db, viewer, now, async (tx) => {
-    const updated = await tx
-      .update(profiles)
-      .set({ ...prefs, updatedAt: now })
-      .where(eq(profiles.userId, viewer.userId))
-      .returning({ userId: profiles.userId });
-    if (updated.length === 0) throw new Refused("no_profile");
+    await requireProfile(tx, viewer, now);
+    await tx.update(profiles).set(prefs).where(eq(profiles.userId, viewer.userId));
   });
 }
 

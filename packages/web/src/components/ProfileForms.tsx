@@ -11,7 +11,6 @@ import {
   type FieldTotal,
   type JobType,
   type Level,
-  type Preferences,
   type PreferencesInput,
   type Profile,
 } from "@ardua/shared";
@@ -82,10 +81,6 @@ export const EMPTY_PREFERENCES: PreferencesDraft = {
   relatedRolesAllowed: false,
   jobTypes: ["full_time"],
 };
-
-export function draftOf(p: Preferences): PreferencesDraft {
-  return { ...p };
-}
 
 // The preferences ready to send, or null while a required field is missing.
 export function completePreferences(d: PreferencesDraft): PreferencesInput | null {

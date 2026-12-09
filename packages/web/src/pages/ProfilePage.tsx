@@ -17,7 +17,6 @@ import { EmptyState, Page } from "@/components/Page";
 import {
   completePreferences,
   describeFact,
-  draftOf,
   FACT_FORMS,
   FactDialog,
   formatTotal,
@@ -25,6 +24,7 @@ import {
   LEVELS,
   missingPreferences,
   OptionalPreferences,
+  type PreferencesDraft,
   RequiredFields,
 } from "@/components/ProfileForms";
 import { Button } from "@/components/ui/button";
@@ -188,7 +188,7 @@ function PreferencesDialog({
   edits: Edits;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState(() => draftOf(profile.preferences));
+  const [draft, setDraft] = useState<PreferencesDraft>(() => ({ ...profile.preferences }));
   const [error, setError] = useState<string | null>(null);
   const preferences = completePreferences(draft);
   const missing = missingPreferences(draft);
