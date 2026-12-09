@@ -88,7 +88,7 @@ export async function getProfile(db: Database | Tx, viewer: Viewer, now: Date): 
       workModes: prefs.workModes as Preferences["workModes"],
       acceptablePlaces: prefs.acceptablePlaces,
       relatedRolesAllowed: prefs.relatedRolesAllowed,
-      jobTypes: prefs.jobTypes as Preferences["jobTypes"],
+      employmentTypes: prefs.employmentTypes as Preferences["employmentTypes"],
     },
     experience: experienceFacts,
     education: education.map((e) => ({
@@ -175,7 +175,7 @@ export async function setUpProfile(
     workModes: input.workModes,
     acceptablePlaces: input.acceptablePlaces,
     relatedRolesAllowed: input.relatedRolesAllowed,
-    jobTypes: input.jobTypes,
+    employmentTypes: input.employmentTypes,
   };
   return inTransaction(db, viewer, now, async (tx) => {
     const inserted = await tx

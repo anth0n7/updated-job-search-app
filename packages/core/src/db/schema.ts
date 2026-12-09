@@ -128,7 +128,11 @@ export const profiles = pgTable("profiles", {
   relatedRolesAllowed: boolean("related_roles_allowed").notNull().default(false),
   targetTitles: text("target_titles").array().notNull(),
   workModes: text("work_modes").array().notNull(),
-  jobTypes: text("job_types").array().notNull(),
+  // The default covers rows the previous deploy writes while this column's migration goes live.
+  employmentTypes: text("employment_types").array().notNull().default(["full_time"]),
+  // Replaced by employment_types and no longer read or written; a later migration drops it
+  // (add before remove, docs/deploy.md).
+  oldJobTypes: text("job_types").array(),
   acceptablePlaces: text("acceptable_places").array().notNull(),
   updatedAt: timestamptz("updated_at").notNull(),
 });

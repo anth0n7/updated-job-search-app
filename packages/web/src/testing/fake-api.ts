@@ -65,7 +65,7 @@ export function sampleProfile(): Profile {
       workModes: ["remote", "hybrid"],
       acceptablePlaces: ["Remote (US)", "Columbus, OH"],
       relatedRolesAllowed: true,
-      jobTypes: ["full_time"],
+      employmentTypes: ["full_time"],
     },
     experience: [
       {
@@ -316,7 +316,7 @@ export function createFakeApi({
       state.profile = {
         preferences: {
           relatedRolesAllowed: false,
-          jobTypes: ["full_time"],
+          employmentTypes: ["full_time"],
           ...prefs,
         } as Profile["preferences"],
         experience: withIds(experience),

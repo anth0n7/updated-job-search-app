@@ -22,7 +22,7 @@ import {
   FACT_FORMS,
   FactDialog,
   formatTotal,
-  JOB_TYPES,
+  EMPLOYMENT_TYPES,
   LEVELS,
   missingPreferences,
   OptionalPreferences,
@@ -172,7 +172,10 @@ function PreferencesSection({ profile, edits }: { profile: Profile; edits: Edits
           value={`${prefs.workModes.map((m) => WORK_MODES[m]).join(", ")} · ${prefs.acceptablePlaces.join(", ")}`}
         />
         <Detail label="Related roles" value={prefs.relatedRolesAllowed ? "Allowed" : "Not allowed"} />
-        <Detail label="Employment types" value={prefs.jobTypes.map((t) => JOB_TYPES[t]).join(", ")} />
+        <Detail
+          label="Employment types"
+          value={prefs.employmentTypes.map((t) => EMPLOYMENT_TYPES[t]).join(", ")}
+        />
       </div>
       {editing ? (
         <PreferencesDialog profile={profile} edits={edits} onClose={() => setEditing(false)} />

@@ -1,7 +1,7 @@
 import {
   experienceKinds,
   factInputs,
-  jobTypes,
+  employmentTypes,
   levels,
   PROFILE_ENTRY_LIMITS,
   PROFILE_TEXT_LIMITS,
@@ -11,7 +11,7 @@ import {
   type ExperienceKind,
   type FactKind,
   type FieldTotal,
-  type JobType,
+  type EmploymentType,
   type Level,
   type PreferencesInput,
   type Profile,
@@ -41,7 +41,7 @@ export const LEVELS: Record<Level, string> = {
   lead: "Lead or manager",
 };
 
-export const JOB_TYPES: Record<JobType, string> = {
+export const EMPLOYMENT_TYPES: Record<EmploymentType, string> = {
   full_time: "Full-time",
   part_time: "Part-time",
   contract: "Contract",
@@ -70,7 +70,7 @@ export interface PreferencesDraft {
   workModes: WorkMode[];
   acceptablePlaces: string[];
   relatedRolesAllowed: boolean;
-  jobTypes: JobType[];
+  employmentTypes: EmploymentType[];
 }
 
 export const EMPTY_PREFERENCES: PreferencesDraft = {
@@ -81,7 +81,7 @@ export const EMPTY_PREFERENCES: PreferencesDraft = {
   workModes: [],
   acceptablePlaces: [],
   relatedRolesAllowed: false,
-  jobTypes: ["full_time"],
+  employmentTypes: ["full_time"],
 };
 
 // The preferences ready to send, or null while a required field is missing.
@@ -94,7 +94,7 @@ export function completePreferences(d: PreferencesDraft): PreferencesInput | nul
     !homeState ||
     d.workModes.length === 0 ||
     d.acceptablePlaces.length === 0 ||
-    d.jobTypes.length === 0
+    d.employmentTypes.length === 0
   ) {
     return null;
   }
@@ -126,7 +126,7 @@ export function missingPreferences(d: PreferencesDraft): string[] {
     (!d.homeCity.trim() || !d.homeState) && "your home city and state",
     d.workModes.length === 0 && "a work mode",
     d.acceptablePlaces.length === 0 && "an acceptable place",
-    d.jobTypes.length === 0 && "an employment type",
+    d.employmentTypes.length === 0 && "an employment type",
   ].filter((x): x is string => !!x);
 }
 
@@ -327,7 +327,7 @@ export function RequiredFields({
   );
 }
 
-// Related roles and job types: optional, with defaults.
+// Related roles and employment types: optional, with defaults.
 export function OptionalPreferences({
   draft,
   onChange,
@@ -340,10 +340,10 @@ export function OptionalPreferences({
       <Field label="Employment types">
         <div className="flex flex-wrap gap-2">
           <Toggles
-            options={jobTypes}
-            labels={JOB_TYPES}
-            selected={draft.jobTypes}
-            onChange={(v) => onChange({ ...draft, jobTypes: v })}
+            options={employmentTypes}
+            labels={EMPLOYMENT_TYPES}
+            selected={draft.employmentTypes}
+            onChange={(v) => onChange({ ...draft, employmentTypes: v })}
           />
         </div>
       </Field>

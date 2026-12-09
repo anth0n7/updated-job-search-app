@@ -53,7 +53,7 @@ const setUp = (cookie: string, body: object) =>
   request(app()).post("/api/profile").set("Cookie", cookie).send(body);
 
 describe("setting up a Profile by hand", () => {
-  it("starts with no Profile, then saves the required fields with job types defaulting to full-time", async () => {
+  it("starts with no Profile, then saves the required fields with employment types defaulting to full-time", async () => {
     const cookie = await newUser();
     expect((await getProfile(cookie)).body).toEqual({ profile: null } satisfies ProfileResponse);
     const session = await request(app()).get("/api/session").set("Cookie", cookie);
@@ -66,7 +66,7 @@ describe("setting up a Profile by hand", () => {
       preferences: {
         ...REQUIRED,
         relatedRolesAllowed: false,
-        jobTypes: ["full_time"],
+        employmentTypes: ["full_time"],
       } as Profile["preferences"],
       experience: [],
       education: [],
@@ -96,7 +96,10 @@ describe("the required fields", () => {
     { name: "no work modes", change: { workModes: [] } },
     { name: "a work mode that isn't one of the three", change: { workModes: ["anywhere"] } },
     { name: "no acceptable places", change: { acceptablePlaces: [] } },
-    { name: "no job types (they default to full-time when left out)", change: { jobTypes: [] } },
+    {
+      name: "no employment types (they default to full-time when left out)",
+      change: { employmentTypes: [] },
+    },
   ])("refuses setup with $name, saving nothing", async ({ change }) => {
     const cookie = await newUser();
 
@@ -129,7 +132,7 @@ describe("entries filled in by hand", () => {
     const res = await setUp(cookie, {
       ...REQUIRED,
       relatedRolesAllowed: true,
-      jobTypes: ["full_time", "part_time"],
+      employmentTypes: ["full_time", "part_time"],
       experience: [
         {
           title: "Staff Nurse",
@@ -158,7 +161,7 @@ describe("entries filled in by hand", () => {
     const profile = res.body as Profile;
     expect(profile.preferences).toMatchObject({
       relatedRolesAllowed: true,
-      jobTypes: ["full_time", "part_time"],
+      employmentTypes: ["full_time", "part_time"],
     });
     expect(profile.experience).toEqual([
       expect.objectContaining({ title: "Staff Nurse", partTime: false, endDate: "2023", quote: null }),
@@ -253,7 +256,7 @@ describe("editing on the Profile page", () => {
     expect((res.body as Profile).preferences).toMatchObject({
       workModes: ["remote", "hybrid"],
       acceptablePlaces: ["Remote (US)"],
-      jobTypes: ["full_time"],
+      employmentTypes: ["full_time"],
     });
   });
 

@@ -8,8 +8,8 @@ export type ExperienceKind = (typeof experienceKinds)[number];
 export const levels = ["entry", "mid", "senior", "lead"] as const;
 export type Level = (typeof levels)[number];
 
-export const jobTypes = ["full_time", "part_time", "contract", "internship"] as const;
-export type JobType = (typeof jobTypes)[number];
+export const employmentTypes = ["full_time", "part_time", "contract", "internship"] as const;
+export type EmploymentType = (typeof employmentTypes)[number];
 
 // Home is a US city and state: the app keeps only US and remote Job Listings.
 export const usStates = [
@@ -82,8 +82,8 @@ export const preferencesInput = z.object({
     .refine((list) => new Set(list).size === list.length, "No repeats"),
   acceptablePlaces: textList(PROFILE_TEXT_LIMITS.short, 1, PROFILE_ENTRY_LIMITS.acceptablePlaces),
   relatedRolesAllowed: z.boolean().default(false),
-  jobTypes: z
-    .array(z.enum(jobTypes))
+  employmentTypes: z
+    .array(z.enum(employmentTypes))
     .min(1)
     .refine((list) => new Set(list).size === list.length, "No repeats")
     .default(["full_time"]),
@@ -176,7 +176,7 @@ export type FieldTotal = z.infer<typeof fieldTotal>;
 
 export const profile = z.object({
   preferences: preferencesInput.extend({
-    jobTypes: z.array(z.enum(jobTypes)),
+    employmentTypes: z.array(z.enum(employmentTypes)),
     relatedRolesAllowed: z.boolean(),
   }),
   experience: z.array(

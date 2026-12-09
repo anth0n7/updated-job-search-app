@@ -78,7 +78,7 @@ describe("setup for a new User", () => {
       workModes: ["on_site"],
       acceptablePlaces: ["Dayton, OH"],
       relatedRolesAllowed: false,
-      jobTypes: ["full_time"],
+      employmentTypes: ["full_time"],
       experience: [],
       education: [],
       certifications: [],
