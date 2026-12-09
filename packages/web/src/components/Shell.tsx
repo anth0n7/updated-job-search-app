@@ -19,6 +19,7 @@ import { useTheme, type ThemePreference } from "@/lib/theme";
 import { timeLeft } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { LandingPage } from "@/pages/LandingPage";
+import { SetupPage } from "@/pages/SetupPage";
 import { ArduaMark } from "./ArduaMark";
 import { GoogleSignInForm, SignInRefusalNotice } from "./GoogleSignIn";
 import { Button } from "./ui/button";
@@ -311,6 +312,8 @@ export function Shell() {
   if (viewerQuery.isPending) return <div className="min-h-svh bg-background" />;
   // If the session can't be read, the pages say so and offer to try again.
   if (viewer === null) return <SignedOut />;
+  // A new User finishes setup before anything else.
+  if (viewer && !viewer.hasProfile) return <SetupPage />;
   return (
     <div
       className={cn(

@@ -37,6 +37,7 @@ describe("Try the demo", () => {
       name: "Sam Rivera",
       kind: "demo",
       expiresAt: res.body.expiresAt,
+      hasProfile: true,
     });
   });
 

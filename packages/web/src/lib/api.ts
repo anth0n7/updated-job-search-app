@@ -6,6 +6,8 @@ import {
   signOutResponse,
   jobDetails,
   jobListingsResponse,
+  profile,
+  profileResponse,
   startDemoResponse,
   viewerResponse,
   type AddElsewhereRequest,
@@ -13,7 +15,11 @@ import {
   type AddStageChangeRequest,
   type EditNoteRequest,
   type EditStageChangeRequest,
+  type FactKind,
   type JobListingTab,
+  type PreferencesInput,
+  type Profile,
+  type SetupProfileRequest,
   type UpdateApplicationRequest,
 } from "@ardua/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -188,5 +194,53 @@ export function useApplicationEdits(id: string) {
       edit(`/notes/${noteId}`, "PATCH", body),
     ),
     deleteNote: useApplicationMutation((noteId: string) => edit(`/notes/${noteId}`, "DELETE")),
+  };
+}
+
+// Profile ---------------------------------------------------------------------
+
+export async function fetchProfile() {
+  return profileResponse.parse(await request("/api/profile")).profile;
+}
+
+export function useProfile() {
+  return useQuery({ queryKey: ["profile"], queryFn: fetchProfile });
+}
+
+// Setup's Save Profile. The viewer isn't refetched here: setup stays open to show its last
+// step, and finishSetup moves on.
+export function useSetUpProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: SetupProfileRequest) =>
+      profile.parse(await request("/api/profile", sendJson("POST", body))),
+    onSuccess: (saved) => queryClient.setQueryData(["profile"], saved),
+  });
+}
+
+// Leaves setup: the viewer now has a Profile, so the app opens.
+export function useFinishSetup() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: ["viewer"] });
+}
+
+// Every edit on the Profile page, each answered with the Profile as it now stands.
+export function useProfileEdits() {
+  const queryClient = useQueryClient();
+  const edit = (path: string, method: string, body?: unknown) =>
+    request(`/api/profile${path}`, sendJson(method, body)).then((b) => profile.parse(b));
+  const useEdit = <T>(fn: (input: T) => Promise<Profile>) =>
+    useMutation({ mutationFn: fn, onSuccess: (saved) => queryClient.setQueryData(["profile"], saved) });
+  return {
+    savePreferences: useEdit((body: PreferencesInput) => edit("/preferences", "PUT", body)),
+    addFact: useEdit(({ kind, entry }: { kind: FactKind; entry: unknown }) =>
+      edit(`/${kind}`, "POST", entry),
+    ),
+    editFact: useEdit(({ kind, id, entry }: { kind: FactKind; id: string; entry: unknown }) =>
+      edit(`/${kind}/${encodeURIComponent(id)}`, "PUT", entry),
+    ),
+    deleteFact: useEdit(({ kind, id }: { kind: FactKind; id: string }) =>
+      edit(`/${kind}/${encodeURIComponent(id)}`, "DELETE"),
+    ),
   };
 }

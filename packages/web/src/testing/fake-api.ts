@@ -9,9 +9,11 @@ import type {
   JobCard,
   JobDetails,
   JobListingsResponse,
+  Profile,
   Stage,
   ViewerResponse,
 } from "@ardua/shared";
+import { factKinds } from "@ardua/shared";
 import { vi } from "vitest";
 
 export interface FakeJob {
@@ -52,19 +54,87 @@ export function jobCard(id: string, title: string, overrides: Partial<JobCard> =
   };
 }
 
+// The sample Profile, trimmed: what a Demo Account starts with.
+export function sampleProfile(): Profile {
+  return {
+    preferences: {
+      homeCity: "Columbus",
+      homeState: "OH",
+      targetTitles: ["Junior Software Engineer", "Frontend Developer"],
+      level: "entry",
+      workModes: ["remote", "hybrid"],
+      acceptablePlaces: ["Remote (US)", "Columbus, OH"],
+      relatedRolesAllowed: true,
+      jobTypes: ["full_time"],
+    },
+    experience: [
+      {
+        id: "exp1",
+        quote: "Software Developer Intern, Buckeye Logistics",
+        title: "Software Developer Intern",
+        organization: "Buckeye Logistics",
+        field: "Software development",
+        kind: "internship",
+        startDate: "2025-06",
+        endDate: "2025-12",
+        partTime: false,
+      },
+      {
+        id: "exp2",
+        quote: "IT Help Desk Assistant (part-time)",
+        title: "IT Help Desk Assistant",
+        organization: "The Ohio State University",
+        field: "IT support",
+        kind: "professional",
+        startDate: "2022",
+        endDate: "2024-05",
+        partTime: true,
+      },
+    ],
+    education: [
+      {
+        id: "edu1",
+        quote: "B.S. Computer Science",
+        school: "The Ohio State University",
+        credential: "B.S.",
+        field: "Computer Science",
+        endDate: "2025-05",
+      },
+    ],
+    certifications: [],
+    skills: [
+      { id: "sk1", quote: "TypeScript", name: "TypeScript" },
+      { id: "sk2", quote: null, name: "Docker" },
+    ],
+    projects: [
+      { id: "pr1", quote: "a budgeting app", name: "Budget Buddy", description: "A budgeting app." },
+    ],
+    years: {
+      professional: [{ field: "IT support", months: 18, approximate: true }],
+      internships: [{ field: "Software development", months: 7, approximate: false }],
+    },
+  };
+}
+
 export function createFakeApi({
   jobs,
   applications = [],
   viewerKind = "demo",
   signInWithGoogle = true,
+  profile = viewerKind === "demo" ? sampleProfile() : null,
+  // Answers every Profile edit with this status and message instead (a refusal).
+  refuseProfileEdits,
 }: {
   jobs: FakeJob[];
   applications?: FakeApplication[];
   // Who is signed in; null for a signed-out visitor. Sign out makes it null.
   viewerKind?: AccountKind | null;
   signInWithGoogle?: boolean;
+  // The viewer's Profile; null before setup. Edits change it.
+  profile?: Profile | null;
+  refuseProfileEdits?: { status: number; error: string };
 }) {
-  const state = { jobs: [...jobs], applications: [...applications], viewerKind };
+  const state = { jobs: [...jobs], applications: [...applications], viewerKind, profile };
   const writes: Write[] = [];
   let nextId = 1;
   const newId = (prefix: string) => `${prefix}${nextId++}`;
@@ -96,7 +166,7 @@ export function createFakeApi({
     if (path === "/api/session") {
       const res: ViewerResponse = {
         viewer: state.viewerKind
-          ? { name: "Sam Rivera", kind: state.viewerKind, expiresAt: null, hasProfile: true }
+          ? { name: "Sam Rivera", kind: state.viewerKind, expiresAt: null, hasProfile: !!state.profile }
           : null,
         signInWithGoogle,
       };
@@ -114,6 +184,7 @@ export function createFakeApi({
       };
       return json(res);
     }
+    if (path.startsWith("/api/profile")) return handleProfile(method, path, body);
     if (path.startsWith("/api/job-listings?")) {
       const cards = state.jobs.filter((j) => !j.handAdded).map(card);
       const res: JobListingsResponse = {
@@ -222,6 +293,58 @@ export function createFakeApi({
     if (method === "PATCH") Object.assign(entry, input);
     syncStage(a);
     return json(details(a));
+  }
+
+  // The Profile, kept simply: entries are stored as sent, and the years are left as they were.
+  function handleProfile(method: string, path: string, body: unknown): Response {
+    if (method === "GET") return json({ profile: state.profile });
+    if (refuseProfileEdits) return json({ error: refuseProfileEdits.error }, refuseProfileEdits.status);
+    const input = (body ?? {}) as Record<string, unknown>;
+    if (path === "/api/profile" && method === "POST") {
+      const {
+        experience = [],
+        education = [],
+        certifications = [],
+        skills = [],
+        projects = [],
+        ...prefs
+      } = input as Record<string, Record<string, unknown>[]>;
+      const withIds = (list: Record<string, unknown>[]) =>
+        list.map((e) => ({ id: newId("f"), quote: null, ...e })) as never;
+      state.profile = {
+        preferences: {
+          relatedRolesAllowed: false,
+          jobTypes: ["full_time"],
+          ...prefs,
+        } as Profile["preferences"],
+        experience: withIds(experience),
+        education: withIds(education),
+        certifications: withIds(certifications),
+        skills: withIds(skills),
+        projects: withIds(projects),
+        years: { professional: [], internships: [] },
+      };
+      return json(state.profile, 201);
+    }
+    const p = state.profile;
+    if (!p) return json({ error: "Finish setting up your Profile first" }, 409);
+    if (path === "/api/profile/preferences" && method === "PUT") {
+      p.preferences = input as Profile["preferences"];
+      return json(p);
+    }
+    const m = path.match(/^\/api\/profile\/([^/]+)(\/([^/]+))?$/);
+    const kind = factKinds.find((k) => k === m?.[1]);
+    if (!m || !kind) return notFound();
+    const list = p[kind] as { id: string; quote?: string | null }[];
+    if (method === "POST") {
+      list.push({ id: newId("f"), quote: null, ...input });
+      return json(p, 201);
+    }
+    const index = list.findIndex((e) => e.id === m[3]);
+    if (index < 0) return notFound();
+    if (method === "PUT") list[index] = { ...list[index]!, ...input };
+    if (method === "DELETE") list.splice(index, 1);
+    return json(p);
   }
 
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {

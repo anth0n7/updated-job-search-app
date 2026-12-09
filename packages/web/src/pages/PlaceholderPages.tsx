@@ -1,21 +1,8 @@
-import { Info, LogOut, Settings, User } from "lucide-react";
+import { Info, LogOut, Settings } from "lucide-react";
 import { EmptyState, Page } from "@/components/Page";
 import { ThemeToggle } from "@/components/Shell";
 import { Button } from "@/components/ui/button";
 import { useSignOut, useViewer } from "@/lib/api";
-
-export function ProfilePage() {
-  return (
-    <Page
-      title="Profile"
-      description="What Ardua knows about you, used to choose which Job Listings you see and to judge Matches."
-    >
-      <EmptyState icon={<User />} title="No Profile yet">
-        Your Profile is built from your Resume during setup.
-      </EmptyState>
-    </Page>
-  );
-}
 
 export function HowItWorksPage() {
   return (

@@ -1,0 +1,381 @@
+import { factKinds, type FactKind, type Profile } from "@ardua/shared";
+import {
+  Briefcase,
+  FolderGit2,
+  GraduationCap,
+  Pencil,
+  Plus,
+  ScrollText,
+  Target,
+  Trash2,
+  User,
+  Wrench,
+} from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
+import { WORK_MODES } from "@/components/JobCard";
+import { EmptyState, Page } from "@/components/Page";
+import {
+  completePreferences,
+  describeFact,
+  draftOf,
+  FACT_FORMS,
+  FactDialog,
+  formatTotal,
+  JOB_TYPES,
+  LEVELS,
+  missingPreferences,
+  OptionalPreferences,
+  RequiredFields,
+} from "@/components/ProfileForms";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useProfile, useProfileEdits, useViewer } from "@/lib/api";
+
+const ICONS: Record<FactKind, typeof Briefcase> = {
+  experience: Briefcase,
+  education: GraduationCap,
+  certifications: ScrollText,
+  skills: Wrench,
+  projects: FolderGit2,
+};
+
+type Edits = ReturnType<typeof useProfileEdits>;
+
+// An edit's error message for the open dialog, or null when it went through.
+async function attempt(run: () => Promise<unknown>): Promise<string | null> {
+  try {
+    await run();
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : "Couldn't save. Try again.";
+  }
+}
+
+export function ProfilePage() {
+  const { data: viewer } = useViewer();
+  const profile = useProfile();
+  const edits = useProfileEdits();
+  const description =
+    viewer?.kind === "demo"
+      ? "The sample Profile. Edits change later Matches only."
+      : "What Ardua knows about you, used to choose which Job Listings you see and to judge Matches.";
+
+  if (profile.isError) {
+    return (
+      <Page title="Profile" description={description}>
+        <EmptyState
+          icon={<User />}
+          title="Couldn't load your Profile"
+          action={<Button onClick={() => profile.refetch()}>Try again</Button>}
+        >
+          Check your connection and try again.
+        </EmptyState>
+      </Page>
+    );
+  }
+  if (!profile.data)
+    return (
+      <Page title="Profile" description={description}>
+        {null}
+      </Page>
+    );
+
+  const p = profile.data;
+  // Marking facts "From your Profile" only means something next to facts from a Resume.
+  const hasResumeFacts = factKinds.some((k) => p[k].some((f) => f.quote !== null));
+
+  return (
+    <Page title="Profile" description={description}>
+      <div className="space-y-4">
+        <PreferencesSection profile={p} edits={edits} />
+        <FactSection
+          kind="experience"
+          profile={p}
+          edits={edits}
+          action={<YearsSummary years={p.years} />}
+          hasResumeFacts={hasResumeFacts}
+        />
+        <FactSection kind="skills" profile={p} edits={edits} chips hasResumeFacts={hasResumeFacts} />
+        <div className="grid gap-4 md:grid-cols-2">
+          <FactSection kind="education" profile={p} edits={edits} hasResumeFacts={hasResumeFacts} />
+          <FactSection kind="certifications" profile={p} edits={edits} hasResumeFacts={hasResumeFacts} />
+        </div>
+        <FactSection kind="projects" profile={p} edits={edits} hasResumeFacts={hasResumeFacts} />
+      </div>
+    </Page>
+  );
+}
+
+function Section({
+  icon: Icon,
+  title,
+  action,
+  children,
+}: {
+  icon: typeof Briefcase;
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="rounded-xl border border-border bg-card">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/70 px-4 py-3">
+        <Icon className="size-4 text-muted-foreground" />
+        <h2 id={id} className="flex-1 text-[13.5px] font-semibold">
+          {title}
+        </h2>
+        {action}
+      </div>
+      <div className="px-4 py-3">{children}</div>
+    </section>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="text-[13.5px]">{value}</div>
+    </div>
+  );
+}
+
+function PreferencesSection({ profile, edits }: { profile: Profile; edits: Edits }) {
+  const [editing, setEditing] = useState(false);
+  const prefs = profile.preferences;
+  return (
+    <Section
+      icon={Target}
+      title="What you're looking for"
+      action={
+        <Button size="xs" variant="ghost" onClick={() => setEditing(true)}>
+          Edit
+        </Button>
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Detail label="Target titles" value={prefs.targetTitles.join(", ")} />
+        <Detail label="Level" value={LEVELS[prefs.level]} />
+        <Detail label="Home" value={`${prefs.homeCity}, ${prefs.homeState}`} />
+        <Detail
+          label="Work modes and places"
+          value={`${prefs.workModes.map((m) => WORK_MODES[m]).join(", ")} · ${prefs.acceptablePlaces.join(", ")}`}
+        />
+        <Detail label="Related roles" value={prefs.relatedRolesAllowed ? "Allowed" : "Not allowed"} />
+        <Detail label="Employment types" value={prefs.jobTypes.map((t) => JOB_TYPES[t]).join(", ")} />
+      </div>
+      {editing ? (
+        <PreferencesDialog profile={profile} edits={edits} onClose={() => setEditing(false)} />
+      ) : null}
+    </Section>
+  );
+}
+
+function PreferencesDialog({
+  profile,
+  edits,
+  onClose,
+}: {
+  profile: Profile;
+  edits: Edits;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState(() => draftOf(profile.preferences));
+  const [error, setError] = useState<string | null>(null);
+  const preferences = completePreferences(draft);
+  const missing = missingPreferences(draft);
+
+  const save = async () => {
+    if (!preferences) return;
+    const message = await attempt(() => edits.savePreferences.mutateAsync(preferences));
+    setError(message);
+    if (!message) onClose();
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>What you're looking for</DialogTitle>
+          <DialogDescription>The first four are required.</DialogDescription>
+        </DialogHeader>
+        <RequiredFields draft={draft} onChange={setDraft} />
+        <OptionalPreferences draft={draft} onChange={setDraft} />
+        {error ? (
+          <p role="alert" className="text-[13px] text-destructive">
+            {error}
+          </p>
+        ) : missing.length > 0 ? (
+          <p className="text-xs text-muted-foreground">Still needed: {missing.join(", ")}.</p>
+        ) : null}
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={!preferences || edits.savePreferences.isPending} onClick={save}>
+            Save
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Years per field, worked out from the entries. Users edit entries, not totals.
+function YearsSummary({ years }: { years: Profile["years"] }) {
+  if (years.professional.length === 0 && years.internships.length === 0) return null;
+  return (
+    <div className="w-full space-y-0.5 text-xs text-muted-foreground sm:w-auto sm:text-right">
+      {years.professional.map((t) => (
+        <div key={t.field}>{formatTotal(t)}</div>
+      ))}
+      {years.internships.length > 0 ? (
+        <div>{`Internships · ${years.internships.map(formatTotal).join(", ")}`}</div>
+      ) : null}
+    </div>
+  );
+}
+
+function FromYourProfile() {
+  return (
+    <span
+      className="rounded bg-primary/10 px-1.5 text-[11px] text-primary"
+      title="Not from a Resume; counts in Matches marked 'From your Profile'"
+    >
+      From your Profile
+    </span>
+  );
+}
+
+// One list of entries, each editable and removable, with an Add button.
+function FactSection({
+  kind,
+  profile,
+  edits,
+  action,
+  chips = false,
+  hasResumeFacts,
+}: {
+  kind: FactKind;
+  profile: Profile;
+  edits: Edits;
+  action?: ReactNode;
+  // Show entries as a row of chips (skills).
+  chips?: boolean;
+  hasResumeFacts: boolean;
+}) {
+  const form = FACT_FORMS[kind];
+  const entries = profile[kind] as (Record<string, unknown> & { id: string; quote: string | null })[];
+  // The entry being edited, "new" while adding, or null.
+  const [open, setOpen] = useState<string | null>(null);
+  const editing = entries.find((e) => e.id === open);
+
+  const remove = (id: string, main: string) => {
+    if (window.confirm(`Delete ${main}?`)) edits.deleteFact.mutate({ kind, id });
+  };
+  const save = (entry: Record<string, unknown>) =>
+    attempt(() =>
+      editing
+        ? edits.editFact.mutateAsync({ kind, id: editing.id, entry })
+        : edits.addFact.mutateAsync({ kind, entry }),
+    );
+
+  return (
+    <Section
+      icon={ICONS[kind]}
+      title={form.title}
+      action={
+        <>
+          {action}
+          <Button size="xs" variant="outline" aria-label={`Add ${form.noun}`} onClick={() => setOpen("new")}>
+            <Plus /> Add
+          </Button>
+        </>
+      }
+    >
+      {entries.length === 0 ? (
+        <p className="text-[13px] text-muted-foreground">None yet</p>
+      ) : (
+        <ul className={chips ? "flex flex-wrap gap-1.5" : undefined}>
+          {entries.map((entry) => {
+            const [main, detail] = describeFact(kind, entry);
+            const marker = hasResumeFacts && entry.quote === null ? <FromYourProfile /> : null;
+            return chips ? (
+              <li
+                key={entry.id}
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/50 py-0.5 pr-0.5 pl-2 text-[12.5px]"
+              >
+                <button type="button" aria-label={`Edit ${main}`} onClick={() => setOpen(entry.id)}>
+                  {main}
+                </button>
+                {marker}
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label={`Delete ${main}`}
+                  onClick={() => remove(entry.id, main)}
+                >
+                  <Trash2 />
+                </Button>
+              </li>
+            ) : (
+              <li
+                key={entry.id}
+                className="flex items-start gap-3 border-b border-border/60 py-2.5 last:border-0"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 text-[13.5px] font-medium">
+                    {main}
+                    {marker}
+                  </div>
+                  {detail ? <div className="text-xs text-muted-foreground">{detail}</div> : null}
+                </div>
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label={`Edit ${main}`}
+                  onClick={() => setOpen(entry.id)}
+                >
+                  <Pencil />
+                </Button>
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  className="text-muted-foreground"
+                  aria-label={`Delete ${main}`}
+                  onClick={() => remove(entry.id, main)}
+                >
+                  <Trash2 />
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {edits.deleteFact.isError ? (
+        <p role="alert" className="mt-2 text-[13px] text-destructive">
+          Couldn't delete: {edits.deleteFact.error.message}
+        </p>
+      ) : null}
+      {open ? (
+        <FactDialog
+          key={open}
+          kind={kind}
+          entry={editing}
+          open
+          onOpenChange={(o) => !o && setOpen(null)}
+          onSave={save}
+          saving={edits.addFact.isPending || edits.editFact.isPending}
+        />
+      ) : null}
+    </Section>
+  );
+}
