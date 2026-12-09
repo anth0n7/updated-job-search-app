@@ -15,6 +15,8 @@ import { useId, useState, type ReactNode } from "react";
 import { WORK_MODES } from "@/components/JobCard";
 import { EmptyState, Page } from "@/components/Page";
 import {
+  checkFact,
+  checkPreferences,
   completePreferences,
   describeFact,
   FACT_FORMS,
@@ -195,7 +197,8 @@ function PreferencesDialog({
 
   const save = async () => {
     if (!preferences) return;
-    const message = await attempt(() => edits.savePreferences.mutateAsync(preferences));
+    const message =
+      checkPreferences(preferences) ?? (await attempt(() => edits.savePreferences.mutateAsync(preferences)));
     setError(message);
     if (!message) onClose();
   };
@@ -281,12 +284,13 @@ function FactSection({
   const remove = (id: string, main: string) => {
     if (window.confirm(`Delete ${main}?`)) edits.deleteFact.mutate({ kind, id });
   };
-  const save = (entry: Record<string, unknown>) =>
-    attempt(() =>
+  const save = async (entry: Record<string, unknown>) =>
+    checkFact(kind, entry) ??
+    (await attempt(() =>
       editing
         ? edits.editFact.mutateAsync({ kind, id: editing.id, entry })
         : edits.addFact.mutateAsync({ kind, entry }),
-    );
+    ));
 
   return (
     <Section

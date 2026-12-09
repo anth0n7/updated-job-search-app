@@ -1,15 +1,10 @@
-import {
-  factInputs,
-  factKinds,
-  PROFILE_ENTRY_LIMITS,
-  type FactKind,
-  type SetupProfileRequest,
-} from "@ardua/shared";
+import { factKinds, PROFILE_ENTRY_LIMITS, type FactKind, type SetupProfileRequest } from "@ardua/shared";
 import { Check, ClipboardPaste, FileUp, PenLine, Plus, ShieldCheck, X } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { ArduaMark } from "@/components/ArduaMark";
 import {
+  checkFact,
   completePreferences,
   describeFact,
   EMPTY_PREFERENCES,
@@ -20,7 +15,7 @@ import {
   RequiredFields,
 } from "@/components/ProfileForms";
 import { Button } from "@/components/ui/button";
-import { useFinishSetup, useSetUpProfile } from "@/lib/api";
+import { ApiError, useFinishSetup, useSetUpProfile } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const STEPS = ["Resume", "Review", "Done"];
@@ -137,7 +132,13 @@ function ReviewStep({ onBack, onSaved }: { onBack: () => void; onSaved: () => vo
   const save = () => {
     if (!preferences) return;
     const body = { ...preferences, ...entries } as SetupProfileRequest;
-    setUp.mutate(body, { onSuccess: onSaved });
+    setUp.mutate(body, {
+      onSuccess: onSaved,
+      // 409 here means the Profile was already saved, in another tab or on another device.
+      onError: (err) => {
+        if (err instanceof ApiError && err.status === 409) onSaved();
+      },
+    });
   };
 
   return (
@@ -217,8 +218,8 @@ function ReviewStep({ onBack, onSaved }: { onBack: () => void; onSaved: () => vo
             const limit = PROFILE_ENTRY_LIMITS[adding];
             if (entries[adding].length >= limit)
               return `You can add at most ${limit} ${FACT_FORMS[adding].noun} entries.`;
-            const checked = factInputs[adding].safeParse(entry);
-            if (!checked.success) return checked.error.issues[0]?.message ?? "Check this entry";
+            const problem = checkFact(adding, entry);
+            if (problem) return problem;
             setEntries((all) => ({ ...all, [adding]: [...all[adding], entry] }));
             return null;
           }}

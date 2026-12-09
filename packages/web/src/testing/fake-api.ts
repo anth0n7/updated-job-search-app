@@ -301,6 +301,8 @@ export function createFakeApi({
     if (refuseProfileEdits) return json({ error: refuseProfileEdits.error }, refuseProfileEdits.status);
     const input = (body ?? {}) as Record<string, unknown>;
     if (path === "/api/profile" && method === "POST") {
+      if (state.profile)
+        return json({ error: "Your Profile is already set up", code: "already_set_up" }, 409);
       const {
         experience = [],
         education = [],

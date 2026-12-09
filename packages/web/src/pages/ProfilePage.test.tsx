@@ -112,6 +112,25 @@ describe("the Profile page", () => {
     expect(writes[1]!.body).toMatchObject({ endDate: "2024-08", startDate: "2022", kind: "professional" });
   });
 
+  it("says what's wrong with an entry in its dialog, and sends nothing", async () => {
+    const user = userEvent.setup();
+    const { writes } = createFakeApi({ jobs: [] });
+    renderPage();
+    await screen.findByText("Budget Buddy");
+
+    await user.click(
+      screen.getByRole("button", { name: "Edit IT Help Desk Assistant · The Ohio State University" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    const end = within(dialog).getByRole("textbox", { name: "End" });
+    await user.clear(end);
+    await user.type(end, "2021");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("The end can't be before the start");
+    expect(writes).toEqual([]);
+  });
+
   it("shows the server's refusal and keeps the dialog open", async () => {
     const user = userEvent.setup();
     createFakeApi({ jobs: [], refuseProfileEdits: { status: 422, error: "You can't add more of these" } });

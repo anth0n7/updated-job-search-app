@@ -1,9 +1,11 @@
 import {
   experienceKinds,
+  factInputs,
   jobTypes,
   levels,
   PROFILE_ENTRY_LIMITS,
   PROFILE_TEXT_LIMITS,
+  preferencesInput,
   usStates,
   workModes,
   type ExperienceKind,
@@ -97,6 +99,23 @@ export function completePreferences(d: PreferencesDraft): PreferencesInput | nul
     return null;
   }
   return { ...d, level: d.level, homeState, homeCity: d.homeCity.trim() };
+}
+
+// What's wrong with an entry, in the words of the first problem found, or null when it's fine.
+// Checked before anything is sent so its dialog can say what's wrong; the server checks again.
+export function checkFact(kind: FactKind, entry: Record<string, unknown>): string | null {
+  return firstProblem(factInputs[kind].safeParse(entry));
+}
+
+// The same for the preferences.
+export function checkPreferences(preferences: PreferencesInput): string | null {
+  return firstProblem(preferencesInput.safeParse(preferences));
+}
+
+function firstProblem(
+  checked: { success: true } | { success: false; error: { issues: { message: string }[] } },
+): string | null {
+  return checked.success ? null : (checked.error.issues[0]?.message ?? "Check this entry");
 }
 
 // What still has to be filled in, for the hint under Save.

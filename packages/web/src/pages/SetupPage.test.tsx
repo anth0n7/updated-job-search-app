@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
 import { ThemeProvider } from "@/lib/theme";
 import { routes } from "@/routes";
-import { createFakeApi } from "@/testing/fake-api";
+import { createFakeApi, sampleProfile } from "@/testing/fake-api";
 
 function renderApp(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -163,6 +163,24 @@ describe("setup for a new User", () => {
     expect(within(dialog).getByText("The end can't be before the start")).toBeTruthy();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText("Staff Nurse · Miami Valley Hospital")).toBeNull();
+  });
+
+  it("moves on to Done when the Profile was already saved elsewhere", async () => {
+    const user = userEvent.setup();
+    const { state, writes } = createFakeApi({ jobs: [], viewerKind: "real" });
+    const { router } = renderApp("/jobs");
+    await skipResume(user);
+    await fillRequired(user);
+    // Saved meanwhile in another tab or on another device.
+    state.profile = sampleProfile();
+
+    await user.click(screen.getByRole("button", { name: "Save Profile" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "You're set up" })).toBeTruthy();
+    expect(writes.map((w) => `${w.method} ${w.path}`)).toEqual(["POST /api/profile"]);
+    await user.click(screen.getByRole("button", { name: "Go to Jobs" }));
+    expect(await screen.findByRole("complementary", { name: "Sidebar" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/jobs");
   });
 
   it("says why when the server refuses the Profile", async () => {
