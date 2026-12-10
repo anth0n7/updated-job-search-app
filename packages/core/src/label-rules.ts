@@ -20,9 +20,15 @@ export function countsTowardLabel(r: Pick<ChecklistRequirement, "mustHave" | "ki
   return r.mustHave && r.kind !== "soft";
 }
 
+// Whether the Job Listing asks for years that code can compare. Eligibility is never judged, and
+// zero years asks for nothing.
+function statesYears(r: ChecklistRequirement): r is ChecklistRequirement & { yearsRequired: number } {
+  return r.kind !== "eligibility" && (r.yearsRequired ?? 0) > 0;
+}
+
 // How many required years the User is short; 0 when none are required.
 function yearsShort(r: ChecklistRequirement): number {
-  return r.yearsRequired === null ? 0 : Math.max(0, r.yearsRequired - (r.yearsShown ?? 0));
+  return !statesYears(r) ? 0 : Math.max(0, r.yearsRequired - (r.yearsShown ?? 0));
 }
 
 // The verdict stored for a requirement, once code has had its say over the AI's:
@@ -31,10 +37,10 @@ function yearsShort(r: ChecklistRequirement): number {
 // - In a Loose Match, something missing from the Profile is unknown, not missing.
 export function settledVerdict(r: ChecklistRequirement, { isLoose }: { isLoose: boolean }): Verdict {
   if (r.kind === "eligibility") return "unknown";
-  if (isLoose && r.yearsShown === null && (r.yearsRequired !== null || r.verdict === "not_met")) {
+  if (isLoose && !r.yearsShown && (statesYears(r) || r.verdict === "not_met")) {
     return "unknown";
   }
-  if (r.yearsRequired !== null) {
+  if (statesYears(r)) {
     const short = yearsShort(r);
     if (short === 0) return "met";
     return short <= PARTIAL_YEARS_SHORT ? "partial" : "not_met";
@@ -52,7 +58,7 @@ export function labelFor(checklist: Checklist, { isLoose }: { isLoose: boolean }
     const clearConflict =
       checklist.work === "unrelated" ||
       checklist.location === "conflict" ||
-      wayShort(verified.filter((r) => r.yearsShown !== null));
+      wayShort(verified.filter((r) => r.yearsShown));
     return clearConflict ? "unlikely" : "possible";
   }
 

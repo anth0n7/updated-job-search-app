@@ -61,6 +61,11 @@ describe("the label of a Match", () => {
     ["unlikely", "no years shown for a listing that wants three", [met, met, years(3, null)]],
     ["strong", "years short on a nice-to-have", [met, { ...years(9, 0), mustHave: false }]],
     ["strong", "years that couldn't be verified", [met, met, { ...years(9, 0), verified: false }]],
+    [
+      "strong",
+      "eligibility, even with years",
+      [met, { ...years(5, 0), kind: "eligibility", verdict: "unknown" }, met],
+    ],
     ["strong", "a location conflict doesn't change the label", [met], { location: "conflict" }],
   ])("%s: %s", (label, _why, requirements, over) => {
     expect(labelFor(judged(requirements, over), { isLoose: false })).toBe(label);
@@ -72,6 +77,7 @@ describe("the label of a Loose Match", () => {
     ["possible", "everything met", [met]],
     ["possible", "details missing from the Profile", [notMet, notMet, notMet]],
     ["possible", "no years in the Profile", [years(5, null)]],
+    ["possible", "zero years in the Profile", [years(5, 0)]],
     ["possible", "up to two years short", [years(5, 3)]],
     ["possible", "an unclear location", [met], { location: "unclear" }],
     ["unlikely", "unrelated work", [met], { work: "unrelated" }],
@@ -94,6 +100,8 @@ describe("the verdict code settles on", () => {
     ["not_met", "over a year short", { yearsRequired: 2, yearsShown: 0.9, verdict: "met" }, false],
     ["not_met", "no years shown", { yearsRequired: 2, yearsShown: null, verdict: "unknown" }, false],
     ["unknown", "no years shown, Loose Match", { yearsRequired: 2, yearsShown: null }, true],
+    ["unknown", "zero years shown, Loose Match", { yearsRequired: 2, yearsShown: 0 }, true],
+    ["not_met", "zero years required says nothing", { yearsRequired: 0, verdict: "not_met" }, false],
     ["unknown", "eligibility is never judged", { kind: "eligibility", verdict: "not_met" }, false],
     ["unknown", "a detail missing from a Loose Match's Profile", { verdict: "not_met" }, true],
     ["partial", "anything else is the AI's verdict", { verdict: "partial" }, true],

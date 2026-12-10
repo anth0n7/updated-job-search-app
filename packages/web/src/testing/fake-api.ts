@@ -130,6 +130,7 @@ export function createFakeApi({
   // Answers every Profile edit with this status and message instead (a refusal).
   refuseProfileEdits,
   scoring = [],
+  refusePaste,
   liveMatchesLeft = 5,
   aiUsage = { usedMicroUsd: 0, limitMicroUsd: 1_000_000, resetsAt: "2027-01-01T00:00:00.000Z" },
 }: {
@@ -143,6 +144,7 @@ export function createFakeApi({
   refuseProfileEdits?: { status: number; error: string };
   // What each request to score does, in order: a refusal, a server error, or (by default) a Match.
   scoring?: (ScoreRefusal | "error" | "match")[];
+  refusePaste?: { status: number; error: string };
   liveMatchesLeft?: number;
   aiUsage?: AiUsageResponse;
 }) {
@@ -247,6 +249,7 @@ export function createFakeApi({
     }
     const pasteMatch = path.match(/^\/api\/job-listings\/([^/]+)\/description$/);
     if (pasteMatch) {
+      if (refusePaste) return json({ error: refusePaste.error }, refusePaste.status);
       const j = job(pasteMatch[1]!)!;
       j.unscored = { reason: "ready", detail: null };
       return json(jobDetails(j));

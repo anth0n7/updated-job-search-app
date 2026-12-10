@@ -27,12 +27,13 @@ const EMPLOYMENT_TYPE_NAMES: Record<EmploymentType, string> = {
   internship: "an internship",
 };
 
-// Contract counts only set apart from the job's name: "Contract Specialist" is an ordinary job.
+// Contract counts only set apart from the job's name: "Contract Specialist" is
+// ordinary work. So does an internship: an "Internship Coordinator" isn't an intern.
 const TITLE_EMPLOYMENT_TYPES: [EmploymentType, RegExp][] = [
   ["full_time", /\bfull[\s-]?time\b/i],
   ["part_time", /\bpart[\s-]?time\b/i],
   ["contract", /\([^)]*\bcontract\b[^)]*\)|[-–—|,]\s*contract(or)?\s*$|\bcontract[\s-]to[\s-]hire\b/i],
-  ["internship", /\bintern(ship)?\b/i],
+  ["internship", /\bintern(ship)?\b(?=\s*($|[^\w\s]|spring\b|summer\b|fall\b|winter\b|20\d\d\b))/i],
 ];
 
 function wrongEmploymentType({ title }: FilteredListing, prefs: Preferences): string | null {
@@ -48,10 +49,10 @@ const LEVEL_RANK: Record<Level, number> = { entry: 0, mid: 1, senior: 2, lead: 3
 const LEVELS_APART = 2;
 
 // "Senior" names the people served, not the level, in "Senior Living Nurse". "Staff Nurse",
-// "Lead Generation" and "Principal" (of a school) are ordinary jobs, so those words count only
-// in front of an engineering or design title.
+// "Lead Generation" and "Principal" (of a school) are ordinary titles, so those words count only
+// in front of an engineering or design title. Nor is a "Funeral Director" or a director's assistant.
 const TITLE_LEVELS: [Level, RegExp][] = [
-  ["lead", /\b(director|vice president|vp|head of)\b|\bchief\s+\w+\s+officer\b/i],
+  ["lead", /^(?!.*\bassistant\b).*(\b(director of|vice president|vp|head of)\b|\bchief\s+\w+\s+officer\b)/i],
   ["lead", /\b(staff|principal|lead)\s+(\w+\s+)?(engineer|developer|designer|scientist|architect)\b/i],
   ["senior", /\b(senior|sr)\b\.?(?!\s+(care|living|center|centre|services?|citizens?|housing|community))/i],
   ["entry", /\b(junior|jr|entry[\s-]level)\b/i],
@@ -61,8 +62,8 @@ function wrongLevel({ title }: FilteredListing, prefs: Preferences): string | nu
   const stated = TITLE_LEVELS.find(([, pattern]) => pattern.test(title));
   if (!stated) return null;
   const [level, pattern] = stated;
-  // The User asked for that word themselves.
-  if (prefs.targetTitles.some((target) => pattern.test(target))) return null;
+  // The User asked for that word themselves ("of" makes "Nursing Director" read like "Director of").
+  if (prefs.targetTitles.some((target) => pattern.test(`${target} of`))) return null;
   if (Math.abs(LEVEL_RANK[level] - LEVEL_RANK[prefs.level]) < LEVELS_APART) return null;
   return "Its title names a level far from the one in your Profile.";
 }
@@ -100,7 +101,7 @@ function wrongPlace({ locationText, workMode }: FilteredListing, prefs: Preferen
 // NV" names two; "Chicago area" and "Denver; London" aren't complete.
 function statesIn(text: string): { states: string[]; complete: boolean } {
   const places = text
-    .split(/[;|/•\n]|\bor\b|\band\b/i)
+    .split(/[;|/•\n]|\s(?:or|and)\s/)
     .map((place) => place.trim())
     .filter(Boolean);
   const found = places.map(stateOf);

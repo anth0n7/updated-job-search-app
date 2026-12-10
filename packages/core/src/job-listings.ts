@@ -1,4 +1,4 @@
-import { MIN_FULL_DESCRIPTION_LENGTH } from "@ardua/shared";
+import { hasFullDescription } from "@ardua/shared";
 import type { JobCard, JobDetails, JobListingTab, JobListingsResponse } from "@ardua/shared";
 import { and, asc, desc, eq, gte, ne, not, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
@@ -141,7 +141,7 @@ async function whyUnscored(
   listing: Pick<JobDetails, "title" | "locationText" | "workMode" | "description"> & { kind: string },
 ): Promise<NonNullable<JobDetails["unscored"]>> {
   if (viewer.kind === "demo" && listing.kind !== "fetched") return { reason: "not_in_demo", detail: null };
-  if ((listing.description ?? "").trim().length < MIN_FULL_DESCRIPTION_LENGTH) {
+  if (!hasFullDescription(listing.description)) {
     return { reason: "not_enough_detail", detail: null };
   }
   const prefs = await getPreferences(db, viewer);

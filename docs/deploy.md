@@ -97,7 +97,7 @@ Run each step from the repo root. The owner only approves the browser sign-ins.
    `ANTHROPIC_API_KEY` comes from the separate Anthropic organization (prepaid credits, auto-reload
    off, $6 monthly limit; see #14). Without it, Match scoring shows as paused and production logs
    `ai_scoring_not_configured`. `ANTHROPIC_DEMO_API_KEY` is optional: a key from a workspace with its
-   own $0.50 limit, used for Demo Accounts' live Matches. Production gets its own key; development uses a second key from the same organization in `.env`. Tests never need one.
+   own $1 limit, used for Demo Accounts' live Matches. Production gets its own key; development uses a second key from the same organization in `.env`. Tests never need one.
 
    `VITE_LOGO_DEV_TOKEN` (Logo.dev's publishable key) is optional and public: it is built into the
    web bundle. Without it, job cards show letter tiles.

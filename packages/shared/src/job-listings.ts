@@ -61,6 +61,8 @@ export type MatchRequirement = z.infer<typeof matchRequirement>;
 
 // A description shorter than this (or none) isn't enough to score: "Not enough detail to match".
 export const MIN_FULL_DESCRIPTION_LENGTH = 200;
+export const hasFullDescription = (description: string | null): boolean =>
+  (description ?? "").trim().length >= MIN_FULL_DESCRIPTION_LENGTH;
 export const MAX_DESCRIPTION_LENGTH = 20_000;
 
 // PUT /api/job-listings/:id/description: "Paste full description".

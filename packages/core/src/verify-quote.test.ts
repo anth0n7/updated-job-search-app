@@ -43,11 +43,24 @@ describe("a quote that isn't in the text", () => {
     ["words in another order", "tools data-driven build"],
     ["an ellipsis with one made-up part", "build data-driven tools ... using Rust"],
     ["a dropped n't", "We do offer sponsorship"],
+    ["the end of a longer word, spaces removed", "tack experience, or equivalent"],
+    ["a number missing its first digit", "+ years of full-stack experience"],
     ["empty", ""],
     ["only punctuation", "..."],
   ])("is not found: %s", (_how, quote) => {
     expect(quoteAppears(quote, TEXT)).toBe(false);
   });
+});
+
+// Each differs from the text only inside a word or number, which ignoring spaces must not hide.
+it.each([
+  ["5+ years of experience", "15+ years of experience required"],
+  ["15 years of experience", "1.5 years of experience required"],
+  ["authorized to work here", "You are unauthorized to work here"],
+  ["must be authorized to work", "must be authorized to workshop"],
+  ["1 02 years of experience", "10 2 years of experience"],
+])("%j isn't a quote from %j", (quote, text) => {
+  expect(quoteAppears(quote, text)).toBe(false);
 });
 
 describe("every stretch of sample text", () => {

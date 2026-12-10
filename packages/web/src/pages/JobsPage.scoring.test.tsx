@@ -106,6 +106,20 @@ describe("Paste full description", () => {
     ]);
   });
 
+  it("shows why the text couldn't be saved", async () => {
+    const { user } = openJob(NO_DETAIL, {
+      viewerKind: "real",
+      refusePaste: { status: 409, error: "This Job Listing already has a full description" },
+    });
+    await user.click(await (await panel()).findByRole("button", { name: "Paste full description" }));
+    await user.click((await panel()).getByRole("textbox", { name: "Full description" }));
+    await user.paste("We need a nurse. ".repeat(20));
+    await user.click((await panel()).getByRole("button", { name: "Save and get a Match" }));
+    expect((await (await panel()).findByRole("alert")).textContent).toContain(
+      "already has a full description",
+    );
+  });
+
   it("is off in the demo", async () => {
     openJob(NO_DETAIL);
     const button = await (await panel()).findByRole("button", { name: "Paste full description" });
@@ -134,6 +148,16 @@ describe("Score this job in the demo", () => {
     await user.click(await (await panel()).findByRole("button", { name: "Score this job" }));
     expect(await (await panel()).findByText("No live Matches left today")).toBeTruthy();
   });
+});
+
+it("shows a conflict's reason and words on its card", async () => {
+  const card = jobCard("a", "Ward Nurse");
+  card.match = { ...card.match, conflictQuote: "in our Dayton office" };
+  createFakeApi({ jobs: [{ card }], profile: sampleProfile() });
+  show("/jobs?job=a");
+  expect((await screen.findByText("Location conflict:")).parentElement!.textContent).toBe(
+    "Location conflict: “in our Dayton office”",
+  );
 });
 
 describe("AI usage in Settings", () => {

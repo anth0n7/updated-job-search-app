@@ -1,6 +1,7 @@
 import {
   CHECKLIST_VERSION,
-  MIN_FULL_DESCRIPTION_LENGTH,
+  hasFullDescription,
+  MAX_DESCRIPTION_LENGTH,
   requirementKinds,
   verdicts,
   type Checklist,
@@ -27,8 +28,7 @@ import type { Viewer } from "./viewer.ts";
 // Scores one Job Listing for one User: code applies the Profile filters, Haiku fills in the
 // checklist, code checks its quotes, and the label rules pick the label.
 
-// Caps on what one Match sends to the AI. The Job Listing's own cap is what may be pasted.
-const MAX_LISTING_CHARS = 20_000;
+// Caps on what one Match sends to the AI, beside MAX_DESCRIPTION_LENGTH for the Job Listing's own.
 const MAX_PROFILE_CHARS = 20_000;
 const MAX_RESUME_CHARS = 20_000;
 
@@ -97,7 +97,7 @@ export async function pasteDescription(
   if (!job) return { ok: false, refusal: "not_found" };
   // Pasted text goes to the AI, so a Demo Account could use it to ask anything.
   if (viewer.kind === "demo") return { ok: false, refusal: "not_in_demo" };
-  if ((job.description ?? "").trim().length >= MIN_FULL_DESCRIPTION_LENGTH) {
+  if (hasFullDescription(job.description)) {
     return { ok: false, refusal: "has_description" };
   }
   const row = { userId: viewer.userId, jobListingId: id, description, pastedAt: now };
@@ -183,7 +183,7 @@ function listingText(job: JobDetails): string {
     `Location label: ${job.locationText ?? "not stated"}`,
     ...(job.workMode ? [`Work mode: ${job.workMode.replace("_", "-")}`] : []),
     "",
-    (job.description ?? "").slice(0, MAX_LISTING_CHARS),
+    (job.description ?? "").slice(0, MAX_DESCRIPTION_LENGTH),
   ].join("\n");
 }
 

@@ -106,7 +106,7 @@ function Refused({ refusal, tryAgain }: { refusal: ScoreRefusal; tryAgain?: Reac
   switch (refusal) {
     case "capped":
       return (
-        <Notice icon={<PauseCircle />} title="Not scored yet">
+        <Notice icon={<PauseCircle />} title="Not scored yet" action={tryAgain}>
           You've reached your AI limit for this month. It starts again next month.{" "}
           <Link className="underline underline-offset-2 hover:text-foreground" to="/settings">
             See your usage
@@ -115,7 +115,7 @@ function Refused({ refusal, tryAgain }: { refusal: ScoreRefusal; tryAgain?: Reac
       );
     case "paused":
       return (
-        <Notice icon={<PauseCircle />} title="AI scoring is paused">
+        <Notice icon={<PauseCircle />} title="AI scoring is paused" action={tryAgain}>
           Ardua can't use AI right now. Everything else still works.
         </Notice>
       );

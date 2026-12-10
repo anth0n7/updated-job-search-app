@@ -31,8 +31,9 @@ export function viewerJobListings(db: Pick<Database, "select">, viewer: Viewer) 
     then ${jobListings.postedAt} + ${shiftMs} * interval '1 millisecond'
     else ${jobListings.postedAt} end`.mapWith(jobListings.postedAt);
 
+  // The same test as hasFullDescription.
   const description = sql<string | null>`case
-    when length(trim(${jobListings.description})) >= ${MIN_FULL_DESCRIPTION_LENGTH} then ${jobListings.description}
+    when length(regexp_replace(${jobListings.description}, '^\\s+|\\s+$', '', 'g')) >= ${MIN_FULL_DESCRIPTION_LENGTH} then ${jobListings.description}
     else coalesce(${pastedDescriptions.description}, ${jobListings.description}) end`;
 
   return db

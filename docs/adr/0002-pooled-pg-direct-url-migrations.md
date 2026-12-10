@@ -17,5 +17,6 @@ On Vercel, the API connects with `pg` to Neon's pooled URL (`DATABASE_URL`, host
 
 - Each environment needs both variables. Without `DATABASE_URL_UNPOOLED`, migrations fall back to
   `DATABASE_URL`.
-- Code that needs session state (advisory locks, `SET`, temporary tables) must not run on the
-  pooled connection.
+- Code that needs session state (session advisory locks, `SET`, temporary tables) must not run on
+  the pooled connection. Transaction-scoped ones (`pg_advisory_xact_lock`) may: they end with their
+  transaction.

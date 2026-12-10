@@ -1,6 +1,8 @@
 // US states: their names, and which border which.
 
-export const stateNames: Record<string, string> = {
+import type { usStates } from "@ardua/shared";
+
+export const stateNames: Record<(typeof usStates)[number], string> = {
   AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado",
   CT: "Connecticut", DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia",
   HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky",
