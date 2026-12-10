@@ -2,8 +2,9 @@ import { Navigate, type RouteObject } from "react-router";
 import { Shell } from "@/components/Shell";
 import { ApplicationsPage } from "@/pages/ApplicationsPage";
 import { JobsPage } from "@/pages/JobsPage";
-import { HowItWorksPage, ProfilePage, SettingsPage } from "@/pages/PlaceholderPages";
+import { HowItWorksPage, SettingsPage } from "@/pages/PlaceholderPages";
 import { PrivacyPage } from "@/pages/PrivacyPage";
+import { ProfilePage } from "@/pages/ProfilePage";
 
 // Every page. The Shell shows a signed-out visitor the landing page instead (or How it works, or Privacy).
 export const routes: RouteObject[] = [

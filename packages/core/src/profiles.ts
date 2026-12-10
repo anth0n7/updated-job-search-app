@@ -1,0 +1,283 @@
+import type { FactKind, ParsedFact, Preferences, Profile, SetupProfile } from "@ardua/shared";
+import { factKinds, PROFILE_ENTRY_LIMITS } from "@ardua/shared";
+import { and, asc, count, desc, eq, sql } from "drizzle-orm";
+import type { Database } from "./db/client.ts";
+import {
+  certifications,
+  educationEntries,
+  experienceEntries,
+  profiles,
+  projects,
+  skills,
+  users,
+} from "./db/schema.ts";
+import { experienceYears } from "./experience-years.ts";
+import type { Viewer } from "./viewer.ts";
+
+// The Profile: one profiles row of preferences per User, and a table per kind of fact.
+// Every function here takes the Viewer and touches only that account's rows: a fact id that
+// belongs to another account reads as not found.
+
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Each kind of fact: its table, and how an entry as sent becomes a row.
+const FACTS = {
+  experience: {
+    table: experienceEntries,
+    toRow: ({ kind, ...e }: ParsedFact<"experience">) => ({ ...e, entryKind: kind }),
+  },
+  education: { table: educationEntries, toRow: (e: ParsedFact<"education">) => e },
+  certifications: { table: certifications, toRow: (e: ParsedFact<"certifications">) => e },
+  skills: { table: skills, toRow: (e: ParsedFact<"skills">) => e },
+  projects: { table: projects, toRow: (e: ParsedFact<"projects">) => e },
+} as const;
+
+// The viewer's Profile with its years worked out, or null before setup.
+export async function getProfile(db: Database | Tx, viewer: Viewer, now: Date): Promise<Profile | null> {
+  const userId = viewer.userId;
+  const [prefs] = await db.select().from(profiles).where(eq(profiles.userId, userId));
+  if (!prefs) return null;
+
+  // Experience and education newest first; the other lists by name.
+  const experience = await db
+    .select()
+    .from(experienceEntries)
+    .where(eq(experienceEntries.userId, userId))
+    .orderBy(desc(experienceEntries.startDate), asc(experienceEntries.id));
+  const education = await db
+    .select()
+    .from(educationEntries)
+    .where(eq(educationEntries.userId, userId))
+    .orderBy(sql`${educationEntries.endDate} desc nulls first`, asc(educationEntries.id));
+  const certs = await db
+    .select()
+    .from(certifications)
+    .where(eq(certifications.userId, userId))
+    .orderBy(asc(certifications.name), asc(certifications.id));
+  const skillRows = await db
+    .select()
+    .from(skills)
+    .where(eq(skills.userId, userId))
+    .orderBy(asc(skills.name), asc(skills.id));
+  const projectRows = await db
+    .select()
+    .from(projects)
+    .where(eq(projects.userId, userId))
+    .orderBy(asc(projects.name), asc(projects.id));
+
+  const experienceFacts = experience.map((e) => ({
+    id: e.id,
+    quote: e.quote,
+    title: e.title,
+    organization: e.organization,
+    field: e.field,
+    kind: e.entryKind as Profile["experience"][number]["kind"],
+    startDate: e.startDate,
+    endDate: e.endDate,
+    partTime: e.partTime,
+  }));
+
+  return {
+    preferences: {
+      homeCity: prefs.homeCity,
+      homeState: prefs.homeState as Preferences["homeState"],
+      targetTitles: prefs.targetTitles,
+      level: prefs.level as Preferences["level"],
+      workModes: prefs.workModes as Preferences["workModes"],
+      acceptablePlaces: prefs.acceptablePlaces,
+      relatedRolesAllowed: prefs.relatedRolesAllowed,
+      employmentTypes: prefs.employmentTypes as Preferences["employmentTypes"],
+    },
+    experience: experienceFacts,
+    education: education.map((e) => ({
+      id: e.id,
+      quote: e.quote,
+      school: e.school,
+      credential: e.credential,
+      field: e.field,
+      endDate: e.endDate,
+    })),
+    certifications: certs.map((c) => ({
+      id: c.id,
+      quote: c.quote,
+      name: c.name,
+      issuer: c.issuer,
+      earnedDate: c.earnedDate,
+    })),
+    skills: skillRows.map((s) => ({ id: s.id, quote: s.quote, name: s.name })),
+    projects: projectRows.map((p) => ({
+      id: p.id,
+      quote: p.quote,
+      name: p.name,
+      description: p.description,
+    })),
+    years: experienceYears(experienceFacts, now),
+  };
+}
+
+export async function hasProfile(db: Database, userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ userId: profiles.userId })
+    .from(profiles)
+    .where(eq(profiles.userId, userId));
+  return !!row;
+}
+
+// Why a Profile edit was refused. no_profile: setup isn't finished. already_set_up: setup
+// was finished before. not_found: the fact isn't the viewer's. limit: PROFILE_ENTRY_LIMITS.
+export type ProfileRefusal = "no_profile" | "already_set_up" | "not_found" | "limit";
+export type ProfileResult = { ok: true; profile: Profile } | { ok: false; refusal: ProfileRefusal };
+
+class Refused extends Error {
+  readonly refusal: ProfileRefusal;
+  constructor(refusal: ProfileRefusal) {
+    super(refusal);
+    this.refusal = refusal;
+  }
+}
+
+// Runs `work` in one transaction holding the viewer's account row locked (so entry counts
+// stay exact under concurrent requests), then answers with the Profile as it now stands.
+async function inTransaction(
+  db: Database,
+  viewer: Viewer,
+  now: Date,
+  work: (tx: Tx) => Promise<void>,
+): Promise<ProfileResult> {
+  try {
+    const profile = await db.transaction(async (tx) => {
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, viewer.userId)).for("update");
+      await work(tx);
+      return (await getProfile(tx, viewer, now))!;
+    });
+    return { ok: true, profile };
+  } catch (err) {
+    if (err instanceof Refused) return { ok: false, refusal: err.refusal };
+    throw err;
+  }
+}
+
+// Setup's Save Profile: the preferences and any entries, all at once. Only once per account;
+// after that the Profile page edits it.
+export async function setUpProfile(
+  db: Database,
+  viewer: Viewer,
+  input: SetupProfile,
+  now: Date,
+): Promise<ProfileResult> {
+  const prefs: Preferences = {
+    homeCity: input.homeCity,
+    homeState: input.homeState,
+    targetTitles: input.targetTitles,
+    level: input.level,
+    workModes: input.workModes,
+    acceptablePlaces: input.acceptablePlaces,
+    relatedRolesAllowed: input.relatedRolesAllowed,
+    employmentTypes: input.employmentTypes,
+  };
+  return inTransaction(db, viewer, now, async (tx) => {
+    const inserted = await tx
+      .insert(profiles)
+      .values({ userId: viewer.userId, ...prefs, updatedAt: now })
+      .onConflictDoNothing()
+      .returning({ userId: profiles.userId });
+    if (inserted.length === 0) throw new Refused("already_set_up");
+    for (const kind of factKinds) {
+      const entries: unknown[] = input[kind];
+      if (entries.length === 0) continue;
+      const { table, toRow } = factTable(kind);
+      await tx.insert(table).values(entries.map((e) => ({ userId: viewer.userId, ...toRow(e) })));
+    }
+  });
+}
+
+// The kinds of fact seen through one shape, for code that handles every kind alike.
+type FactTable = {
+  table: typeof skills;
+  toRow: (entry: unknown) => Omit<typeof skills.$inferInsert, "userId">;
+};
+
+const factTable = (kind: FactKind) => FACTS[kind] as unknown as FactTable;
+
+// Marks the Profile changed, refusing when setup isn't finished.
+async function requireProfile(tx: Tx, viewer: Viewer, now: Date) {
+  const touched = await tx
+    .update(profiles)
+    .set({ updatedAt: now })
+    .where(eq(profiles.userId, viewer.userId))
+    .returning({ userId: profiles.userId });
+  if (touched.length === 0) throw new Refused("no_profile");
+}
+
+// Replaces what the viewer is looking for.
+export async function savePreferences(
+  db: Database,
+  viewer: Viewer,
+  prefs: Preferences,
+  now: Date,
+): Promise<ProfileResult> {
+  return inTransaction(db, viewer, now, async (tx) => {
+    await requireProfile(tx, viewer, now);
+    await tx.update(profiles).set(prefs).where(eq(profiles.userId, viewer.userId));
+  });
+}
+
+// Adds one entry, added by hand (no quote, no Resume).
+export async function addFact<K extends FactKind>(
+  db: Database,
+  viewer: Viewer,
+  kind: K,
+  entry: ParsedFact<K>,
+  now: Date,
+): Promise<ProfileResult> {
+  const { table, toRow } = factTable(kind);
+  return inTransaction(db, viewer, now, async (tx) => {
+    await requireProfile(tx, viewer, now);
+    const [row] = await tx.select({ n: count() }).from(table).where(eq(table.userId, viewer.userId));
+    if (row!.n >= PROFILE_ENTRY_LIMITS[kind]) throw new Refused("limit");
+    await tx.insert(table).values({ userId: viewer.userId, ...toRow(entry) });
+  });
+}
+
+// Replaces one entry's words. Its quote and Resume stay: they show where it first came from.
+export async function editFact<K extends FactKind>(
+  db: Database,
+  viewer: Viewer,
+  kind: K,
+  id: string,
+  entry: ParsedFact<K>,
+  now: Date,
+): Promise<ProfileResult> {
+  if (!UUID.test(id)) return { ok: false, refusal: "not_found" };
+  const { table, toRow } = factTable(kind);
+  return inTransaction(db, viewer, now, async (tx) => {
+    await requireProfile(tx, viewer, now);
+    const updated = await tx
+      .update(table)
+      .set(toRow(entry))
+      .where(and(eq(table.id, id), eq(table.userId, viewer.userId)))
+      .returning({ id: table.id });
+    if (updated.length === 0) throw new Refused("not_found");
+  });
+}
+
+export async function deleteFact(
+  db: Database,
+  viewer: Viewer,
+  kind: FactKind,
+  id: string,
+  now: Date,
+): Promise<ProfileResult> {
+  if (!UUID.test(id)) return { ok: false, refusal: "not_found" };
+  const { table } = factTable(kind);
+  return inTransaction(db, viewer, now, async (tx) => {
+    await requireProfile(tx, viewer, now);
+    const deleted = await tx
+      .delete(table)
+      .where(and(eq(table.id, id), eq(table.userId, viewer.userId)))
+      .returning({ id: table.id });
+    if (deleted.length === 0) throw new Refused("not_found");
+  });
+}

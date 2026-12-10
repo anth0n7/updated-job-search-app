@@ -19,6 +19,7 @@ import { useTheme, type ThemePreference } from "@/lib/theme";
 import { timeLeft } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { LandingPage } from "@/pages/LandingPage";
+import { SetupPage } from "@/pages/SetupPage";
 import { ArduaMark } from "./ArduaMark";
 import { GoogleSignInForm, SignInRefusalNotice } from "./GoogleSignIn";
 import { Button } from "./ui/button";
@@ -307,10 +308,17 @@ export function Shell() {
   const viewerQuery = useViewer();
   const viewer = viewerQuery.data;
   const demo = viewer?.kind === "demo";
+  // A new User finishes setup before anything else. Once open, setup stays up until its last
+  // step's Go to Jobs, even when a refetched session already says the Profile is saved.
+  const needsSetup = !!viewer && !viewer.hasProfile;
+  const [setupOpen, setSetupOpen] = useState(false);
+  if (needsSetup && !setupOpen) setSetupOpen(true);
+  if (viewer === null && setupOpen) setSetupOpen(false);
   // Until the session is known, show nothing rather than flash the wrong screen.
   if (viewerQuery.isPending) return <div className="min-h-svh bg-background" />;
   // If the session can't be read, the pages say so and offer to try again.
   if (viewer === null) return <SignedOut />;
+  if (needsSetup || setupOpen) return <SetupPage onFinished={() => setSetupOpen(false)} />;
   return (
     <div
       className={cn(

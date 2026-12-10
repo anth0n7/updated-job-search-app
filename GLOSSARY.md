@@ -18,6 +18,10 @@ _Avoid_: Guest account, test account
 A User's structured, editable picture of themselves: skills, experience, projects, job titles, education, location, and what they're looking for.
 _Avoid_: Account page, bio
 
+**Employment type**:
+The kinds of work a User's Profile accepts: full-time, part-time, contract, or internship.
+_Avoid_: Job type
+
 **Resume**:
 A document a User uploads or generates, describing their qualifications.
 _Avoid_: CV

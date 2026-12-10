@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { routes } from "./routes";
 import { ThemeProvider } from "@/lib/theme";
-import { createFakeApi } from "@/testing/fake-api";
+import { createFakeApi, sampleProfile } from "@/testing/fake-api";
 
 function renderApp(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -132,7 +132,7 @@ describe("a Demo Account", () => {
 
 describe("a User", () => {
   it("signs out from Settings and is back on the landing page", async () => {
-    const api = createFakeApi({ jobs: [], viewerKind: "real" });
+    const api = createFakeApi({ jobs: [], viewerKind: "real", profile: sampleProfile() });
     renderApp("/settings");
 
     await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));

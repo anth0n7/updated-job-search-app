@@ -130,3 +130,32 @@ test("Applications views", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Saved" }).getByRole("listitem").first()).toBeVisible();
   await shoot(page, "applications-phone");
 });
+
+test("Profile views", async ({ page }) => {
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  await expect(page.getByRole("tabpanel", { name: "For you" }).getByRole("listitem").first()).toBeVisible();
+  await page.goto("/profile");
+  const prefs = page.getByRole("region", { name: "What you're looking for" });
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    await expect(prefs).toContainText("Work modes and places");
+    await shoot(page, `profile-${theme}`);
+    await shootElement(prefs, `profile-preferences-${theme}`);
+    await shootElement(page.getByRole("region", { name: "Skills" }), `profile-skills-${theme}`);
+  }
+
+  // A skill's delete button shows on hover; Delete is also in its dialog, for touch screens.
+  const skills = page.getByRole("region", { name: "Skills" });
+  await skills.getByRole("button", { name: "Edit Docker" }).hover();
+  await shootElement(skills, "profile-skill-hover");
+  await skills.getByRole("button", { name: "Edit CSS" }).click();
+  await shootElement(page.getByRole("dialog"), "profile-skill-dialog");
+  await page.keyboard.press("Escape");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(prefs).toContainText("Work modes and places");
+  await shoot(page, "profile-phone");
+  await shootElement(skills, "profile-skills-phone");
+});

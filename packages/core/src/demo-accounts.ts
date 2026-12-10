@@ -6,6 +6,7 @@ import {
   applicationNotes,
   applications,
   demoIpCounts,
+  certifications,
   educationEntries,
   experienceEntries,
   jobListings,
@@ -172,20 +173,32 @@ async function seedPersonalRows(tx: Tx, userId: string, now: Date): Promise<void
   }
 }
 
+// The account column of every table Reset demo clears, in delete order: Applications first,
+// since they hold the hand-added Job Listings in place. A new table pointing at users goes
+// here or in the kept list in demo-reset-tables.test.ts, which fails until it does.
+export const DEMO_RESET_COLUMNS = [
+  applications.userId,
+  matches.userId,
+  jobListings.ownerUserId,
+  savedSearches.userId,
+  skills.userId,
+  experienceEntries.userId,
+  educationEntries.userId,
+  certifications.userId,
+  projects.userId,
+  resumes.userId,
+  profiles.userId,
+];
+
 // Reset demo: replaces the Demo Account's personal rows with a fresh copy of the sample
 // data, dated from the account's creation as the first copy was. The account, its expiry,
 // and its AI usage stay, so used live Matches don't refill.
 export async function resetDemoAccount(db: Database, viewer: Viewer): Promise<void> {
   const userId = viewer.userId;
   await db.transaction(async (tx) => {
-    // Applications first: they hold the hand-added Job Listings in place.
-    await tx.delete(applications).where(eq(applications.userId, userId));
-    await tx.delete(matches).where(eq(matches.userId, userId));
-    await tx.delete(jobListings).where(eq(jobListings.ownerUserId, userId));
-    for (const table of [savedSearches, skills, experienceEntries, educationEntries, projects, resumes]) {
-      await tx.delete(table).where(eq(table.userId, userId));
+    for (const column of DEMO_RESET_COLUMNS) {
+      await tx.delete(column.table).where(eq(column, userId));
     }
-    await tx.delete(profiles).where(eq(profiles.userId, userId));
     await seedPersonalRows(tx, userId, viewer.createdAt);
   });
 }

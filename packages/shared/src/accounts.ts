@@ -10,6 +10,8 @@ export const viewerResponse = z.object({
       kind: z.enum(accountKinds),
       // When a Demo Account expires; null for real Users.
       expiresAt: z.iso.datetime().nullable(),
+      // False until setup is finished; the app opens setup until then.
+      hasProfile: z.boolean(),
     })
     .nullable(),
   // Whether to offer Sign in with Google. Off on pull-request previews.

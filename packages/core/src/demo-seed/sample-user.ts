@@ -49,7 +49,7 @@ export const PROFILE = {
   relatedRolesAllowed: true,
   targetTitles: ["Junior Software Engineer", "Frontend Developer", "Full-Stack Developer"],
   workModes: ["remote", "hybrid"],
-  jobTypes: ["full_time"],
+  employmentTypes: ["full_time"],
   acceptablePlaces: ["Remote (US)", "Columbus, OH"],
 };
 

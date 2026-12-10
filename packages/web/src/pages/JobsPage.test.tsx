@@ -80,7 +80,7 @@ function stubApi() {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
     if (path === "/api/session") {
       const body: ViewerResponse = {
-        viewer: { name: "Sample User", kind: "demo", expiresAt: null },
+        viewer: { name: "Sample User", kind: "demo", expiresAt: null, hasProfile: true },
         signInWithGoogle: true,
       };
       return json(body);

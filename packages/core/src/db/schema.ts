@@ -128,7 +128,11 @@ export const profiles = pgTable("profiles", {
   relatedRolesAllowed: boolean("related_roles_allowed").notNull().default(false),
   targetTitles: text("target_titles").array().notNull(),
   workModes: text("work_modes").array().notNull(),
-  jobTypes: text("job_types").array().notNull(),
+  // The default covers rows the previous deploy writes while this column's migration goes live.
+  employmentTypes: text("employment_types").array().notNull().default(["full_time"]),
+  // Replaced by employment_types and no longer read or written; a later migration drops it
+  // (add before remove, docs/deploy.md).
+  oldJobTypes: text("job_types").array(),
   acceptablePlaces: text("acceptable_places").array().notNull(),
   updatedAt: timestamptz("updated_at").notNull(),
 });
@@ -151,7 +155,8 @@ export const experienceEntries = pgTable("experience_entries", {
   title: text("title").notNull(),
   organization: text("organization").notNull(),
   field: text("field").notNull(),
-  // professional or internship; only professional entries count as years.
+  // professional, internship, volunteer, or project (experienceKinds); only professional
+  // entries count as years. Dates are "YYYY-MM", or "YYYY" when only the year is known.
   entryKind: text("entry_kind").notNull(),
   startDate: text("start_date").notNull(),
   endDate: text("end_date"),
@@ -164,6 +169,14 @@ export const educationEntries = pgTable("education_entries", {
   credential: text("credential").notNull(),
   field: text("field"),
   endDate: text("end_date"),
+});
+
+export const certifications = pgTable("certifications", {
+  ...factColumns(),
+  name: text("name").notNull(),
+  issuer: text("issuer"),
+  // "YYYY-MM" or "YYYY"; null when not given.
+  earnedDate: text("earned_date"),
 });
 
 export const projects = pgTable("projects", {

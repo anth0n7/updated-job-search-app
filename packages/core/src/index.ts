@@ -33,3 +33,15 @@ export {
   type EditRefusal,
   type EditResult,
 } from "./applications.ts";
+export { experienceYears, type YearsEntry } from "./experience-years.ts";
+export {
+  addFact,
+  deleteFact,
+  editFact,
+  getProfile,
+  hasProfile,
+  savePreferences,
+  setUpProfile,
+  type ProfileRefusal,
+  type ProfileResult,
+} from "./profiles.ts";

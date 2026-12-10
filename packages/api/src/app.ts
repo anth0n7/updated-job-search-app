@@ -10,7 +10,15 @@ import {
   deleteNote,
   editNote,
   editStageChange,
+  addFact,
+  deleteFact,
+  editFact,
   getApplication,
+  getProfile,
+  hasProfile,
+  savePreferences,
+  setUpProfile,
+  type ProfileResult,
   getJobDetails,
   listJobsFeed,
   listApplications,
@@ -30,7 +38,14 @@ import {
   addStageChangeRequest,
   editNoteRequest,
   editStageChangeRequest,
+  factInputs,
+  factKinds,
   jobListingsQuery,
+  preferencesInput,
+  setupProfileRequest,
+  type FactKind,
+  type ParsedFact,
+  type ProfileResponse,
   saveApplicationRequest,
   updateApplicationRequest,
   LIVE_MATCHES_PER_DEMO,
@@ -58,18 +73,24 @@ const CREATION_REFUSALS = {
   full: { error: "The demo is full right now. Try again later.", code: "demo_full" },
 } as const;
 
+const DEMO_LIMIT_REFUSAL = {
+  error: "Demo Accounts can't add more of these. Reset the demo to start over.",
+  code: "demo_limit",
+} as const;
+
+const PROFILE_REFUSALS = {
+  no_profile: { status: 409, body: { error: "Finish setting up your Profile first", code: "no_profile" } },
+  already_set_up: { status: 409, body: { error: "Your Profile is already set up", code: "already_set_up" } },
+  not_found: { status: 404, body: { error: "Not found" } },
+  limit: { status: 422, body: { error: "You can't add more of these", code: "profile_limit" } },
+} as const;
+
 const APPLICATION_NOT_FOUND = { error: "Application not found" };
 
 const EDIT_REFUSALS = {
   not_found: { status: 404, body: APPLICATION_NOT_FOUND },
   resume_not_found: { status: 400, body: { error: "Resume not found" } },
-  limit: {
-    status: 422,
-    body: {
-      error: "Demo Accounts can't add more of these. Reset the demo to start over.",
-      code: "demo_limit",
-    },
-  },
+  limit: { status: 422, body: DEMO_LIMIT_REFUSAL },
   future_date: { status: 400, body: { error: "A Stage change can't be dated in the future" } },
 } as const;
 
@@ -148,6 +169,7 @@ export function createApp({ db, clock, authSecret, google = null, logger = creat
             name: viewer.name,
             kind: viewer.kind,
             expiresAt: viewer.expiresAt?.toISOString() ?? null,
+            hasProfile: await hasProfile(db, viewer.userId),
           }
         : null,
       signInWithGoogle: google !== null,
@@ -376,6 +398,60 @@ export function createApp({ db, clock, authSecret, google = null, logger = creat
   api.delete("/applications/:id/notes/:noteId", requireViewer, async (req, res) => {
     const { id, noteId } = req.params;
     sendEdited(res, await deleteNote(db, viewerOf(res), String(id), String(noteId), clock.now()));
+  });
+
+  // Profile -------------------------------------------------------------------
+
+  // Answers with the Profile after an edit, or why the edit was refused.
+  const sendProfile = (res: Response, result: ProfileResult, status = 200) => {
+    if (result.ok) res.status(status).json(result.profile);
+    else res.status(PROFILE_REFUSALS[result.refusal].status).json(PROFILE_REFUSALS[result.refusal].body);
+  };
+  // The kind of fact named in the path, or null (answered 404).
+  const factKindOf = (kind: string, res: Response): FactKind | null => {
+    const found = factKinds.find((k) => k === kind);
+    if (!found) res.status(404).json({ error: "Not found" });
+    return found ?? null;
+  };
+
+  api.get("/profile", requireViewer, async (_req, res) => {
+    const body: ProfileResponse = { profile: await getProfile(db, viewerOf(res), clock.now()) };
+    res.json(body);
+  });
+
+  // Setup's Save Profile.
+  api.post("/profile", requireViewer, async (req, res) => {
+    const input = parse(setupProfileRequest, req.body, res);
+    if (!input) return;
+    sendProfile(res, await setUpProfile(db, viewerOf(res), input, clock.now()), 201);
+  });
+
+  api.put("/profile/preferences", requireViewer, async (req, res) => {
+    const input = parse(preferencesInput, req.body, res);
+    if (!input) return;
+    sendProfile(res, await savePreferences(db, viewerOf(res), input, clock.now()));
+  });
+
+  api.post("/profile/:kind", requireViewer, async (req, res) => {
+    const kind = factKindOf(String(req.params.kind), res);
+    if (!kind) return;
+    const entry = parse(factInputs[kind] as z.ZodType<ParsedFact<FactKind>>, req.body, res);
+    if (!entry) return;
+    sendProfile(res, await addFact(db, viewerOf(res), kind, entry, clock.now()), 201);
+  });
+
+  api.put("/profile/:kind/:id", requireViewer, async (req, res) => {
+    const kind = factKindOf(String(req.params.kind), res);
+    if (!kind) return;
+    const entry = parse(factInputs[kind] as z.ZodType<ParsedFact<FactKind>>, req.body, res);
+    if (!entry) return;
+    sendProfile(res, await editFact(db, viewerOf(res), kind, String(req.params.id), entry, clock.now()));
+  });
+
+  api.delete("/profile/:kind/:id", requireViewer, async (req, res) => {
+    const kind = factKindOf(String(req.params.kind), res);
+    if (!kind) return;
+    sendProfile(res, await deleteFact(db, viewerOf(res), kind, String(req.params.id), clock.now()));
   });
 
   api.use((_req, res) => {

@@ -53,7 +53,13 @@ describe("Sign in with Google", () => {
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe("/jobs");
     const session = await request(app()).get("/api/session").set("Cookie", cookieHeader(res));
-    expect(session.body.viewer).toEqual({ name: "Ada Lovelace", kind: "real", expiresAt: null });
+    // A new User, so the app opens setup.
+    expect(session.body.viewer).toEqual({
+      name: "Ada Lovelace",
+      kind: "real",
+      expiresAt: null,
+      hasProfile: false,
+    });
   });
 
   it("matches the invite ignoring capital letters, and records when it was used", async () => {
