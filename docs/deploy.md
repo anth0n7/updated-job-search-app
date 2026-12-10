@@ -95,8 +95,9 @@ Run each step from the repo root. The owner only approves the browser sign-ins.
    neither: they never offer Google sign-in.
 
    `ANTHROPIC_API_KEY` comes from the separate Anthropic organization (prepaid credits, auto-reload
-   off, $6 monthly limit; see #14). Add it once Haiku scoring ships (#22). Production gets its own
-   key; development uses a second key from the same organization in `.env`. Tests never need one.
+   off, $6 monthly limit; see #14). Without it, Match scoring shows as paused and production logs
+   `ai_scoring_not_configured`. `ANTHROPIC_DEMO_API_KEY` is optional: a key from a workspace with its
+   own $0.50 limit, used for Demo Accounts' live Matches. Production gets its own key; development uses a second key from the same organization in `.env`. Tests never need one.
 
    `VITE_LOGO_DEV_TOKEN` (Logo.dev's publishable key) is optional and public: it is built into the
    web bundle. Without it, job cards show letter tiles.
@@ -154,6 +155,8 @@ npm run accounts -- invites                      # list, with when each was used
 npm run accounts -- uninvite friend@example.com
 npm run accounts -- disable friend@example.com   # ends their sessions now and blocks sign-in
 npm run accounts -- enable friend@example.com
+npm run accounts -- ai-limit friend@example.com 2   # dollars of AI a month; new accounts get $1
+npm run accounts -- owner you@example.com           # the owner's account: $3 a month
 ```
 
 For production, point it at `ardua-prod` for one command:

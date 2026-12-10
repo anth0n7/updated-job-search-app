@@ -1,6 +1,7 @@
+import { MIN_FULL_DESCRIPTION_LENGTH } from "@ardua/shared";
 import { and, eq, or, sql } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
-import { jobListings } from "./db/schema.ts";
+import { jobListings, pastedDescriptions } from "./db/schema.ts";
 import type { Viewer } from "./viewer.ts";
 
 // Sample Job Listings are shared by every Demo Account, so their stored dates can't be
@@ -10,12 +11,13 @@ export const SAMPLE_DATES_ANCHOR = new Date("2026-01-01T00:00:00Z");
 
 // The Job Listings this viewer may see, as they should see them. Every query that reads
 // Job Listings for an account selects from this instead of the jobListings table, so it
-// can't forget either rule:
+// can't forget a rule:
 // - Who may see which: fetched ones are for everyone, hand-added ones only for the User
 //   who added them, and sample ones only for Demo Accounts, so real Users never see
 //   fictional companies.
 // - postedAt as the viewer sees it: a sample Job Listing is dated relative to the
 //   Demo Account's creation, so every Demo Account's copy looks freshly made.
+// - The full description the viewer pasted, when the Job Listing came without one.
 // Takes the database or a transaction.
 export function viewerJobListings(db: Pick<Database, "select">, viewer: Viewer) {
   const kinds = [
@@ -29,6 +31,10 @@ export function viewerJobListings(db: Pick<Database, "select">, viewer: Viewer) 
     then ${jobListings.postedAt} + ${shiftMs} * interval '1 millisecond'
     else ${jobListings.postedAt} end`.mapWith(jobListings.postedAt);
 
+  const description = sql<string | null>`case
+    when length(trim(${jobListings.description})) >= ${MIN_FULL_DESCRIPTION_LENGTH} then ${jobListings.description}
+    else coalesce(${pastedDescriptions.description}, ${jobListings.description}) end`;
+
   return db
     .select({
       id: jobListings.id,
@@ -39,10 +45,14 @@ export function viewerJobListings(db: Pick<Database, "select">, viewer: Viewer) 
       locationText: jobListings.locationText,
       workMode: jobListings.workMode,
       salaryText: jobListings.salaryText,
-      description: jobListings.description,
+      description: description.as("description"),
       postedAt: postedAt.as("posted_at"),
     })
     .from(jobListings)
+    .leftJoin(
+      pastedDescriptions,
+      and(eq(pastedDescriptions.jobListingId, jobListings.id), eq(pastedDescriptions.userId, viewer.userId)),
+    )
     .where(or(...kinds))
     .as("viewer_job_listings");
 }

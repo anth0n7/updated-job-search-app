@@ -1,4 +1,9 @@
 import {
+  aiUsageThisMonth,
+  createAiGateway,
+  pasteDescription,
+  scoreJobListing,
+  type AnthropicClients,
   claimDemoCreation,
   copyDemoSeed,
   createLogger,
@@ -41,6 +46,7 @@ import {
   factInputs,
   factKinds,
   jobListingsQuery,
+  pasteDescriptionRequest,
   preferencesInput,
   setupProfileRequest,
   type FactKind,
@@ -49,6 +55,8 @@ import {
   saveApplicationRequest,
   updateApplicationRequest,
   LIVE_MATCHES_PER_DEMO,
+  type AiUsageResponse,
+  type ScoreResponse,
   type ApplicationsResponse,
   type DeleteApplicationResponse,
   type DemoStatusResponse,
@@ -87,6 +95,14 @@ const PROFILE_REFUSALS = {
 
 const APPLICATION_NOT_FOUND = { error: "Application not found" };
 
+const JOB_LISTING_NOT_FOUND = { error: "Job Listing not found" };
+
+const PASTE_REFUSALS = {
+  not_found: { status: 404, body: JOB_LISTING_NOT_FOUND },
+  not_in_demo: { status: 403, body: { error: "Demo Accounts can't paste a description" } },
+  has_description: { status: 409, body: { error: "This Job Listing already has a full description" } },
+} as const;
+
 const EDIT_REFUSALS = {
   not_found: { status: 404, body: APPLICATION_NOT_FOUND },
   resume_not_found: { status: 400, body: { error: "Resume not found" } },
@@ -116,6 +132,8 @@ export interface AppDeps {
   authSecret: string;
   // Google sign-in's OAuth client; null hides Google sign-in (pull-request previews).
   google?: GoogleClient | null;
+  // Anthropic, for scoring Matches; null (no key) shows "AI scoring is paused".
+  anthropic?: AnthropicClients | null;
   logger?: Logger;
 }
 
@@ -139,8 +157,16 @@ export function signInRedirect(location: string): string {
   return `/#${fragment.toString()}`;
 }
 
-export function createApp({ db, clock, authSecret, google = null, logger = createLogger() }: AppDeps) {
+export function createApp({
+  db,
+  clock,
+  authSecret,
+  google = null,
+  anthropic = null,
+  logger = createLogger(),
+}: AppDeps) {
   const auth = createAuth({ db, clock, secret: authSecret, google });
+  const ai = createAiGateway({ db, clock, clients: anthropic, logger });
   const hashAddress = createAddressHasher(authSecret);
   const app = express();
   app.disable("x-powered-by");
@@ -297,10 +323,44 @@ export function createApp({ db, clock, authSecret, google = null, logger = creat
     // One path segment, so always a string.
     const details = await getJobDetails(db, viewerOf(res), String(req.params.id));
     if (!details) {
-      res.status(404).json({ error: "Job Listing not found" });
+      res.status(404).json(JOB_LISTING_NOT_FOUND);
       return;
     }
     res.json(details);
+  });
+
+  // Opening an unscored Job Listing, or a visitor's Score this job. Being unable to score is an
+  // ordinary answer, with the reason.
+  api.post("/job-listings/:id/score", requireViewer, async (req, res) => {
+    const ipHash = hashAddress(clientAddress(req));
+    const scored = await scoreJobListing({ db, ai, clock }, viewerOf(res), String(req.params.id), ipHash);
+    if (!scored.ok) {
+      if (scored.refusal === "not_found") res.status(404).json(JOB_LISTING_NOT_FOUND);
+      else res.status(PROFILE_REFUSALS.no_profile.status).json(PROFILE_REFUSALS.no_profile.body);
+      return;
+    }
+    const body: ScoreResponse = { jobListing: scored.jobListing, refusal: scored.refusal };
+    res.json(body);
+  });
+
+  api.put("/job-listings/:id/description", requireViewer, async (req, res) => {
+    const input = parse(pasteDescriptionRequest, req.body, res);
+    if (!input) return;
+    const pasted = await pasteDescription(
+      db,
+      viewerOf(res),
+      String(req.params.id),
+      input.description,
+      clock.now(),
+    );
+    if (pasted.ok) res.json(pasted.jobListing);
+    else res.status(PASTE_REFUSALS[pasted.refusal].status).json(PASTE_REFUSALS[pasted.refusal].body);
+  });
+
+  api.get("/ai-usage", requireViewer, async (_req, res) => {
+    const usage = await aiUsageThisMonth(db, viewerOf(res).userId, clock.now());
+    const body: AiUsageResponse = { ...usage, resetsAt: usage.resetsAt.toISOString() };
+    res.json(body);
   });
 
   // Applications --------------------------------------------------------------
@@ -317,7 +377,7 @@ export function createApp({ db, clock, authSecret, google = null, logger = creat
     if (!input) return;
     const saved = await saveApplication(db, viewerOf(res), input.jobListingId, clock.now());
     if (!saved.ok && saved.refusal === "not_found") {
-      res.status(404).json({ error: "Job Listing not found" });
+      res.status(404).json(JOB_LISTING_NOT_FOUND);
       return;
     }
     sendEdited(res, saved, saved.created ? 201 : 200);

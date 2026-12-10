@@ -1,16 +1,8 @@
-import type {
-  Checklist,
-  ChecklistRequirement,
-  JobCard,
-  JobDetails,
-  MatchLabel,
-  MatchRequirement,
-  Verdict,
-  WarningTag,
-} from "@ardua/shared";
+import type { Checklist, JobCard, JobDetails, MatchLabel, MatchRequirement, WarningTag } from "@ardua/shared";
 import { sql } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
 import { matches } from "./db/schema.ts";
+import { countsTowardLabel, judgedVerdict } from "./label-rules.ts";
 
 // What a Match means, in one place: how one is saved, and how it reads on a job card and
 // in the job details panel's Match tab. Code that scores a Match hands its checklist to
@@ -58,18 +50,6 @@ function sortColumns(checklist: Checklist) {
     // The checklist found a conflict with the Profile: Probably not for you.
     hasConflict: checklist.location === "conflict",
   };
-}
-
-// The verdict code acts on. A quote that couldn't be verified is unknown, whatever
-// the AI said, so it never counts for or against the User.
-function judgedVerdict(r: ChecklistRequirement): Verdict {
-  return r.verified ? r.verdict : "unknown";
-}
-
-// Whether a requirement counts toward the label. Soft traits and nice-to-haves are
-// shown, never counted.
-function countsTowardLabel(r: Pick<ChecklistRequirement, "mustHave" | "kind">): boolean {
-  return r.mustHave && r.kind !== "soft";
 }
 
 // The warning tags a Match shows on its card and in the Match tab.

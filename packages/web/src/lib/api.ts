@@ -1,10 +1,12 @@
 import {
+  aiUsageResponse,
   applicationDetails,
   applicationsResponse,
   deleteApplicationResponse,
   demoStatusResponse,
   signOutResponse,
   jobDetails,
+  scoreResponse,
   jobListingsResponse,
   profile,
   profileResponse,
@@ -101,6 +103,56 @@ export function useStartDemo() {
 // One Job Listing and the viewer's Match, for the job details panel.
 export function useJobDetails(id: string) {
   return useQuery({ queryKey: ["job-listings", "details", id], queryFn: () => fetchJobDetails(id) });
+}
+
+// Scores an unscored Job Listing: on its own once `auto` is true, or when `refetch` is called. A
+// query, so leaving and coming back while it runs doesn't ask (and pay) twice; its answer, such as
+// "Not scored yet", is kept a few minutes rather than asked for again.
+export function useScoreJobListing(id: string, auto: boolean) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: ["match-score", id],
+    queryFn: async () => {
+      const path = `/api/job-listings/${encodeURIComponent(id)}/score`;
+      const scored = scoreResponse.parse(await request(path, { method: "POST" }));
+      void queryClient.invalidateQueries({ queryKey: ["demo-status"] });
+      void queryClient.invalidateQueries({ queryKey: ["ai-usage"] });
+      if (!scored.refusal) {
+        queryClient.setQueryData(["job-listings", "details", id], scored.jobListing);
+        void queryClient.invalidateQueries({ queryKey: ["job-listings"] });
+        void queryClient.invalidateQueries({ queryKey: ["applications"] });
+      }
+      return scored;
+    },
+    enabled: auto,
+    retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+// "Paste full description", for a Job Listing that came without one.
+export function usePasteDescription(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (description: string) =>
+      jobDetails.parse(
+        await request(
+          `/api/job-listings/${encodeURIComponent(id)}/description`,
+          sendJson("PUT", { description }),
+        ),
+      ),
+    onSuccess: (saved) => queryClient.setQueryData(["job-listings", "details", id], saved),
+  });
+}
+
+// This month's AI usage against the User's limit.
+export function useAiUsage() {
+  return useQuery({
+    queryKey: ["ai-usage"],
+    queryFn: async () => aiUsageResponse.parse(await request("/api/ai-usage")),
+  });
 }
 
 // When the Demo Account ends and how many live Matches it has left.

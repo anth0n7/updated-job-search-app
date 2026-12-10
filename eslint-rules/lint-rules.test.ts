@@ -79,7 +79,7 @@ describe("text people see uses GLOSSARY.md words", () => {
 
 describe("each package declares the packages it imports", () => {
   it.each([
-    ["packages/core/src/new.ts", 'import { z } from "zod";'],
+    ["packages/core/src/new.ts", 'import { Router } from "express";'],
     ["packages/web/src/new.ts", 'import * as z from "zod/mini";'],
     ["packages/api/src/new.ts", 'import { useState } from "react";'],
   ])("refuses an import its own package.json doesn't list, in %s: %s", async (file, code) => {

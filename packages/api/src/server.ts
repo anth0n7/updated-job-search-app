@@ -1,5 +1,12 @@
 // Local development server. On Vercel the app runs through /api/index.ts instead.
-import { connectDatabase, createLogger, loadLocalEnv, requireEnv, systemClock } from "@ardua/core";
+import {
+  anthropicFromEnv,
+  connectDatabase,
+  createLogger,
+  loadLocalEnv,
+  requireEnv,
+  systemClock,
+} from "@ardua/core";
 import { createApp } from "./app.ts";
 import { googleFromEnv } from "./auth.ts";
 
@@ -13,6 +20,7 @@ createApp({
   clock: systemClock,
   authSecret: requireEnv("BETTER_AUTH_SECRET"),
   google: googleFromEnv(),
+  anthropic: anthropicFromEnv(),
   logger,
 }).listen(port, () => {
   logger.info("api_listening", { port });

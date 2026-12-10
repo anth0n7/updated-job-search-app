@@ -28,12 +28,23 @@ export type StartDemoResponse = z.infer<typeof startDemoResponse>;
 // Live Matches each Demo Account may run. Reset demo doesn't refill them.
 export const LIVE_MATCHES_PER_DEMO = 5;
 
+// Live Matches per client address per day, across its Demo Accounts.
+export const LIVE_MATCHES_PER_ADDRESS_PER_DAY = 10;
+
 export const demoStatusResponse = z.object({
   expiresAt: z.iso.datetime(),
   liveMatchesLeft: z.number().int(),
   liveMatchesPerDemo: z.number().int(),
 });
 export type DemoStatusResponse = z.infer<typeof demoStatusResponse>;
+
+// GET /api/ai-usage: this calendar month's AI spending (UTC), in millionths of a dollar.
+export const aiUsageResponse = z.object({
+  usedMicroUsd: z.number().int(),
+  limitMicroUsd: z.number().int(),
+  resetsAt: z.iso.datetime(),
+});
+export type AiUsageResponse = z.infer<typeof aiUsageResponse>;
 
 // Why a Google sign-in was refused. The API sends the browser back to the landing page with
 // `#sign-in-error=<reason>` (and `&email=<address>` for invite_only), which never reaches a server log.

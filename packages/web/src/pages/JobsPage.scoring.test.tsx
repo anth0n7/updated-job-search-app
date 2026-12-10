@@ -1,0 +1,159 @@
+import type { ScoreRefusal } from "@ardua/shared";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ThemeProvider } from "@/lib/theme";
+import { createFakeApi, jobCard, sampleProfile, type FakeJob } from "@/testing/fake-api";
+import { JobsPage } from "./JobsPage";
+import { SettingsPage } from "./PlaceholderPages";
+
+type Options = Omit<Parameters<typeof createFakeApi>[0], "jobs">;
+
+function show(page: "/jobs?job=a" | "/settings") {
+  const client = new QueryClient();
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[page]}>
+        <ThemeProvider>{page === "/settings" ? <SettingsPage /> : <JobsPage />}</ThemeProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+// Opens the details of one unscored Job Listing.
+function openJob(unscored: FakeJob["unscored"], options: Options = {}) {
+  const api = createFakeApi({
+    jobs: [{ card: jobCard("a", "Ward Nurse"), unscored }],
+    profile: sampleProfile(),
+    ...options,
+  });
+  show("/jobs?job=a");
+  return { api, user: userEvent.setup() };
+}
+const READY = { reason: "ready", detail: null } as const;
+const panel = async () => within(await screen.findByRole("complementary", { name: "Job details" }));
+const SCORE = { method: "POST", path: "/api/job-listings/a/score", body: undefined };
+
+// jsdom has no matchMedia, which the theme reads to follow the system.
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("opening an unscored Job Listing", () => {
+  it("scores it on the spot and shows the Match", async () => {
+    const { api } = openJob(READY, { viewerKind: "real" });
+    expect(await (await panel()).findByText("Why Ward Nurse is good.")).toBeTruthy();
+    expect(api.writes).toEqual([SCORE]);
+  });
+
+  it.each<[ScoreRefusal, string]>([
+    ["capped", "Not scored yet"],
+    ["paused", "AI scoring is paused"],
+  ])("says why it wasn't scored, and doesn't keep asking: %s", async (refusal, message) => {
+    const { api, user } = openJob(READY, { viewerKind: "real", scoring: [refusal] });
+    expect(await (await panel()).findByText(message)).toBeTruthy();
+    expect((await panel()).getByText("About the Ward Nurse role.")).toBeTruthy();
+    await user.click((await panel()).getByRole("button", { name: "Close" }));
+    await user.click(await screen.findByRole("button", { name: /Ward Nurse at/ }));
+    expect(await (await panel()).findByText(message)).toBeTruthy();
+    expect(api.writes).toEqual([SCORE]);
+  });
+
+  it.each(["failed", "error"] as const)("offers to try again when scoring fails: %s", async (outcome) => {
+    const { user } = openJob(READY, { viewerKind: "real", scoring: [outcome] });
+    await user.click(await (await panel()).findByRole("button", { name: "Try again" }));
+    expect(await (await panel()).findByText("Why Ward Nurse is good.")).toBeTruthy();
+  });
+
+  it("says which Profile filter ruled it out, without scoring", async () => {
+    const { api } = openJob({ reason: "outside_profile", detail: "It's remote." }, { viewerKind: "real" });
+    expect(await (await panel()).findByText("Outside your Profile")).toBeTruthy();
+    expect((await panel()).getByText("It's remote.")).toBeTruthy();
+    expect(api.writes).toEqual([]);
+  });
+});
+
+describe("Paste full description", () => {
+  const NO_DETAIL = { reason: "not_enough_detail", detail: null } as const;
+
+  it("saves the pasted text, then scores it", async () => {
+    const { api, user } = openJob(NO_DETAIL, { viewerKind: "real" });
+    expect(await (await panel()).findByText("Not enough detail to match")).toBeTruthy();
+    await user.click((await panel()).getByRole("button", { name: "Paste full description" }));
+    const field = (await panel()).getByRole("textbox", { name: "Full description" });
+
+    await user.click(field);
+    await user.paste("Too short");
+    expect((await panel()).getByRole("button", { name: "Save and get a Match" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    await user.clear(field);
+    const text = "We need a nurse. ".repeat(20).trim();
+    await user.paste(text);
+    await user.click((await panel()).getByRole("button", { name: "Save and get a Match" }));
+
+    expect(await (await panel()).findByText("Why Ward Nurse is good.")).toBeTruthy();
+    expect(api.writes).toEqual([
+      { method: "PUT", path: "/api/job-listings/a/description", body: { description: text } },
+      SCORE,
+    ]);
+  });
+
+  it("is off in the demo", async () => {
+    openJob(NO_DETAIL);
+    const button = await (await panel()).findByRole("button", { name: "Paste full description" });
+    await vi.waitFor(() => expect(button).toHaveProperty("disabled", true));
+  });
+});
+
+describe("Score this job in the demo", () => {
+  it("waits to be asked, showing the live Matches left", async () => {
+    const { api, user } = openJob(READY, { liveMatchesLeft: 3 });
+    expect(await (await panel()).findByText(/You have 3 of 5 left/)).toBeTruthy();
+    expect(api.writes).toEqual([]);
+    await user.click((await panel()).getByRole("button", { name: "Score this job" }));
+    expect(await (await panel()).findByText("Why Ward Nurse is good.")).toBeTruthy();
+    expect(api.writes).toEqual([SCORE]);
+  });
+
+  it("is gone once they're used up", async () => {
+    openJob(READY, { liveMatchesLeft: 0 });
+    expect(await (await panel()).findByText("No live Matches left")).toBeTruthy();
+    expect((await panel()).queryByRole("button", { name: "Score this job" })).toBeNull();
+  });
+
+  it("says when the visitor's network has none left today", async () => {
+    const { user } = openJob(READY, { scoring: ["demo_address_limit"] });
+    await user.click(await (await panel()).findByRole("button", { name: "Score this job" }));
+    expect(await (await panel()).findByText("No live Matches left today")).toBeTruthy();
+  });
+});
+
+describe("AI usage in Settings", () => {
+  it("shows a User this month's usage against their limit", async () => {
+    createFakeApi({
+      jobs: [],
+      viewerKind: "real",
+      aiUsage: { usedMicroUsd: 250_000, limitMicroUsd: 1_000_000, resetsAt: "2027-01-01T00:00:00.000Z" },
+    });
+    show("/settings");
+    const section = await screen.findByRole("region", { name: "AI usage this month" });
+    await vi.waitFor(() =>
+      expect(section.textContent).toContain("$0.25 of $1.00 used. Starts again on January 1."),
+    );
+  });
+
+  it("shows a visitor their live Matches", async () => {
+    createFakeApi({ jobs: [], liveMatchesLeft: 2 });
+    show("/settings");
+    const section = await screen.findByRole("region", { name: "Live Matches" });
+    await vi.waitFor(() => expect(section.textContent).toContain("2 of 5 left"));
+  });
+});

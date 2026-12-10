@@ -59,6 +59,22 @@ export const matchRequirement = z.object({
 });
 export type MatchRequirement = z.infer<typeof matchRequirement>;
 
+// A description shorter than this (or none) isn't enough to score: "Not enough detail to match".
+export const MIN_FULL_DESCRIPTION_LENGTH = 200;
+export const MAX_DESCRIPTION_LENGTH = 20_000;
+
+// PUT /api/job-listings/:id/description: "Paste full description".
+export const pasteDescriptionRequest = z.object({
+  description: z.string().trim().min(MIN_FULL_DESCRIPTION_LENGTH).max(MAX_DESCRIPTION_LENGTH),
+});
+
+// Why a Job Listing has no Match.
+// - ready: nothing stands in the way; scoring it makes one.
+// - not_enough_detail: it has no full description.
+// - outside_profile: a Profile filter rules it out (`unscored.detail` says which).
+// - not_in_demo: a Demo Account only scores fetched Job Listings.
+export const unscoredReasons = ["ready", "not_enough_detail", "outside_profile", "not_in_demo"] as const;
+
 // The job details panel: a Job Listing and, when it has one, the viewer's Match explained.
 export const jobDetails = jobCard.omit({ match: true }).extend({
   description: z.string().nullable(),
@@ -79,5 +95,22 @@ export const jobDetails = jobCard.omit({ match: true }).extend({
       requirements: z.array(matchRequirement),
     })
     .nullable(),
+  // Set exactly when match is null.
+  unscored: z.object({ reason: z.enum(unscoredReasons), detail: z.string().nullable() }).nullable(),
 });
 export type JobDetails = z.infer<typeof jobDetails>;
+
+// Why a Job Listing that could be scored wasn't.
+// - capped: the User's monthly AI limit ("Not scored yet").
+// - paused: the app's AI limit or credits have run out ("AI scoring is paused").
+// - demo_used_up: this Demo Account's live Matches. demo_address_limit: its network's for the day.
+// - failed: the AI gave no usable answer; trying again may work.
+export const scoreRefusals = ["capped", "paused", "demo_used_up", "demo_address_limit", "failed"] as const;
+export type ScoreRefusal = (typeof scoreRefusals)[number];
+
+// POST /api/job-listings/:id/score: the Job Listing as it now stands, with its Match if it has one.
+export const scoreResponse = z.object({
+  jobListing: jobDetails,
+  refusal: z.enum(scoreRefusals).nullable(),
+});
+export type ScoreResponse = z.infer<typeof scoreResponse>;

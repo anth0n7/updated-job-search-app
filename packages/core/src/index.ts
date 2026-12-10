@@ -10,9 +10,18 @@ export {
   deleteOldDemoIpCounts,
   DEMO_LIFETIME_MS,
   DEMO_USER_NAME,
-  liveMatchesLeft,
   resetDemoAccount,
 } from "./demo-accounts.ts";
+export {
+  aiUsageThisMonth,
+  anthropicFromEnv,
+  createAiGateway,
+  liveMatchesLeft,
+  type AiGateway,
+  type AnthropicClient,
+  type AnthropicClients,
+} from "./ai-gateway.ts";
+export { pasteDescription, scoreJobListing } from "./match-scorer.ts";
 export { getJobDetails, listJobsFeed } from "./job-listings.ts";
 export { createLogger, type Logger, type LoggerOptions } from "./log.ts";
 export { loadLocalEnv, requireEnv } from "./env.ts";

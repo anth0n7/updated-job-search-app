@@ -2,6 +2,7 @@
 // a save or a Stage change shows up in the next read, and records every write.
 import type {
   AccountKind,
+  AiUsageResponse,
   ApplicationDetails,
   ApplicationRow,
   ApplicationsResponse,
@@ -10,6 +11,8 @@ import type {
   JobDetails,
   JobListingsResponse,
   Profile,
+  ScoreRefusal,
+  ScoreResponse,
   Stage,
   ViewerResponse,
 } from "@ardua/shared";
@@ -19,6 +22,8 @@ import { vi } from "vitest";
 export interface FakeJob {
   card: JobCard;
   handAdded?: boolean;
+  // Why it has no Match. Given, it starts unscored; scoring or pasting a description clears it.
+  unscored?: JobDetails["unscored"];
 }
 
 export interface FakeApplication {
@@ -124,6 +129,9 @@ export function createFakeApi({
   profile = viewerKind === "demo" ? sampleProfile() : null,
   // Answers every Profile edit with this status and message instead (a refusal).
   refuseProfileEdits,
+  scoring = [],
+  liveMatchesLeft = 5,
+  aiUsage = { usedMicroUsd: 0, limitMicroUsd: 1_000_000, resetsAt: "2027-01-01T00:00:00.000Z" },
 }: {
   jobs: FakeJob[];
   applications?: FakeApplication[];
@@ -133,6 +141,10 @@ export function createFakeApi({
   // The viewer's Profile; null before setup. Edits change it.
   profile?: Profile | null;
   refuseProfileEdits?: { status: number; error: string };
+  // What each request to score does, in order: a refusal, a server error, or (by default) a Match.
+  scoring?: (ScoreRefusal | "error" | "match")[];
+  liveMatchesLeft?: number;
+  aiUsage?: AiUsageResponse;
 }) {
   const state = { jobs: [...jobs], applications: [...applications], viewerKind, profile };
   const writes: Write[] = [];
@@ -159,6 +171,33 @@ export function createFakeApi({
 
   const card = (j: FakeJob): JobCard => ({ ...j.card, applicationStage: appFor(j.card.id)?.stage ?? null });
 
+  const jobDetails = (j: FakeJob): JobDetails => {
+    const { match, ...rest } = card(j);
+    const unscored =
+      j.unscored !== undefined
+        ? j.unscored
+        : j.handAdded
+          ? { reason: "not_in_demo" as const, detail: null }
+          : null;
+    return {
+      ...rest,
+      description: `About the ${j.card.title} role.`,
+      handAdded: !!j.handAdded,
+      applicationId: appFor(j.card.id)?.id ?? null,
+      unscored,
+      match: unscored
+        ? null
+        : {
+            ...match,
+            isLoose: false,
+            summary: `Why ${j.card.title} is ${match.label}.`,
+            locationQuote: "Remote (US)",
+            counts: { met: 0, partial: 0, notMet: 0, unknown: 0 },
+            requirements: [],
+          },
+    };
+  };
+
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   const notFound = () => json({ error: "Not found" }, 404);
 
@@ -179,7 +218,7 @@ export function createFakeApi({
     if (path === "/api/demo" && method === "GET") {
       const res: DemoStatusResponse = {
         expiresAt: "2026-12-02T12:00:00.000Z",
-        liveMatchesLeft: 5,
+        liveMatchesLeft,
         liveMatchesPerDemo: 5,
       };
       return json(res);
@@ -193,28 +232,30 @@ export function createFakeApi({
       };
       return json(res);
     }
+    if (path === "/api/ai-usage") return json(aiUsage);
+    const scoreMatch = path.match(/^\/api\/job-listings\/([^/]+)\/score$/);
+    if (scoreMatch) {
+      const outcome = scoring.shift() ?? "match";
+      if (outcome === "error") return json({ error: "Something went wrong" }, 500);
+      const j = job(scoreMatch[1]!)!;
+      if (outcome === "match") {
+        j.unscored = null;
+        if (state.viewerKind === "demo") liveMatchesLeft--;
+      }
+      const res: ScoreResponse = { jobListing: jobDetails(j), refusal: outcome === "match" ? null : outcome };
+      return json(res);
+    }
+    const pasteMatch = path.match(/^\/api\/job-listings\/([^/]+)\/description$/);
+    if (pasteMatch) {
+      const j = job(pasteMatch[1]!)!;
+      j.unscored = { reason: "ready", detail: null };
+      return json(jobDetails(j));
+    }
     const jobMatch = path.match(/^\/api\/job-listings\/([^/]+)$/);
     if (jobMatch) {
       const j = job(jobMatch[1]!);
       if (!j) return notFound();
-      const { match, ...rest } = card(j);
-      const res: JobDetails = {
-        ...rest,
-        description: `About the ${j.card.title} role.`,
-        handAdded: !!j.handAdded,
-        applicationId: appFor(j.card.id)?.id ?? null,
-        match: j.handAdded
-          ? null
-          : {
-              ...match,
-              isLoose: false,
-              summary: `Why ${j.card.title} is ${match.label}.`,
-              locationQuote: "Remote (US)",
-              counts: { met: 0, partial: 0, notMet: 0, unknown: 0 },
-              requirements: [],
-            },
-      };
-      return json(res);
+      return json(jobDetails(j));
     }
     if (path === "/api/applications" && method === "GET") {
       const rows: ApplicationRow[] = state.applications.map((a) => {

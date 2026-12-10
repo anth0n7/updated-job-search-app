@@ -159,3 +159,83 @@ test("Profile views", async ({ page }) => {
   await shoot(page, "profile-phone");
   await shootElement(skills, "profile-skills-phone");
 });
+
+// The screenshot server has no AI, so these views change its replies instead.
+test("Match scoring views", async ({ page }) => {
+  let unscored: object = { reason: "ready", detail: null };
+  let refusal = "paused";
+  let asReal = false;
+  await page.route(/\/api\/job-listings\/[^/?]+$/, async (route) => {
+    const response = await route.fetch();
+    const job = { ...(await response.json()), match: null, unscored };
+    await route.fulfill({ response, json: job });
+  });
+  await page.route(/\/api\/job-listings\/[^/]+\/score$/, async (route) => {
+    const id = route.request().url().split("/").at(-2);
+    const url = new URL(`/api/job-listings/${id}`, page.url()).href;
+    const details = await page.request.get(url);
+    const jobListing = { ...(await details.json()), match: null, unscored };
+    await route.fulfill({ json: { jobListing, refusal } });
+  });
+  await page.route("**/api/session", async (route) => {
+    const response = await route.fetch();
+    if (!asReal) return route.fulfill({ response });
+    const session = await response.json();
+    const viewer = { ...session.viewer, kind: "real", expiresAt: null };
+    await route.fulfill({ response, json: { ...session, viewer } });
+  });
+  await page.route("**/api/ai-usage", (route) =>
+    route.fulfill({
+      json: { usedMicroUsd: 420_000, limitMicroUsd: 1_000_000, resetsAt: "2027-01-01T00:00:00.000Z" },
+    }),
+  );
+
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  await page.getByRole("button", { name: "Software Developer at Granite Ridge Consulting" }).click();
+  const panel = page.getByRole("complementary", { name: "Job details" });
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    await expect(panel.getByRole("button", { name: "Score this job" })).toBeEnabled();
+    await shoot(page, `score-this-job-${theme}`);
+  }
+
+  asReal = true;
+  const shots = [
+    {
+      slug: "not-enough-detail",
+      unscored: { reason: "not_enough_detail", detail: null },
+      says: "Not enough",
+    },
+    {
+      slug: "outside-profile",
+      unscored: { reason: "outside_profile", detail: "It's a senior role." },
+      says: "Outside your Profile",
+    },
+    { slug: "paused", refusal: "paused", says: "AI scoring is paused" },
+    { slug: "capped", refusal: "capped", says: "Not scored yet" },
+    { slug: "failed", refusal: "failed", says: "Try again" },
+  ];
+  for (const shot of shots) {
+    unscored = shot.unscored ?? { reason: "ready", detail: null };
+    refusal = shot.refusal ?? "paused";
+    await page.reload();
+    await expect(panel).toContainText(shot.says);
+    await shootElement(panel, `match-${shot.slug}`);
+  }
+
+  unscored = shots[0]!.unscored!;
+  await page.reload();
+  await panel.getByRole("button", { name: "Paste full description" }).click();
+  await shootElement(panel, "match-paste-description");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shoot(page, "match-paste-description-phone");
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await page.goto("/settings");
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    await expect(page.getByRole("region", { name: "AI usage this month" })).toContainText("$0.42");
+    await shoot(page, `settings-ai-usage-${theme}`);
+  }
+});

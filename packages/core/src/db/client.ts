@@ -4,6 +4,9 @@ import * as schema from "./schema.ts";
 
 export type Database = ReturnType<typeof drizzle<typeof schema>>;
 
+// A transaction on it.
+export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
 export interface DatabaseConnection {
   db: Database;
   pool: pg.Pool;

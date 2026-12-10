@@ -1,8 +1,6 @@
-import { LIVE_MATCHES_PER_DEMO } from "@ardua/shared";
-import { and, count, eq, gt, lt, lte, ne, sql } from "drizzle-orm";
+import { and, count, eq, gt, lt, lte, sql } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
 import {
-  aiUsage,
   applicationNotes,
   applications,
   demoIpCounts,
@@ -11,6 +9,7 @@ import {
   experienceEntries,
   jobListings,
   matches,
+  pastedDescriptions,
   profiles,
   projects,
   resumes,
@@ -179,6 +178,7 @@ async function seedPersonalRows(tx: Tx, userId: string, now: Date): Promise<void
 export const DEMO_RESET_COLUMNS = [
   applications.userId,
   matches.userId,
+  pastedDescriptions.userId,
   jobListings.ownerUserId,
   savedSearches.userId,
   skills.userId,
@@ -201,18 +201,6 @@ export async function resetDemoAccount(db: Database, viewer: Viewer): Promise<vo
     }
     await seedPersonalRows(tx, userId, viewer.createdAt);
   });
-}
-
-// Live Matches this Demo Account can still run. Reserved and settled calls count;
-// released ones never ran.
-export async function liveMatchesLeft(db: Database, userId: string): Promise<number> {
-  const [used] = await db
-    .select({ n: count() })
-    .from(aiUsage)
-    .where(
-      and(eq(aiUsage.userId, userId), eq(aiUsage.purpose, "demo_live_match"), ne(aiUsage.status, "released")),
-    );
-  return Math.max(0, LIVE_MATCHES_PER_DEMO - used!.n);
 }
 
 // Removes a Demo Account whose seed copy failed, so no half-made account is left.
@@ -249,7 +237,13 @@ export async function claimDemoCreation(db: Database, ipHash: string, now: Date)
     const [fromAddress] = await tx
       .select({ n: count() })
       .from(demoIpCounts)
-      .where(and(eq(demoIpCounts.ipHash, ipHash), gt(demoIpCounts.at, hourAgo)));
+      .where(
+        and(
+          eq(demoIpCounts.ipHash, ipHash),
+          eq(demoIpCounts.use, "demo_creation"),
+          gt(demoIpCounts.at, hourAgo),
+        ),
+      );
     if (fromAddress!.n >= DEMO_CREATION_LIMITS.perAddressPerHour) return "address_limit";
     await tx.insert(demoIpCounts).values({ ipHash, at: now });
     return "allowed";

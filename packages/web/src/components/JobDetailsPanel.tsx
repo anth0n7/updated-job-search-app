@@ -21,13 +21,14 @@ import {
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useJobDetails, useSaveApplication, useViewer } from "@/lib/api";
+import { useJobDetails, useSaveApplication } from "@/lib/api";
 import { postedAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { ApplicationTab } from "./ApplicationTab";
 import { CompanyLogo } from "./CompanyLogo";
 import { placeLine, STAGES, WarningTags } from "./JobCard";
 import { SignalLabel } from "./SignalLabel";
+import { UnscoredJob } from "./UnscoredJob";
 
 const KINDS: Record<MatchRequirement["kind"], string> = {
   skill: "Skill",
@@ -104,13 +105,11 @@ function RequirementRow({ r }: { r: MatchRequirement }) {
 
 function MatchTab({ job }: { job: JobDetails }) {
   const { match } = job;
-  const { data: viewer } = useViewer();
   if (!match) {
     return (
-      <div className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-        {job.handAdded && viewer?.kind === "demo"
-          ? "Not scored in the demo. Job Listings you add by hand get a Match in a real account."
-          : "This Job Listing hasn't been scored for you yet."}
+      <div className="space-y-6">
+        <UnscoredJob key={job.id} job={job} />
+        <Description text={job.description} />
       </div>
     );
   }
@@ -189,17 +188,20 @@ function MatchTab({ job }: { job: JobDetails }) {
         </section>
       ) : null}
 
-      {job.description ? (
-        <section>
-          <h3 className="mb-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-            Description
-          </h3>
-          <p className="text-[13.5px] leading-relaxed whitespace-pre-line text-foreground/85">
-            {job.description}
-          </p>
-        </section>
-      ) : null}
+      <Description text={job.description} />
     </div>
+  );
+}
+
+function Description({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <section>
+      <h3 className="mb-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+        Description
+      </h3>
+      <p className="text-[13.5px] leading-relaxed whitespace-pre-line text-foreground/85">{text}</p>
+    </section>
   );
 }
 
