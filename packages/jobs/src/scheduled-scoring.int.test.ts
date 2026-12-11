@@ -265,6 +265,26 @@ describe("what gets scored", () => {
     expect(askedIn()).toEqual(["Phlebotomist", "Nurses, Registered (Night)", "Registered Nurse II"]);
   });
 
+  it("goes by the other Saved Searches when one takes too long to look through", async () => {
+    const search = (name: string, keywords: string) =>
+      testDb.db
+        .insert(savedSearches)
+        .values({ userId, name, keywords, places: [], workModes: [], createdAt: clock.now() });
+    await search("Blood", "phlebotomist");
+    // Words that can't be looked up in the index of words: each letter has an accent mark of its own,
+    // which no letter is written with. Reading 30 long descriptions for them takes over 3 seconds.
+    const marked = Array.from({ length: 66 }, (_, i) => `${"qxz"[i % 3]}\u0303`);
+    await search("Slow", marked.join(","));
+    const long = "We need a nurse for our ward. ".repeat(35_000);
+    for (let i = 0; i < 30; i++) {
+      await fetched(`Long Read ${i}`, { description: i === 0 ? `${long} ${marked[0]}` : long });
+    }
+    await fetched("Phlebotomist", { postedAt: new Date(clock.now().getTime() - HOUR_MS) });
+
+    await fetchRun();
+    expect(askedIn()).toEqual(["Phlebotomist"]);
+  }, 60_000);
+
   it("leaves out hidden Job Listings and companies", async () => {
     const hidden = await fetched("Registered Nurse (hidden)");
     await fetched("Registered Nurse (hidden company)", { companyName: "Bad Hospital Inc" });

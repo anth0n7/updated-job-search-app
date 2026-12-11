@@ -1,8 +1,13 @@
-import { hasFullDescription, MIN_FULL_DESCRIPTION_LENGTH, searchCriteria } from "@ardua/shared";
+import {
+  hasFullDescription,
+  MIN_FULL_DESCRIPTION_LENGTH,
+  searchCriteria,
+  type SearchCriteria,
+} from "@ardua/shared";
 import { and, asc, desc, eq, gt, gte, isNotNull, isNull, lte, notExists, or, sql } from "drizzle-orm";
 import type { AiGateway } from "./ai-gateway.ts";
 import type { Clock } from "./clock.ts";
-import type { Database } from "./db/client.ts";
+import type { Database, Tx } from "./db/client.ts";
 import {
   aiUsage,
   applications,
@@ -25,7 +30,7 @@ import {
 } from "./match-scorer.ts";
 import { outsideProfile } from "./profile-filter.ts";
 import { getPreferences } from "./profiles.ts";
-import { fitsSearch, titleIsCloseTo } from "./search.ts";
+import { fitsSearch, SearchTooBroadError, titleIsCloseTo, withSearchTimeout } from "./search.ts";
 import type { Viewer } from "./viewer.ts";
 import { viewerJobListings } from "./viewer-job-listings.ts";
 
@@ -58,19 +63,59 @@ const SENDING_MS = HOUR_MS;
 
 // The scoring queue ----------------------------------------------------------------
 
+type Queued = { id: string; isUnscored: boolean; needsRescoring: boolean };
+
 // A User's Job Listings to score ahead of time, newest first. Those the Profile filters let through
 // whose title is close to a target title, or that fit a Saved Search, if they have no Match yet or an
-// out of date one.
+// out of date one. A Saved Search that takes too long to look through is left out: the rest are looked
+// through each on its own.
 async function scoringQueue(
   db: Database,
   viewer: Viewer,
   now: Date,
   // Leaves out the ones already in a batch, or posted before a time.
-  { skipSent = false, postedSince }: { skipSent?: boolean; postedSince?: Date } = {},
-): Promise<{ id: string; isUnscored: boolean; needsRescoring: boolean }[]> {
+  options: { skipSent?: boolean; postedSince?: Date } = {},
+): Promise<Queued[]> {
   const prefs = await getPreferences(db, viewer);
   if (!prefs || viewer.kind === "demo") return [];
-  const searches = await db.select().from(savedSearches).where(eq(savedSearches.userId, viewer.userId));
+  const searches = (await db.select().from(savedSearches).where(eq(savedSearches.userId, viewer.userId))).map(
+    (s) => searchCriteria.parse(s),
+  );
+  const queued = (titles: string[], criteria: SearchCriteria[]) =>
+    withSearchTimeout(db, (tx) => queuedFor(tx, viewer, now, titles, criteria, options)).catch((err) => {
+      if (err instanceof SearchTooBroadError) return null;
+      throw err;
+    });
+
+  let rows = await queued(prefs.targetTitles, searches);
+  if (!rows) {
+    const each = [await queued(prefs.targetTitles, []), ...(await inTurn(searches, (s) => queued([], [s])))];
+    const byId = new Map(each.flatMap((found) => found ?? []).map((row) => [row.id, row]));
+    rows = [...byId.values()].sort(
+      (a, b) => b.postedAt.getTime() - a.postedAt.getTime() || (a.id < b.id ? -1 : 1),
+    );
+  }
+  return rows
+    .filter((listing) => outsideProfile(listing, prefs) === null)
+    .map(({ id, isUnscored, needsRescoring }) => ({ id, isUnscored, needsRescoring }));
+}
+
+// One at a time, so that the slow ones don't keep the database busy together.
+async function inTurn<T, R>(all: T[], work: (one: T) => Promise<R>): Promise<R[]> {
+  const done: R[] = [];
+  for (const one of all) done.push(await work(one));
+  return done;
+}
+
+// Those whose title is close to one of the titles, or that fit one of the criteria.
+async function queuedFor(
+  db: Tx,
+  viewer: Viewer,
+  now: Date,
+  titles: string[],
+  criteria: SearchCriteria[],
+  { skipSent = false, postedSince }: { skipSent?: boolean; postedSince?: Date },
+) {
   // Open ones the viewer hasn't hidden. One that closed is scored if it's opened.
   const listings = viewerJobListings(db, viewer);
 
@@ -102,9 +147,10 @@ async function scoringQueue(
         isNotNull(applications.frozenMatch),
       ),
     );
-  const rows = await db
+  return db
     .select({
       id: listings.id,
+      postedAt: listings.postedAt,
       title: listings.title,
       locationText: listings.locationText,
       workMode: listings.workMode,
@@ -123,13 +169,12 @@ async function scoringQueue(
         notExists(sent),
         notExists(frozen),
         or(
-          ...prefs.targetTitles.map((title) => titleIsCloseTo(listings, title)),
-          ...searches.map((s) => fitsSearch(listings, viewer, searchCriteria.parse(s), now)),
+          ...titles.map((title) => titleIsCloseTo(listings, title)),
+          ...criteria.map((c) => fitsSearch(listings, viewer, c, now)),
         ) ?? sql`false`,
       ),
     )
     .orderBy(desc(listings.postedAt), asc(listings.id));
-  return rows.filter((listing) => outsideProfile(listing, prefs) === null);
 }
 
 // How many of the viewer's new Job Listings (as in the New tab) are waiting to be scored. Only those:
