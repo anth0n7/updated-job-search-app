@@ -333,7 +333,12 @@ test("Fetched Job Listing views", async ({ page }) => {
         activeJobListings: 3412,
         newToday: 127,
         matchesThisMonth: 290,
-        sources: [{ provider: "greenhouse", companies: 20, active: 3412, newToday: 127, failedBoards: 1 }],
+        sources: [
+          { provider: "greenhouse", companies: 60, active: 3412, newToday: 127, failedBoards: 1 },
+          { provider: "lever", companies: 12, active: 804, newToday: 31, failedBoards: 0 },
+          { provider: "ashby", companies: 24, active: 1190, newToday: 44, failedBoards: 0 },
+        ],
+        cutOffCompanies: ["Anduril"],
       },
     }),
   );
@@ -352,7 +357,10 @@ test("Fetched Job Listing views", async ({ page }) => {
   );
   await page.route(/\/api\/job-listings\/[^/?]+$/, async (route) => {
     const response = await route.fetch();
-    const sources = [{ provider: "greenhouse", url: "https://example.com/1", lastSeenAt: hoursAgo(30) }];
+    const sources = [
+      { provider: "greenhouse", url: "https://example.com/1", lastSeenAt: hoursAgo(30) },
+      { provider: "lever", url: "https://example.com/2", lastSeenAt: hoursAgo(30) },
+    ];
     await route.fulfill({
       response,
       json: { ...(await response.json()), sources, checkLocation: true },

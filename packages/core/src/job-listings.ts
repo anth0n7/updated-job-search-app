@@ -3,6 +3,7 @@ import type { JobCard, JobDetails, JobListingTab, JobListingsResponse, SearchCri
 import { and, asc, desc, eq, gte, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
 import { applications, jobListingSources, matches } from "./db/schema.ts";
+import { sourceRank } from "./fetching/duplicates.ts";
 import { outsideProfile } from "./profile-filter.ts";
 import { getPreferences } from "./profiles.ts";
 import { explainMatch, matchCardFields, matchOnCard, matchTabFields } from "./matches.ts";
@@ -114,7 +115,7 @@ export async function listJobsFeed(
 type JobSourceOf = Pick<typeof jobListingSources.$inferSelect, "provider" | "url" | "lastSeenAt">;
 
 // Every Job Source each of these Job Listings was found on, by Job Listing id. Ones it's still on
-// come first, then the one that found it first.
+// come first, and of those the company's own.
 async function sourcesOf(db: Database, jobListingIds: string[]): Promise<Map<string, JobSourceOf[]>> {
   const found = new Map<string, JobSourceOf[]>();
   if (jobListingIds.length === 0) return found;
@@ -127,7 +128,7 @@ async function sourcesOf(db: Database, jobListingIds: string[]): Promise<Map<str
     })
     .from(jobListingSources)
     .where(inArray(jobListingSources.jobListingId, jobListingIds))
-    .orderBy(sql`${jobListingSources.closedAt} is not null`, asc(jobListingSources.firstSeenAt));
+    .orderBy(sql`${jobListingSources.closedAt} is not null`, ...sourceRank());
   for (const { jobListingId, ...source } of rows) {
     found.set(jobListingId, [...(found.get(jobListingId) ?? []), source]);
   }

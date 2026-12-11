@@ -17,7 +17,9 @@ export interface FakeJobSources {
   answer(board: string, ...replies: BoardReply[]): void;
 }
 
-// Stands in for Greenhouse. A board with no answer set is "not found".
+const BOARD_IN_URL = /\/(?:boards|v0\/postings|job-board)\/([^/?]+)/;
+
+// Stands in for Greenhouse, Lever and Ashby. A board with no answer set is "not found".
 export function createFakeJobSources(): FakeJobSources {
   const answers = new Map<string, BoardReply[]>();
   let now = 0;
@@ -26,7 +28,7 @@ export function createFakeJobSources(): FakeJobSources {
     mostAtOnce: 0,
     answer: (board, ...replies) => void answers.set(board, replies),
     async fetcher(url, { headers }) {
-      const board = /\/boards\/([^/]+)\/jobs/.exec(url)![1]!;
+      const board = BOARD_IN_URL.exec(url)![1]!;
       fake.requests.push({ board, headers });
       fake.mostAtOnce = Math.max(fake.mostAtOnce, ++now);
       await new Promise((resolve) => setTimeout(resolve, 1));
@@ -55,6 +57,38 @@ export function greenhouseJob(id: number, overrides: Record<string, unknown> = {
     first_published: "2026-11-20T09:00:00-05:00",
     updated_at: "2026-11-21T09:00:00-05:00",
     offices: [],
+    ...overrides,
+  };
+}
+
+// One job as Lever's Postings API gives it.
+export function leverJob(id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    text: `Engineer ${id}`,
+    hostedUrl: `https://jobs.lever.co/acme/${id}`,
+    createdAt: Date.parse("2026-11-20T14:00:00Z"),
+    categories: { location: "Austin, TX", allLocations: ["Austin, TX"] },
+    country: "US",
+    workplaceType: "unspecified",
+    description: "<p>Build things.</p>",
+    lists: [],
+    additional: "",
+    ...overrides,
+  };
+}
+
+// One job as Ashby's Job Postings API gives it.
+export function ashbyJob(id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    title: `Engineer ${id}`,
+    jobUrl: `https://jobs.ashbyhq.com/acme/${id}`,
+    publishedAt: "2026-11-20T14:00:00.000+00:00",
+    isListed: true,
+    location: "Austin, TX",
+    secondaryLocations: [],
+    descriptionHtml: "<p>Build things.</p>",
     ...overrides,
   };
 }

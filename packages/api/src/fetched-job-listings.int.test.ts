@@ -6,6 +6,7 @@ import {
   createTestDatabase,
   createUserWithSession,
   greenhouseJob,
+  leverJob,
   type TestDatabase,
 } from "@ardua/core/testing";
 import type { FetchStatusResponse, HowItWorksResponse, JobDetails } from "@ardua/shared";
@@ -117,6 +118,27 @@ describe("a fetched Job Listing in the app", () => {
     );
   });
 
+  it("is shown once when several Job Sources have it, with a link to each", async () => {
+    const id = "Same Job";
+    await watch("acme");
+    sources.answer("acme", { json: { jobs: [greenhouseJob(1, { title: id })] } });
+    await fetchNow();
+    await testDb.db
+      .insert(watchedCompanies)
+      .values({ provider: "lever", board: "acme-lever", companyName: "ACME, Inc." });
+    sources.answer("acme-lever", { json: [leverJob("b", { text: id })] });
+    clock.advance(HOUR_MS);
+    await fetchNow();
+    const { cookie, id: jobListingId } = await userWithMatch(id);
+
+    expect((await get("/api/job-listings", cookie)).body.jobListings).toMatchObject([{ id: jobListingId }]);
+    const details = (await get(`/api/job-listings/${jobListingId}`, cookie)).body as JobDetails;
+    expect(details.sources.map((s) => [s.provider, s.url])).toEqual([
+      ["greenhouse", "https://boards.greenhouse.io/acme/jobs/1"],
+      ["lever", "https://jobs.lever.co/acme/b"],
+    ]);
+  });
+
   it.each(["Remote", "Austin, TX"])("doesn't say to check the location %j", async (name) => {
     await watch("acme");
     sources.answer("acme", { json: { jobs: [greenhouseJob(1, { location: { name } })] } });
@@ -163,7 +185,12 @@ describe("GET /api/how-it-works", () => {
       activeJobListings: 0,
       newToday: 0,
       matchesThisMonth: 0,
-      sources: [{ provider: "greenhouse", companies: 0, active: 0, newToday: 0, failedBoards: 0 }],
+      sources: expect.arrayContaining([
+        { provider: "greenhouse", companies: 0, active: 0, newToday: 0, failedBoards: 0 },
+        { provider: "lever", companies: 0, active: 0, newToday: 0, failedBoards: 0 },
+        { provider: "ashby", companies: 0, active: 0, newToday: 0, failedBoards: 0 },
+      ]),
+      cutOffCompanies: [],
     });
   });
 
@@ -191,8 +218,19 @@ describe("GET /api/how-it-works", () => {
       activeJobListings: 3,
       newToday: 1,
       matchesThisMonth: 2,
-      sources: [{ provider: "greenhouse", companies: 4, active: 3, newToday: 1, failedBoards: 1 }],
+      sources: expect.arrayContaining([
+        { provider: "greenhouse", companies: 4, active: 3, newToday: 1, failedBoards: 1 },
+      ]),
+      cutOffCompanies: [],
     });
+  });
+
+  it("names the companies whose boards are cut off", async () => {
+    await watch("acme");
+    sources.answer("acme", { json: { jobs: Array.from({ length: 2001 }, (_, i) => greenhouseJob(i + 1)) } });
+    await fetchNow();
+
+    expect(await stats()).toMatchObject({ activeJobListings: 2000, cutOffCompanies: ["Acme"] });
   });
 
   it("doesn't count sample or hand-added Job Listings", async () => {

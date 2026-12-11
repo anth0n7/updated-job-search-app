@@ -85,6 +85,13 @@
       "when": 1796983558443,
       "tag": "0011_scheduled_fetch",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796984553751,
+      "tag": "0012_board_cut_off",
+      "breakpoints": true
     }
   ]
 }

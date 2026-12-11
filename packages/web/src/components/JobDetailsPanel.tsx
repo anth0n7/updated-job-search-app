@@ -268,8 +268,16 @@ function Details({
         <WarningTags warnings={warningsOf(job)} />
         {job.sources.map((s) => (
           <span key={s.url}>
-            From {providerNames[s.provider]}, last checked{" "}
-            <time dateTime={s.lastSeenAt}>{postedAgo(s.lastSeenAt, now)}</time>
+            From{" "}
+            <a
+              href={s.url}
+              target="_blank"
+              rel="noreferrer"
+              className="underline decoration-dotted underline-offset-2 hover:text-foreground"
+            >
+              {providerNames[s.provider]}
+            </a>
+            , last checked <time dateTime={s.lastSeenAt}>{postedAgo(s.lastSeenAt, now)}</time>
           </span>
         ))}
       </div>

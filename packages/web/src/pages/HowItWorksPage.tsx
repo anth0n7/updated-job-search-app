@@ -1,4 +1,4 @@
-import { providerNames, type HowItWorksResponse } from "@ardua/shared";
+import { MAX_BOARD_LISTINGS, providerNames, type HowItWorksResponse } from "@ardua/shared";
 import { AlertTriangle, ArrowUpRight, RotateCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmptyState, Page } from "@/components/Page";
@@ -56,7 +56,7 @@ export function HowItWorksPage() {
         ))}
       </ol>
 
-      {query.data ? <Sources sources={query.data.sources} /> : null}
+      {query.data ? <Sources sources={query.data.sources} cutOff={query.data.cutOffCompanies} /> : null}
 
       <div className="mt-6 flex flex-wrap gap-2">
         <OutsideLink href={CODE_URL}>Source code</OutsideLink>
@@ -133,7 +133,7 @@ function Tile({
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-function Sources({ sources }: { sources: HowItWorksResponse["sources"] }) {
+function Sources({ sources, cutOff }: { sources: HowItWorksResponse["sources"]; cutOff: string[] }) {
   return (
     <>
       <Heading>Job Sources</Heading>
@@ -176,6 +176,12 @@ function Sources({ sources }: { sources: HowItWorksResponse["sources"] }) {
           </tbody>
         </table>
       </div>
+      {cutOff.length > 0 ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Only the newest {MAX_BOARD_LISTINGS.toLocaleString("en-US")} Job Listings are kept from each
+          company. Cut off: {cutOff.join(", ")}.
+        </p>
+      ) : null}
     </>
   );
 }

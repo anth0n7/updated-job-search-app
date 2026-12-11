@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { parseWithOffices } from "../locations/parse-location.ts";
-import { JobSourceError, type JobSource, type SourceListing } from "./job-source.ts";
+import { checkFormat, type JobSource, type SourceListing } from "./job-source.ts";
 import { htmlToText, salaryIn } from "./listing-text.ts";
 
 // Greenhouse's public Job Board API. One request gives a whole board, descriptions included.
@@ -10,6 +10,7 @@ const boardFormat = z.object({
   jobs: z.array(
     z.object({
       id: z.number(),
+      internal_job_id: z.number().nullish(),
       title: z.string().trim().min(1),
       absolute_url: z.url({ protocol: /^https?$/ }),
       location: z.object({ name: z.string().nullable() }).nullish(),
@@ -30,12 +31,8 @@ export const greenhouse: JobSource = {
     const url = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}/jobs?content=true`;
     const reply = await client.getJson(url, { etag });
     if (reply === "not_modified") return reply;
-    const parsed = boardFormat.safeParse(reply.body);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0]!;
-      throw new JobSourceError("bad_format", `Unexpected ${issue.path.join(".")}: ${issue.code}`);
-    }
-    return { listings: parsed.data.jobs.map(toListing), etag: reply.etag };
+    const { jobs } = checkFormat(boardFormat, reply.body);
+    return { listings: jobs.map(toListing), etag: reply.etag };
   },
 };
 
@@ -46,6 +43,7 @@ function toListing(job: GreenhouseJob): SourceListing {
   return {
     externalId: String(job.id),
     url: job.absolute_url,
+    groupId: job.internal_job_id ? String(job.internal_job_id) : null,
     title: job.title,
     locationText,
     location: parseWithOffices(locationText, offices),

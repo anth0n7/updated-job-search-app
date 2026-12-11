@@ -113,7 +113,7 @@ export default tseslint.config(
       "packages/core/src/viewer-job-listings.ts",
       "packages/core/src/demo-accounts.ts",
       "packages/core/src/hand-added-job-listings.ts",
-      "packages/core/src/fetching/save-board.ts",
+      "packages/core/src/fetching/**",
       "packages/core/src/db/schema.ts",
       "**/*.test.ts",
     ],

@@ -21,6 +21,8 @@ export interface FetchRunDeps {
 
 // Boards of one provider fetched at a time. Each board's requests go one after another.
 const AT_ONCE = 2;
+// What a provider's robots.txt asks for: one board at a time, this long apart.
+const CRAWL_DELAY_MS: Partial<Record<Provider, number>> = { lever: 1000 };
 const TOO_MANY_FAILED = 0.25;
 
 // Fetches every active Watched Company. Each board succeeds or fails alone; the run itself fails
@@ -49,10 +51,14 @@ export async function fetchAll(deps: FetchRunDeps): Promise<{ failure: string | 
     providers.map((provider) => {
       const queue = companies.filter((c) => c.provider === provider);
       const client = createSourceClient(deps);
+      const delay = CRAWL_DELAY_MS[provider];
       const work = async () => {
-        for (let next = queue.shift(); next; next = queue.shift()) await fetchOne(next, client);
+        for (let next = queue.shift(); next; next = queue.shift()) {
+          await fetchOne(next, client);
+          if (delay && queue.length > 0) await deps.wait(delay);
+        }
       };
-      return Promise.all(Array.from({ length: AT_ONCE }, work));
+      return Promise.all(Array.from({ length: delay ? 1 : AT_ONCE }, work));
     }),
   );
 

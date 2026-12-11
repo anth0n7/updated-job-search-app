@@ -86,43 +86,49 @@ export async function howItWorksStats(db: Database, now: Date): Promise<HowItWor
   // A Job Listing found in several places counts once here, and once for each in `sources`.
   const total = { n: countDistinct(jobListingSources.jobListingId) };
 
-  const [[active], [added], [scored], activeBy, addedBy, companiesBy, lastRecords] = await Promise.all([
-    db.select(total).from(jobListingSources).where(isOpen),
-    db.select(total).from(jobListingSources).where(isNew),
-    // From the AI ledger, whose rows outlive the accounts and Matches they were for.
-    db
-      .select({ n: count() })
-      .from(aiUsage)
-      .where(
-        and(
-          eq(aiUsage.status, "settled"),
-          inArray(aiUsage.purpose, ["match", "demo_live_match"]),
-          gte(aiUsage.at, monthStart),
+  const [[active], [added], [scored], activeBy, addedBy, companiesBy, lastRecords, cutOff] =
+    await Promise.all([
+      db.select(total).from(jobListingSources).where(isOpen),
+      db.select(total).from(jobListingSources).where(isNew),
+      // From the AI ledger, whose rows outlive the accounts and Matches they were for.
+      db
+        .select({ n: count() })
+        .from(aiUsage)
+        .where(
+          and(
+            eq(aiUsage.status, "settled"),
+            inArray(aiUsage.purpose, ["match", "demo_live_match"]),
+            gte(aiUsage.at, monthStart),
+          ),
         ),
-      ),
-    db
-      .select({ provider: jobListingSources.provider, n: count() })
-      .from(jobListingSources)
-      .where(isOpen)
-      .groupBy(jobListingSources.provider),
-    db
-      .select({ provider: jobListingSources.provider, n: count() })
-      .from(jobListingSources)
-      .where(isNew)
-      .groupBy(jobListingSources.provider),
-    db
-      .select({ provider: watchedCompanies.provider, n: count() })
-      .from(watchedCompanies)
-      .where(eq(watchedCompanies.status, "active"))
-      .groupBy(watchedCompanies.provider),
-    last
-      ? db
-          .select({ provider: fetchRunSources.provider, n: count() })
-          .from(fetchRunSources)
-          .where(and(eq(fetchRunSources.fetchRunId, last.id), eq(fetchRunSources.outcome, "failed")))
-          .groupBy(fetchRunSources.provider)
-      : [],
-  ]);
+      db
+        .select({ provider: jobListingSources.provider, n: count() })
+        .from(jobListingSources)
+        .where(isOpen)
+        .groupBy(jobListingSources.provider),
+      db
+        .select({ provider: jobListingSources.provider, n: count() })
+        .from(jobListingSources)
+        .where(isNew)
+        .groupBy(jobListingSources.provider),
+      db
+        .select({ provider: watchedCompanies.provider, n: count() })
+        .from(watchedCompanies)
+        .where(eq(watchedCompanies.status, "active"))
+        .groupBy(watchedCompanies.provider),
+      last
+        ? db
+            .select({ provider: fetchRunSources.provider, n: count() })
+            .from(fetchRunSources)
+            .where(and(eq(fetchRunSources.fetchRunId, last.id), eq(fetchRunSources.outcome, "failed")))
+            .groupBy(fetchRunSources.provider)
+        : [],
+      db
+        .select({ companyName: watchedCompanies.companyName })
+        .from(watchedCompanies)
+        .where(and(eq(watchedCompanies.status, "active"), eq(watchedCompanies.cutOff, true)))
+        .orderBy(watchedCompanies.companyName),
+    ]);
   const of = (rows: { provider: string; n: number }[], provider: string) =>
     rows.find((row) => row.provider === provider)?.n ?? 0;
 
@@ -139,5 +145,6 @@ export async function howItWorksStats(db: Database, now: Date): Promise<HowItWor
       newToday: of(addedBy, provider),
       failedBoards: of(lastRecords, provider),
     })),
+    cutOffCompanies: cutOff.map((company) => company.companyName),
   };
 }

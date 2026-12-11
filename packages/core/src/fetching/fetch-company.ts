@@ -1,14 +1,15 @@
 import type { Provider } from "@ardua/shared";
-import { and, eq, isNull } from "drizzle-orm";
 import type { Clock } from "../clock.ts";
 import type { Database } from "../db/client.ts";
-import { watchedCompanies } from "../db/schema.ts";
+import { ashby } from "./ashby.ts";
+import { recordNotFound } from "./dead-boards.ts";
 import { greenhouse } from "./greenhouse.ts";
 import { JobSourceError, type JobSource } from "./job-source.ts";
+import { lever } from "./lever.ts";
 import { saveBoard, type BoardCounts, type WatchedCompany } from "./save-board.ts";
 import type { SourceClient } from "./source-client.ts";
 
-const JOB_SOURCES: Record<Provider, JobSource> = { greenhouse };
+const JOB_SOURCES: Record<Provider, JobSource> = { greenhouse, lever, ashby };
 
 export type CompanyFetch = BoardCounts & {
   outcome: "fetched" | "not_modified" | "failed";
@@ -31,10 +32,8 @@ export async function fetchCompany(
   } catch (err) {
     if (!(err instanceof JobSourceError)) throw err;
     if (err.reason === "not_found") {
-      await db
-        .update(watchedCompanies)
-        .set({ notFoundSince: clock.now() })
-        .where(and(eq(watchedCompanies.id, company.id), isNull(watchedCompanies.notFoundSince)));
+      const { dead, closed } = await recordNotFound(db, company, clock.now());
+      if (dead) return { ...NOTHING, closed, outcome: "failed", error: "Not found for 3 days: now inactive" };
     }
     return { ...NOTHING, outcome: "failed", error: err.message };
   }
