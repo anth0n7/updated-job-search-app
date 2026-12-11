@@ -32,7 +32,19 @@ Create a GitHub issue.
 
 ## When a skill says "fetch the relevant ticket"
 
-Read it as in **Read an issue** above.
+Read the ticket in full, as in **Read an issue** above. The spec, #14, is 40 KB: list its headings, then
+print only the sections the ticket needs.
+
+```sh
+gh issue view 14 --json body --jq .body | grep -n '^#'
+gh issue view 14 --json body --jq .body | sed -n '169,179p'   # the lines of one section
+```
+
+For a ticket that calls the AI, the comment above `MODEL` in `packages/core/src/ai-gateway.ts` holds
+the Haiku facts; read it in place of the claude-api skill.
+
+Before coding, estimate the ticket's changed lines, leaving out generated files. If it is likely to
+pass about 1,500, propose a split first.
 
 ## Wayfinding operations
 
