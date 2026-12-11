@@ -81,8 +81,8 @@ function normalizedTitle(title: string): string {
   return words.replace(/[^\p{L}\p{M}\p{N}+#]+/gu, " ").trim();
 }
 
-// Which of a Job Listing's sources speaks for it: the employer's own posting before a copy on Remotive or RemoteOK,
-// then the one that found it first. Sort by these, first wins.
+// Which of a Job Listing's sources speaks for it: the Watched Company's own Job Listing before a copy
+// of it on Remotive or RemoteOK, then the one that found it first. Sort by these, first wins.
 export function sourceRank(source: typeof jobListingSources = jobListingSources): SQL[] {
   return [
     sql`(${inArray(source.provider, [...remoteProviders])})`,
