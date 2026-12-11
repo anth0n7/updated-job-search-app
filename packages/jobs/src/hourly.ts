@@ -5,6 +5,7 @@ import {
   createLogger,
   deleteExpiredDemoAccounts,
   deleteLongClosedJobListings,
+  deleteOldMatchBatches,
   deleteOldDemoIpCounts,
   deleteQueuedFiles,
   type AnthropicClients,
@@ -39,10 +40,12 @@ export async function runHourlyJob({
   // After Demo Accounts, whose Applications may be all that keeps one.
   const closedJobListings = await deleteLongClosedJobListings(db, now);
   const queued = await deleteQueuedFiles({ db, files });
+  const oldMatchBatches = await deleteOldMatchBatches(db, now);
   logger.info("hourly_job_done", {
     expiredDemoAccounts,
     oldDemoIpCounts,
     closedJobListings,
+    oldMatchBatches,
     filesDeleted: queued.deleted,
     filesLeft: queued.left,
   });

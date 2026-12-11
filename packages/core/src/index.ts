@@ -23,6 +23,7 @@ export {
 } from "./ai-gateway.ts";
 export {
   collectMatchBatches,
+  deleteOldMatchBatches,
   jobListingsWaiting,
   scoreNewestRightAway,
   sendMatchBatches,

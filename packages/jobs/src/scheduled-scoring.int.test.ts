@@ -569,6 +569,60 @@ describe("a batch that doesn't go to plan", () => {
   });
 });
 
+describe("batches long done", () => {
+  it("are deleted 30 days after they're collected, but never one still waiting, or its reservations", async () => {
+    await fetched("Registered Nurse A");
+    await fetchRun();
+    anthropic.batches[0]!.end(always(answer()));
+    await hourly();
+    expect(await titles()).toEqual(["Registered Nurse A"]);
+
+    // One Anthropic hasn't finished, whose Job Listings were already scored right away.
+    const waitingId = await fetched("Registered Nurse B");
+    const at = clock.now();
+    const [usage] = await testDb.db
+      .insert(aiUsage)
+      .values({
+        at,
+        userId,
+        accountKind: "real",
+        purpose: "match",
+        model: "claude-haiku-5-5",
+        reservedCostMicroUsd: 1_000,
+        status: "reserved",
+        anthropicId: "msgbatch_waiting",
+      })
+      .returning();
+    const [waiting] = await testDb.db
+      .insert(matchBatches)
+      .values({ userId, sentAt: at, anthropicId: "msgbatch_waiting", fellBackAt: at })
+      .returning();
+    await testDb.db.insert(matchBatchItems).values({
+      batchId: waiting!.id,
+      userId,
+      jobListingId: waitingId,
+      usageId: usage!.id,
+      questionHash: "x",
+      at,
+    });
+    const batchIds = async () => (await testDb.db.select().from(matchBatches)).map((b) => b.id).sort();
+    const itemsIn = async () => (await testDb.db.select().from(matchBatchItems)).map((i) => i.batchId);
+    const [done] = (await batchIds()).filter((id) => id !== waiting!.id);
+
+    clock.advance(30 * DAY_MS - 60_000);
+    await hourly();
+    expect(await batchIds()).toEqual([done, waiting!.id].sort());
+
+    clock.advance(2 * 60_000);
+    await hourly();
+    expect(await batchIds()).toEqual([waiting!.id]);
+    expect(await itemsIn()).toEqual([waiting!.id]);
+    expect((await ledger()).find((row) => row.id === usage!.id)).toMatchObject({ status: "reserved" });
+    // The Matches stay.
+    expect(await titles()).toEqual(["Registered Nurse A"]);
+  });
+});
+
 describe("logs, which are public", () => {
   it("never print a failed query's values, such as Resume quotes", async () => {
     await fetched("Registered Nurse");

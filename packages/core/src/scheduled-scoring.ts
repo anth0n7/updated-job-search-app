@@ -4,7 +4,7 @@ import {
   searchCriteria,
   type SearchCriteria,
 } from "@ardua/shared";
-import { and, asc, desc, eq, gt, gte, isNotNull, isNull, lte, notExists, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNotNull, isNull, lt, lte, notExists, or, sql } from "drizzle-orm";
 import type { AiGateway } from "./ai-gateway.ts";
 import type { Clock } from "./clock.ts";
 import type { Database, Tx } from "./db/client.ts";
@@ -364,6 +364,18 @@ async function collectBatch(deps: ScheduledScoringDeps, batch: Batch, viewer: Vi
     viewer,
     newest.map((listing) => listing.id),
   );
+}
+
+// Batches collected over KEEP_BATCHES_MS ago, with their items: what they found is in the Matches.
+// One still waiting is never deleted, so what's set aside for it stays set aside.
+const KEEP_BATCHES_MS = 30 * 24 * HOUR_MS;
+
+export async function deleteOldMatchBatches(db: Database, now: Date): Promise<number> {
+  const deleted = await db
+    .delete(matchBatches)
+    .where(lt(matchBatches.collectedAt, new Date(now.getTime() - KEEP_BATCHES_MS)))
+    .returning({ id: matchBatches.id });
+  return deleted.length;
 }
 
 const pendingIn = (batch: Batch) =>

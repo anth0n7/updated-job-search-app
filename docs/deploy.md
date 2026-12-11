@@ -204,7 +204,8 @@ passes its file on. `vercel.json`'s `includeFiles` ships the worker that reads P
 
 `.github/workflows/hourly.yml` runs `npm run job:hourly` at minute 23 of every hour (and on demand
 from the Actions tab). It deletes expired Demo Accounts with all their personal rows, demo IP
-counts older than 48 hours, and Resume files that couldn't be deleted when their Resume was. Then it
+counts older than 48 hours, Resume files that couldn't be deleted when their Resume was, and Match
+batches collected over 30 days ago. Then it
 saves the Matches from finished batches, and sends more Job Listings to be scored. It acts on
 production through the repository secret `DATABASE_URL` (ardua-prod's pooled URL):
 
