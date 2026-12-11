@@ -181,7 +181,8 @@ async function seedPersonalRows(tx: Tx, userId: string, now: Date): Promise<void
 
 // The account column of every table Reset demo clears, in delete order: Applications first,
 // since they hold the hand-added Job Listings in place. A new table pointing at users goes
-// here or in the kept list in demo-reset-tables.test.ts, which fails until it does.
+// here or in the kept list of Reset demo's test (packages/api/src/demo-lifecycle.int.test.ts),
+// which fails until it does.
 export const DEMO_RESET_COLUMNS = [
   applications.userId,
   matches.userId,

@@ -1,11 +1,25 @@
-import { aiUsage, applications, demoIpCounts, jobListings, savedSearches } from "@ardua/core/schema";
+import {
+  accounts,
+  aiUsage,
+  applications,
+  certifications,
+  demoIpCounts,
+  hiddenCompanies,
+  hiddenJobListings,
+  jobListings,
+  matchBatches,
+  matchBatchItems,
+  pastedDescriptions,
+  savedSearches,
+  watchedCompanies,
+} from "@ardua/core/schema";
 import {
   createFakeClock,
   createTestDatabase,
   createUserWithSession,
   type TestDatabase,
 } from "@ardua/core/testing";
-import { count, eq } from "drizzle-orm";
+import { count, eq, sql } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
@@ -103,6 +117,75 @@ describe("demo status", () => {
   });
 });
 
+// Tables of an account's rows that Reset demo keeps, with why.
+const KEPT_ON_RESET = {
+  sessions: "the visitor stays signed in",
+  accounts: "sign-in records, not demo data",
+  ai_usage: "used live Matches don't refill",
+  match_batches: "Demo Accounts' Matches are never scored ahead of time",
+  match_batch_items: "the same",
+  watched_companies: "shared by every account; Demo Accounts can't add one",
+};
+
+// Every table with a column for the account, and the physical place of each of its rows there: a
+// row deleted and made again is somewhere new, even with the same values.
+async function rowsOf(userId: string): Promise<Record<string, string[]>> {
+  const columns = await testDb.db.execute<{ table: string; column: string }>(
+    sql`select table_name as table, column_name as column from information_schema.columns
+        where table_schema = 'public' and column_name in ('user_id', 'owner_user_id', 'added_by_user_id')`,
+  );
+  const rows: Record<string, string[]> = {};
+  for (const { table, column } of columns.rows) {
+    const found = await testDb.db.execute<{ at: string }>(
+      sql`select ctid::text as at from ${sql.identifier(table)} where ${sql.identifier(column)} = ${userId}`,
+    );
+    rows[table] = found.rows.map((row) => row.at);
+  }
+  return rows;
+}
+
+// Something of the account's in each table the demo's copy leaves empty.
+async function everyKindOfRow(userId: string) {
+  const now = clock.now();
+  const [listing] = await testDb.db
+    .select({ id: jobListings.id })
+    .from(jobListings)
+    .where(eq(jobListings.kind, "sample"))
+    .limit(1);
+  const jobListingId = listing!.id;
+  await testDb.db.insert(accounts).values({
+    id: crypto.randomUUID(),
+    accountId: "anonymous",
+    providerId: "anonymous",
+    userId,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await testDb.db.insert(certifications).values({ userId, name: "BLS" });
+  await testDb.db.insert(hiddenJobListings).values({ userId, jobListingId, hiddenAt: now });
+  await testDb.db.insert(hiddenCompanies).values({ userId, companyName: "Acme", hiddenAt: now });
+  await testDb.db
+    .insert(pastedDescriptions)
+    .values({ userId, jobListingId, description: "Pasted.", pastedAt: now });
+  await testDb.db
+    .insert(jobListings)
+    .values({ kind: "hand_added", ownerUserId: userId, title: "Nurse", companyName: "Acme" });
+  await testDb.db
+    .insert(watchedCompanies)
+    .values({ provider: "lever", board: `demo-${userId}`, companyName: "Acme", addedByUserId: userId });
+  await recordLiveMatch(userId);
+  const [usage] = await testDb.db.select().from(aiUsage).where(eq(aiUsage.userId, userId));
+  const [batch] = await testDb.db.insert(matchBatches).values({ userId, sentAt: now }).returning();
+  await testDb.db.insert(matchBatchItems).values({
+    batchId: batch!.id,
+    userId,
+    jobListingId,
+    usageId: usage!.id,
+    questionHash: "x",
+    at: now,
+  });
+}
+
 describe("Reset demo", () => {
   it("replaces the personal rows but keeps the account, its expiry, and its used live Matches", async () => {
     const cookie = await startDemo(app());
@@ -129,6 +212,24 @@ describe("Reset demo", () => {
     const after = await request(app()).get("/api/demo").set("Cookie", cookie);
     expect(after.body).toEqual({ ...before.body, liveMatchesLeft: 4 });
     expect((await request(app()).get("/api/job-listings").set("Cookie", cookie)).status).toBe(200);
+  });
+
+  it("clears every table of the visitor's rows, apart from those kept on purpose", async () => {
+    const cookie = await startDemo(app());
+    const userId = await userIdFromCookie(testDb.db, cookie);
+    await everyKindOfRow(userId);
+    const before = await rowsOf(userId);
+    // Each table is the account's, so a new one that isn't here needs a row in everyKindOfRow.
+    expect(Object.entries(before).filter(([, rows]) => rows.length === 0)).toEqual([]);
+
+    expect((await request(app()).post("/api/demo/reset").set("Cookie", cookie)).status).toBe(200);
+
+    const after = await rowsOf(userId);
+    const kept = Object.keys(KEPT_ON_RESET);
+    for (const [table, rows] of Object.entries(before)) {
+      const left = rows.filter((row) => after[table]!.includes(row));
+      expect([table, left], table).toEqual([table, kept.includes(table) ? rows : []]);
+    }
   });
 
   it("is refused for an expired Demo Account", async () => {
