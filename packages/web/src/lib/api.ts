@@ -8,8 +8,11 @@ import {
   jobDetails,
   scoreResponse,
   jobListingsResponse,
+  parseResumeResponse,
   profile,
   profileResponse,
+  resume,
+  resumesResponse,
   startDemoResponse,
   viewerResponse,
   type AddElsewhereRequest,
@@ -20,6 +23,8 @@ import {
   type FactKind,
   type JobDetails,
   type JobListingTab,
+  type ParseRefusal,
+  type ParseResumeResponse,
   type PreferencesInput,
   type Profile,
   type SetupProfileRequest,
@@ -270,6 +275,63 @@ export function useApplicationEdits(id: string) {
     ),
     deleteNote: useApplicationMutation((noteId: string) => edit(`/notes/${noteId}`, "DELETE")),
   };
+}
+
+// Resumes ---------------------------------------------------------------------
+
+// The viewer's Resumes, newest first.
+export function useResumes() {
+  return useQuery({
+    queryKey: ["resumes"],
+    queryFn: async () => resumesResponse.parse(await request("/api/resumes")).resumes,
+  });
+}
+
+// Adds a Resume from a file or from pasted text.
+export function useAddResume() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (from: File | string) =>
+      resume.parse(
+        typeof from === "string"
+          ? await request("/api/resumes/text", sendJson("POST", { text: from }))
+          : await request("/api/resumes/file", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/octet-stream",
+                "X-File-Name": encodeURIComponent(from.name.replace(/\p{Cs}/gu, "")),
+              },
+              body: from,
+            }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["resumes"] }),
+  });
+}
+
+const PARSE_POLL_MS = 1000;
+
+export type ResumeReading = { parse: ParseResumeResponse["parse"]; refusal: FinalRefusal | null };
+export type FinalRefusal = Exclude<ParseRefusal, "in_progress">;
+
+// Has the AI read a Resume. While another request (a second tab, or one from before a reload) is
+// reading it, this one keeps asking. Being unable to is an answer, never an error.
+export function useReadResume() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string): Promise<ResumeReading> => {
+      const path = `/api/resumes/${encodeURIComponent(id)}/parse`;
+      try {
+        for (;;) {
+          const { parse, refusal } = parseResumeResponse.parse(await request(path, { method: "POST" }));
+          if (refusal !== "in_progress") return { parse, refusal };
+          await new Promise((resolve) => setTimeout(resolve, PARSE_POLL_MS));
+        }
+      } catch {
+        return { parse: null, refusal: "failed" };
+      }
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ai-usage"] }),
+  });
 }
 
 // Profile ---------------------------------------------------------------------

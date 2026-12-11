@@ -20,7 +20,7 @@ Express API as one function under `/api`. Postgres is on Neon Free.
    `packages/core/drizzle/` to `DATABASE_URL`. If a migration fails, the script exits non-zero, the
    build fails, and the previous deployment stays live.
 2. **API bundle.** `scripts/bundle-api.mjs` bundles the Express app and the workspace packages into
-   `packages/api/dist/vercel.js`. The committed `api/index.js` re-exports it as the Vercel Function.
+   `packages/api/dist/vercel.js`, with the worker that reads Resume files beside it. The committed `api/index.js` re-exports it as the Vercel Function.
 3. **Web build.** Vite builds `packages/web` into `packages/web/dist`.
 
 Rewrites send `/api/*` to the function and every other path to `index.html`.
@@ -174,6 +174,29 @@ DATABASE_URL="$(grep '^DATABASE_URL=' .env.production.local | cut -d= -f2- | tr 
 
 Sessions last 30 days and renew with use; Sign out (Settings) deletes the session at once. Signing in
 with Google from a Demo Account deletes the demo and carries nothing over.
+
+## Resume files
+
+Uploaded Resumes go to a **private** Vercel Blob store (free on Hobby). Until production has one, it
+logs `resume_files_not_configured`, uploading a file says to paste the text instead, and everything
+else works. The owner sets it up once:
+
+1. In the Vercel dashboard, open the `ardua` project → Storage → Create Database → **Blob**. Choose
+   **Private** access (it can't be changed later) and the region nearest the function and database
+   (Washington, D.C., `iad1`). Name it `ardua-prod-resumes`.
+2. When asked which environments to connect it to, tick **Production only**, so a preview can't reach
+   real Resumes. Vercel adds `BLOB_READ_WRITE_TOKEN` to production. If it doesn't, copy the read-write
+   token from the store's page and run
+   `npx vercel env add BLOB_READ_WRITE_TOKEN --environment production --sensitive`.
+3. Redeploy production: a deploy only sees the variables that existed when it was built.
+4. Check it: sign in with a new invited account, upload a PDF, and find it under `resumes/` in the
+   store's browser.
+
+For local uploads, make a second private store, such as `ardua-dev-resumes`, connected to Development
+only, and put its token in `.env` as `BLOB_READ_WRITE_TOKEN`. Never put production's there.
+
+The store's files have no public address: the API checks that a Resume is the signed-in account's and
+passes its file on. `vercel.json`'s `includeFiles` ships the worker that reads PDFs and Word files.
 
 ## Hourly job
 

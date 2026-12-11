@@ -244,19 +244,22 @@ function Field({ label, children, className }: { label: string; children: ReactN
   );
 }
 
-// The four required fields.
+// The four required fields. `suggested` marks the two a Resume can only hint at.
 export function RequiredFields({
   draft,
   onChange,
+  suggested = false,
 }: {
   draft: PreferencesDraft;
   onChange: (draft: PreferencesDraft) => void;
+  suggested?: boolean;
 }) {
+  const hint = suggested ? " · suggested" : "";
   const set = <K extends keyof PreferencesDraft>(key: K, value: PreferencesDraft[K]) =>
     onChange({ ...draft, [key]: value });
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Target titles" className="sm:col-span-2">
+      <Field label={`Target titles${hint}`} className="sm:col-span-2">
         <ListInput
           label="Target titles"
           values={draft.targetTitles}
@@ -266,7 +269,7 @@ export function RequiredFields({
           itemMax={PROFILE_TEXT_LIMITS.name}
         />
       </Field>
-      <Field label="Level">
+      <Field label={`Level${hint}`}>
         <select
           aria-label="Level"
           className={selectClass}

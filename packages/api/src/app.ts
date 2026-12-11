@@ -31,6 +31,13 @@ import {
   resetDemoAccount,
   saveApplication,
   setResumeSent,
+  addResumeFile,
+  addResumeText,
+  listResumes,
+  parseResume,
+  readResumeFile,
+  type AddResumeResult,
+  type ResumeFiles,
   type EditResult,
   type Clock,
   type Database,
@@ -48,6 +55,12 @@ import {
   jobListingsQuery,
   pasteDescriptionRequest,
   preferencesInput,
+  MAX_RESUME_BYTES,
+  pasteResumeRequest,
+  RESUME_TOO_BIG,
+  UNREADABLE_RESUME,
+  type ParseResumeResponse,
+  type ResumesResponse,
   setupProfileRequest,
   type FactKind,
   type ParsedFact,
@@ -90,8 +103,33 @@ const PROFILE_REFUSALS = {
   no_profile: { status: 409, body: { error: "Finish setting up your Profile first", code: "no_profile" } },
   already_set_up: { status: 409, body: { error: "Your Profile is already set up", code: "already_set_up" } },
   not_found: { status: 404, body: { error: "Not found" } },
+  resume_not_found: { status: 400, body: { error: "Resume not found" } },
   limit: { status: 422, body: { error: "You can't add more of these", code: "profile_limit" } },
 } as const;
+
+const RESUME_NOT_FOUND = { error: "Resume not found" };
+
+const RESUME_REFUSALS = {
+  not_in_demo: { status: 403, body: { error: "Demo Accounts can't add a Resume" } },
+  too_big: { status: 413, body: { error: RESUME_TOO_BIG } },
+  wrong_type: {
+    status: 415,
+    body: { error: "That isn't a PDF or Word (DOCX) file. Upload one of those, or paste the text." },
+  },
+  unreadable: { status: 422, body: { error: UNREADABLE_RESUME } },
+  too_short: { status: 422, body: { error: "That's too short to be a Resume. Paste all of its text." } },
+  too_long: { status: 422, body: { error: "That's too long. A Resume can be up to 20,000 characters." } },
+  no_storage: {
+    status: 503,
+    body: {
+      error: "Uploading files isn't set up here yet. Paste the text instead.",
+      code: "no_file_storage",
+    },
+  },
+} as const;
+
+// Requests that may be bigger than the rest: a pasted Resume, and a whole Profile with its quotes.
+const BIG_REQUESTS = ["/resumes/text", "/profile"];
 
 const APPLICATION_NOT_FOUND = { error: "Application not found" };
 
@@ -120,6 +158,15 @@ function parse<T>(schema: z.ZodType<T>, body: unknown, res: Response): T | null 
   return result.data;
 }
 
+// A file name sent URL-encoded.
+function decodeFileName(header = ""): string {
+  try {
+    return decodeURIComponent(header);
+  } catch {
+    return "";
+  }
+}
+
 // The account a route behind requireViewer acts for.
 function viewerOf(res: Response): Viewer {
   return res.locals.viewer as Viewer;
@@ -134,6 +181,8 @@ export interface AppDeps {
   google?: GoogleClient | null;
   // Anthropic, for scoring Matches; null (no key) shows "AI scoring is paused".
   anthropic?: AnthropicClients | null;
+  // Where uploaded Resume files are kept; null (no store) refuses uploads.
+  resumeFiles?: ResumeFiles | null;
   logger?: Logger;
 }
 
@@ -163,6 +212,7 @@ export function createApp({
   authSecret,
   google = null,
   anthropic = null,
+  resumeFiles = null,
   logger = createLogger(),
 }: AppDeps) {
   const auth = createAuth({ db, clock, secret: authSecret, google });
@@ -172,7 +222,9 @@ export function createApp({
   app.disable("x-powered-by");
 
   const api = express.Router();
-  api.use(express.json({ limit: "64kb" }));
+  const json = express.json({ limit: "64kb" });
+  const bigJson = express.json({ limit: "256kb" });
+  api.use((req, res, next) => (BIG_REQUESTS.includes(req.path) ? bigJson : json)(req, res, next));
 
   // Personal routes: refuses requests without a signed-in account or from an expired Demo Account.
   const requireViewer: RequestHandler = async (req, res, next) => {
@@ -458,6 +510,70 @@ export function createApp({
   api.delete("/applications/:id/notes/:noteId", requireViewer, async (req, res) => {
     const { id, noteId } = req.params;
     sendEdited(res, await deleteNote(db, viewerOf(res), String(id), String(noteId), clock.now()));
+  });
+
+  // Resumes -------------------------------------------------------------------
+
+  const sendAdded = (res: Response, result: AddResumeResult) => {
+    if (result.ok) res.status(201).json(result.resume);
+    else res.status(RESUME_REFUSALS[result.refusal].status).json(RESUME_REFUSALS[result.refusal].body);
+  };
+
+  // Demo Accounts are refused before anything they send is read.
+  const refuseDemo: RequestHandler = (_req, res, next) => {
+    if (viewerOf(res).kind === "demo") sendAdded(res, { ok: false, refusal: "not_in_demo" });
+    else next();
+  };
+  const readFile = express.raw({ type: "application/octet-stream", limit: MAX_RESUME_BYTES, inflate: false });
+  const resumeFile: RequestHandler = (req, res, next) =>
+    readFile(req, res, (err?: unknown) => {
+      const tooBig = (err as { type?: string } | undefined)?.type === "entity.too.large";
+      if (tooBig) sendAdded(res, { ok: false, refusal: "too_big" });
+      else next(err);
+    });
+
+  // A file, as the request's body. Its name is in a header, not the address, so it's never in a log.
+  api.post("/resumes/file", requireViewer, refuseDemo, resumeFile, async (req, res) => {
+    if (!Buffer.isBuffer(req.body)) {
+      res.status(400).json({ error: "Invalid request" });
+      return;
+    }
+    const upload = { fileName: decodeFileName(req.get("X-File-Name")), bytes: req.body };
+    sendAdded(res, await addResumeFile({ db, clock, files: resumeFiles }, viewerOf(res), upload));
+  });
+
+  api.post("/resumes/text", requireViewer, refuseDemo, async (req, res) => {
+    const input = parse(pasteResumeRequest, req.body, res);
+    if (!input) return;
+    sendAdded(res, await addResumeText({ db, clock }, viewerOf(res), input.text));
+  });
+
+  api.get("/resumes", requireViewer, async (_req, res) => {
+    const body: ResumesResponse = { resumes: await listResumes(db, viewerOf(res)) };
+    res.json(body);
+  });
+
+  // The file as it was uploaded, always as a download: a browser never opens it as a page.
+  api.get("/resumes/:id/file", requireViewer, async (req, res) => {
+    const file = await readResumeFile({ db, files: resumeFiles }, viewerOf(res), String(req.params.id));
+    if (!file) {
+      res.status(404).json(RESUME_NOT_FOUND);
+      return;
+    }
+    res.attachment(file.fileName).type(file.fileType);
+    res.set({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
+    res.send(file.bytes);
+  });
+
+  // Has the AI read a Resume. Being unable to is an ordinary answer, with the reason.
+  api.post("/resumes/:id/parse", requireViewer, refuseDemo, async (req, res) => {
+    const read = await parseResume({ db, ai, clock }, viewerOf(res), String(req.params.id));
+    if (!read.ok) {
+      res.status(404).json(RESUME_NOT_FOUND);
+      return;
+    }
+    const body: ParseResumeResponse = { parse: read.parse, refusal: read.refusal };
+    res.json(body);
   });
 
   // Profile -------------------------------------------------------------------

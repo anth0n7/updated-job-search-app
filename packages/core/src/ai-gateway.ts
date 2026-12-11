@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { LIVE_MATCHES_PER_ADDRESS_PER_DAY, LIVE_MATCHES_PER_DEMO } from "@ardua/shared";
 import type { AccountKind, ScoreRefusal } from "@ardua/shared";
-import { and, count, eq, gt, gte, ne, sql, type SQL } from "drizzle-orm";
+import { and, count, eq, gt, gte, isNull, ne, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Clock } from "./clock.ts";
 import type { Database, Tx } from "./db/client.ts";
@@ -62,7 +62,8 @@ type Purpose = (typeof aiUsage.$inferInsert)["purpose"];
 export interface AiQuestion<T> {
   viewer: Pick<Viewer, "userId" | "kind">;
   purpose: Purpose;
-  jobListingId: string;
+  // Null for a question that isn't about one, such as reading a Resume.
+  jobListingId: string | null;
   // For a Demo Account's live Match: the keyed hash of the client's address.
   ipHash?: string;
   // The same for every Job Listing a User asks about, so Anthropic caches it.
@@ -70,6 +71,8 @@ export interface AiQuestion<T> {
   messages: { role: "user" | "assistant"; content: string }[];
   // The shape the answer must have.
   answer: z.ZodType<T>;
+  // The longest the answer may be. Defaults to MAX_OUTPUT_TOKENS.
+  maxOutputTokens?: number;
 }
 
 export type AiAnswer<T> = { ok: true; answer: T; text: string } | { ok: false; refusal: ScoreRefusal };
@@ -84,7 +87,7 @@ export interface Turn<T, R> {
 
 export interface AiGateway {
   ask<T>(question: AiQuestion<T>): Promise<AiAnswer<T>>;
-  // As ask, but a User has one turn at a time for a purpose and Job Listing, so two requests at
+  // As ask, but a User has one turn at a time for a purpose and Job Listing (if any), so two requests at
   // once don't both pay for one answer. The other is refused as in progress.
   askInTurn<T, R>(
     question: AiQuestion<T>,
@@ -169,7 +172,7 @@ export function createAiGateway({ db, clock, clients, logger }: AiGatewayDeps): 
 function messageParams(q: AiQuestion<unknown>): Anthropic.MessageCreateParamsNonStreaming {
   return {
     model: MODEL,
-    max_tokens: MAX_OUTPUT_TOKENS,
+    max_tokens: q.maxOutputTokens ?? MAX_OUTPUT_TOKENS,
     // On by default for this model, at about four times the output cost.
     thinking: { type: "disabled" },
     system: [{ type: "text", text: q.instructions, cache_control: { type: "ephemeral" } }],
@@ -217,7 +220,7 @@ const promptMultiplier = (tokens: number) => (tokens > LONG_PROMPT_TOKENS ? LONG
 // more tokens than it can hold.
 function maxCost(params: Anthropic.MessageCreateParamsNonStreaming): number {
   const inputTokens = Buffer.byteLength(JSON.stringify(params));
-  const cost = inputTokens * PRICES.cacheWrite + MAX_OUTPUT_TOKENS * PRICES.output;
+  const cost = inputTokens * PRICES.cacheWrite + params.max_tokens * PRICES.output;
   return Math.ceil(cost * promptMultiplier(inputTokens));
 }
 
@@ -313,7 +316,7 @@ async function turnRunning(tx: Tx, q: AiQuestion<unknown>, now: Date): Promise<b
     .where(
       and(
         eq(aiUsage.userId, q.viewer.userId),
-        eq(aiUsage.jobListingId, q.jobListingId),
+        q.jobListingId ? eq(aiUsage.jobListingId, q.jobListingId) : isNull(aiUsage.jobListingId),
         eq(aiUsage.purpose, q.purpose),
         eq(aiUsage.status, "reserved"),
         gt(aiUsage.at, new Date(now.getTime() - TURN_MS)),
