@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runAccountsCommand } from "./accounts-command.ts";
 import { jobListings, jobListingSources, users, watchedCompanies } from "./db/schema.ts";
 import {
   createFakeClock,
@@ -10,9 +11,6 @@ import {
   createUserWithSession,
   type TestDatabase,
 } from "./testing/index.ts";
-
-const run = promisify(execFile);
-const cli = fileURLToPath(new URL("./accounts-cli.ts", import.meta.url));
 
 let testDb: TestDatabase;
 beforeAll(async () => {
@@ -22,16 +20,12 @@ afterAll(async () => {
   await testDb.destroy();
 });
 
-// Runs `npm run accounts -- <args>` against the test database.
+// `npm run accounts -- <args>` against the test database, run here: starting the command takes
+// seconds each time, so only the last test starts it for real.
 async function accounts(...args: string[]) {
-  const env = { ...process.env, DATABASE_URL: testDb.url, DATABASE_URL_UNPOOLED: testDb.url };
-  try {
-    const { stdout } = await run("npx", ["tsx", cli, ...args], { env });
-    return { code: 0, output: stdout };
-  } catch (err) {
-    const e = err as { code: number; stdout: string; stderr: string };
-    return { code: e.code, output: e.stdout + e.stderr };
-  }
+  const lines: string[] = [];
+  const error = await runAccountsCommand(testDb.db, args, (line) => lines.push(line));
+  return { code: error ? 1 : 0, output: [...lines, error ?? ""].join("\n") };
 }
 
 describe("npm run accounts", () => {
@@ -113,5 +107,17 @@ describe("npm run accounts", () => {
   it("fails on an unknown account or command", async () => {
     expect((await accounts("disable", "nobody@example.com")).code).toBe(1);
     expect((await accounts("frobnicate")).code).toBe(1);
+  });
+
+  it("runs as npm run accounts, on DATABASE_URL", async () => {
+    const cli = fileURLToPath(new URL("./accounts-cli.ts", import.meta.url));
+    const env = { ...process.env, DATABASE_URL: testDb.url, DATABASE_URL_UNPOOLED: testDb.url };
+    const { stdout } = await promisify(execFile)("npx", ["tsx", cli, "invite", "cli@example.com"], { env });
+    expect(stdout).toContain("Invited cli@example.com");
+    expect((await accounts("invites")).output).toContain("cli@example.com  not used");
+    await expect(promisify(execFile)("npx", ["tsx", cli, "frobnicate"], { env })).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining("Usage: npm run accounts"),
+    });
   });
 });
