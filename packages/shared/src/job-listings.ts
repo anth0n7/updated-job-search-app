@@ -74,14 +74,27 @@ export const pasteDescriptionRequest = z.object({
 // - ready: nothing stands in the way; scoring it makes one.
 // - not_enough_detail: it has no full description.
 // - outside_profile: a Profile filter rules it out (`unscored.detail` says which).
+// - hidden: the viewer hid it, or its company.
 // - not_in_demo: a Demo Account only scores fetched Job Listings.
-export const unscoredReasons = ["ready", "not_enough_detail", "outside_profile", "not_in_demo"] as const;
+export const unscoredReasons = [
+  "ready",
+  "not_enough_detail",
+  "outside_profile",
+  "hidden",
+  "not_in_demo",
+] as const;
+
+// What hides a Job Listing: the viewer hid it alone, or its company.
+export const hiddenBys = ["job_listing", "company"] as const;
+export type HiddenBy = (typeof hiddenBys)[number];
 
 // The job details panel: a Job Listing and, when it has one, the viewer's Match explained.
 export const jobDetails = jobCard.omit({ match: true }).extend({
   description: z.string().nullable(),
   // The description is one the viewer pasted, which they may replace.
   descriptionPasted: z.boolean(),
+  // Null when it isn't hidden.
+  hiddenBy: z.enum(hiddenBys).nullable(),
   // Added by the viewer through "Add a job you found elsewhere".
   handAdded: z.boolean(),
   // The viewer's Application for this Job Listing, if they saved it.

@@ -28,6 +28,7 @@ function details(c: JobCard): JobDetails {
     ...c,
     description: `About the ${c.title} role.`,
     descriptionPasted: false,
+    hiddenBy: null,
     handAdded: false,
     applicationId: null,
     unscored: null,

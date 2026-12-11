@@ -5,7 +5,7 @@ import {
   type JobDetails,
   type ScoreRefusal,
 } from "@ardua/shared";
-import { CircleSlash, FileText, LoaderCircle, PauseCircle, RotateCw, Zap } from "lucide-react";
+import { CircleSlash, EyeOff, FileText, LoaderCircle, PauseCircle, RotateCw, Zap } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
@@ -45,6 +45,12 @@ export function UnscoredJob({ job }: { job: JobDetails }) {
       return (
         <Notice icon={<CircleSlash />} title="Outside your Profile">
           {job.unscored.detail}
+        </Notice>
+      );
+    case "hidden":
+      return (
+        <Notice icon={<EyeOff />} title="Hidden">
+          Undo hiding it to get a Match.
         </Notice>
       );
     case "not_in_demo":
