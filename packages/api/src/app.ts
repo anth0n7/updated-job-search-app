@@ -94,6 +94,7 @@ import {
   preferencesInput,
   MAX_RESUME_BYTES,
   MAX_RESUMES,
+  MAX_SAVED_SEARCHES,
   pasteResumeRequest,
   RESUME_TOO_BIG,
   UNREADABLE_RESUME,
@@ -202,6 +203,10 @@ const APPLICATION_NOT_FOUND = { error: "Application not found" };
 const JOB_LISTING_NOT_FOUND = { error: "Job Listing not found" };
 
 const SAVED_SEARCH_NOT_FOUND = { error: "Saved Search not found" };
+const SAVED_SEARCH_LIMIT = {
+  error: `You can keep up to ${MAX_SAVED_SEARCHES} Saved Searches. Delete one to save another.`,
+  code: "saved_search_limit",
+} as const;
 const SEARCH_TOO_BROAD = { error: "This search is too broad. Try fewer or simpler words." };
 
 const COMPANY_REFUSALS: Record<AddCompanyRefusal, { status: number; body: { error: string } }> = {
@@ -656,8 +661,8 @@ export function createApp({
     const input = parse(savedSearchInput, req.body, res);
     if (!input) return;
     const created = await createSavedSearch(db, viewerOf(res), input, clock.now());
-    if (created === "limit") {
-      res.status(422).json(DEMO_LIMIT_REFUSAL);
+    if (created === "demo_limit" || created === "limit") {
+      res.status(422).json(created === "demo_limit" ? DEMO_LIMIT_REFUSAL : SAVED_SEARCH_LIMIT);
       return;
     }
     res.status(201).json(created);

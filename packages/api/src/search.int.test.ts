@@ -533,7 +533,7 @@ describe("Saved Searches", () => {
     expect(feedRes.status).toBe(422);
   }, 60_000);
 
-  it("stops a Demo Account at 20, however fast they're added, but not a real User", async () => {
+  it("stops a Demo Account at 20, however fast they're added", async () => {
     const demo = await startDemo(app());
     const statuses = await Promise.all(
       Array.from({ length: 21 }, async () => (await send("post", demo, "", WELDING)).status),
@@ -541,8 +541,23 @@ describe("Saved Searches", () => {
     // The demo starts with two.
     expect(statuses.filter((s) => s === 201)).toHaveLength(18);
     expect(statuses.filter((s) => s === 422)).toHaveLength(3);
+  });
 
+  it("stops a real User at 25, however fast they're added, until they delete one", async () => {
     const { cookie } = await signIn();
-    for (let i = 0; i < 21; i++) await create(cookie);
+    for (let i = 0; i < 20; i++) await create(cookie);
+    const answers = await Promise.all(Array.from({ length: 7 }, () => send("post", cookie, "", WELDING)));
+    expect(answers.filter((res) => res.status === 201)).toHaveLength(5);
+    const refused = answers.filter((res) => res.status === 422);
+    expect(refused).toHaveLength(2);
+    expect(refused[0]!.body).toEqual({
+      error: "You can keep up to 25 Saved Searches. Delete one to save another.",
+      code: "saved_search_limit",
+    });
+
+    const [first] = (await list(cookie)).savedSearches;
+    expect((await send("delete", cookie, `/${first!.id}`)).status).toBe(200);
+    await create(cookie);
+    expect((await list(cookie)).savedSearches).toHaveLength(25);
   });
 });

@@ -10,6 +10,10 @@ export const SEARCH_LIMITS = {
   postedWithinDays: 365,
 } as const;
 
+// The most Saved Searches a User may keep. Each is looked through whenever the Saved Searches page or
+// the Jobs feed opens, and when choosing what to score. A Demo Account's limit is lower.
+export const MAX_SAVED_SEARCHES = 25;
+
 const keywords = z.string().trim().max(SEARCH_LIMITS.keywords);
 const place = z.string().trim().min(1).max(SEARCH_LIMITS.place);
 const postedWithinDays = z.number().int().min(1).max(SEARCH_LIMITS.postedWithinDays);

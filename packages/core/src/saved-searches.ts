@@ -1,4 +1,10 @@
-import { searchCriteria, type SavedSearch, type SavedSearchInput, type SearchCriteria } from "@ardua/shared";
+import {
+  MAX_SAVED_SEARCHES,
+  searchCriteria,
+  type SavedSearch,
+  type SavedSearchInput,
+  type SearchCriteria,
+} from "@ardua/shared";
 import { and, asc, count, eq, gt, ne, sql, type SQL } from "drizzle-orm";
 import { DEMO_ROW_LIMITS } from "./applications.ts";
 import type { Database, Tx } from "./db/client.ts";
@@ -116,17 +122,16 @@ export async function createSavedSearch(
   viewer: Viewer,
   input: SavedSearchInput,
   now: Date,
-): Promise<SavedSearch | "limit"> {
+): Promise<SavedSearch | "demo_limit" | "limit"> {
   return db.transaction(async (tx) => {
-    if (viewer.kind === "demo") {
-      // Holds the account's row, so the count stays exact under concurrent requests.
-      await tx.select({ id: users.id }).from(users).where(eq(users.id, viewer.userId)).for("update");
-      const [existing] = await tx
-        .select({ n: count() })
-        .from(savedSearches)
-        .where(eq(savedSearches.userId, viewer.userId));
-      if (existing!.n >= DEMO_ROW_LIMITS.savedSearches) return "limit";
-    }
+    // Holds the account's row, so the count stays exact under concurrent requests.
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, viewer.userId)).for("update");
+    const [existing] = await tx
+      .select({ n: count() })
+      .from(savedSearches)
+      .where(eq(savedSearches.userId, viewer.userId));
+    if (viewer.kind === "demo" && existing!.n >= DEMO_ROW_LIMITS.savedSearches) return "demo_limit";
+    if (existing!.n >= MAX_SAVED_SEARCHES) return "limit";
     const [row] = await tx
       .insert(savedSearches)
       .values({ ...input, userId: viewer.userId, lastViewedAt: now, createdAt: now })
