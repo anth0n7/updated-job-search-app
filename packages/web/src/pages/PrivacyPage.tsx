@@ -16,7 +16,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 // The privacy policy. Anyone may read it without signing in; Google's consent screen links here.
 export function PrivacyPage() {
   return (
-    <Page title="Privacy" description="Last updated December 8, 2026.">
+    <Page title="Privacy" description="Last updated December 11, 2026.">
       <Section title="What Ardua keeps">
         <p>
           When you sign in with Google, Ardua keeps your name, email address and profile picture. It never
@@ -35,9 +35,10 @@ export function PrivacyPage() {
       </Section>
       <Section title="Who else handles it">
         <p>
-          Ardua runs on Vercel (hosting) and Neon (database). Google handles sign-in. To compare Job Listings
-          with your Profile or Resume, Ardua sends them to Anthropic's Claude API, which doesn't use them to
-          train its models.
+          Ardua runs on Vercel (hosting, and the Resume files you upload) and Neon (database). Google handles
+          sign-in. To fill in your Profile and compare Job Listings with it, Ardua sends your Profile and
+          Resume to Anthropic's Claude API, which doesn't use them to train its models. The contact details we
+          can detect in your Resume, such as your name, email and phone number, are removed first.
         </p>
         <p>Ardua doesn't sell your data or share it for advertising.</p>
       </Section>

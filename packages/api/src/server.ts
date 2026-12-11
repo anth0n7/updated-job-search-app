@@ -5,6 +5,7 @@ import {
   createLogger,
   loadLocalEnv,
   requireEnv,
+  resumeFilesFromEnv,
   systemClock,
 } from "@ardua/core";
 import { createApp } from "./app.ts";
@@ -21,6 +22,7 @@ createApp({
   authSecret: requireEnv("BETTER_AUTH_SECRET"),
   google: googleFromEnv(),
   anthropic: anthropicFromEnv(),
+  resumeFiles: resumeFilesFromEnv(),
   logger,
 }).listen(port, () => {
   logger.info("api_listening", { port });

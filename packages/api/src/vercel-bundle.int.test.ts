@@ -2,9 +2,16 @@
 // loader, so an import that only resolves through tsx or type stripping fails here.
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { createTestDatabase, type TestDatabase } from "@ardua/core/testing";
+import {
+  createTestDatabase,
+  createUserWithSession,
+  readFixture,
+  SCANNED_RESUME,
+  type TestDatabase,
+} from "@ardua/core/testing";
+import { systemClock } from "@ardua/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { TEST_AUTH_SECRET } from "./testing.ts";
+import { sessionCookieFor, TEST_AUTH_SECRET } from "./testing.ts";
 
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const serveBundle = `
@@ -22,7 +29,12 @@ function startBundle(databaseUrl: string): Promise<string> {
     ["--no-experimental-strip-types", "--input-type=module", "--eval", serveBundle],
     {
       cwd: repoRoot,
-      env: { ...process.env, DATABASE_URL: databaseUrl, BETTER_AUTH_SECRET: TEST_AUTH_SECRET },
+      env: {
+        ...process.env,
+        DATABASE_URL: databaseUrl,
+        BETTER_AUTH_SECRET: TEST_AUTH_SECRET,
+        BLOB_READ_WRITE_TOKEN: "",
+      },
     },
   );
   return new Promise((resolve, reject) => {
@@ -59,5 +71,21 @@ describe("the bundled Vercel function (api/index.js)", () => {
 
     expect(res.status).toBe(200);
     expect(((await res.json()) as { jobListings: unknown[] }).jobListings.length).toBeGreaterThan(20);
+  });
+
+  // Reading a file takes a worker, bundled on its own.
+  it.each([
+    // It was read; there's just nowhere to keep it.
+    ["nurse.pdf", 503],
+    ["welder.docx", 503],
+    [SCANNED_RESUME, 422],
+  ])("reads an uploaded Resume: %s", async (file, status) => {
+    const { sessionToken } = await createUserWithSession(testDb.db, systemClock);
+    const res = await fetch(`${baseUrl}/api/resumes/file`, {
+      method: "POST",
+      headers: { cookie: sessionCookieFor(sessionToken), "Content-Type": "application/octet-stream" },
+      body: new Uint8Array(readFixture(file)),
+    });
+    expect(res.status).toBe(status);
   });
 });

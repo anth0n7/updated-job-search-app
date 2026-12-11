@@ -15,7 +15,16 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { accountKinds, matchLabels, providers, stages, workModes, type Checklist } from "@ardua/shared";
+import {
+  accountKinds,
+  matchLabels,
+  providers,
+  resumeParseStatuses,
+  stages,
+  workModes,
+  type Checklist,
+  type ResumeParse,
+} from "@ardua/shared";
 import { normalizedCompanyName } from "../company-name.ts";
 import type { Place } from "../locations/place-names.ts";
 
@@ -192,6 +201,8 @@ export const projects = pgTable("projects", {
 // Resumes
 // ---------------------------------------------------------------------------
 
+export const resumeParseStatus = pgEnum("resume_parse_status", resumeParseStatuses);
+
 export const resumes = pgTable(
   "resumes",
   {
@@ -204,6 +215,9 @@ export const resumes = pgTable(
     blobPath: text("blob_path"),
     extractedText: text("extracted_text").notNull(),
     redactedText: text("redacted_text").notNull(),
+    // What the AI read from it, and whether it has: kept so it's never read twice.
+    parseStatus: resumeParseStatus("parse_status").notNull().default("not_parsed"),
+    parse: jsonb("parse").$type<ResumeParse>(),
     isPrimary: boolean("is_primary").notNull().default(false),
     profileUpdatedAt: timestamptz("profile_updated_at"),
     createdAt: timestamptz("created_at").notNull(),

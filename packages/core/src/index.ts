@@ -22,6 +22,16 @@ export {
   type AnthropicClients,
 } from "./ai-gateway.ts";
 export { pasteDescription, scoreJobListing } from "./match-scorer.ts";
+export {
+  addResumeFile,
+  addResumeText,
+  listResumes,
+  parseResume,
+  readResumeFile,
+  type AddResumeRefusal,
+  type AddResumeResult,
+} from "./resumes.ts";
+export { resumeFilesFromEnv, type ResumeFiles } from "./resume-files.ts";
 export { normalizedCompanyName } from "./company-name.ts";
 export { hideCompany, hideJobListing, listHidden, unhideCompany, unhideJobListing } from "./hiding.ts";
 export { getJobDetails, listJobsFeed } from "./job-listings.ts";

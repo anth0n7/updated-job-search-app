@@ -186,7 +186,63 @@ test("Profile views", async ({ page }) => {
   await shootElement(skills, "profile-skills-phone");
 });
 
-// The screenshot server has no AI, so these views change its replies instead.
+test("Setup views", async ({ page, signInAsNewUser }) => {
+  await signInAsNewUser();
+  await page.goto("/jobs");
+  const start = page.getByRole("heading", { name: "Start with your Resume" });
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    await expect(start).toBeVisible();
+    await shoot(page, `setup-resume-${theme}`);
+  }
+  await page.getByRole("button", { name: /Paste the text/ }).click();
+  await page.getByLabel("Resume file").setInputFiles("packages/core/src/fixtures/resumes/scanned.pdf");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await shoot(page, "setup-unreadable");
+
+  // Held up, so the reading screen can be seen.
+  let carryOn = () => {};
+  const held = new Promise<void>((resolve) => (carryOn = resolve));
+  await page.route("**/api/resumes/*/parse", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const reading = page.waitForRequest("**/api/resumes/*/parse");
+  await page.getByLabel("Resume file").setInputFiles("packages/core/src/fixtures/resumes/nurse.pdf");
+  await reading;
+  await shoot(page, "setup-reading");
+  carryOn();
+
+  const review = page.getByRole("heading", { name: "Check your Profile" });
+  await expect(review).toBeVisible();
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    // What was read is kept, so the Review opens again after the reload.
+    await page.getByRole("button", { name: "Continue with this Resume" }).click();
+    await expect(review).toBeVisible();
+    // Whole page: what matters here runs below the fold.
+    await page.screenshot({ path: path.join(dir, `setup-review-${theme}.png`), fullPage: true });
+  }
+  await page.getByRole("button", { name: "View the redacted copy" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await shoot(page, "setup-redacted-copy");
+  await page.keyboard.press("Escape");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shoot(page, "setup-review-phone");
+  await page.reload();
+  await expect(start).toBeVisible();
+  await shoot(page, "setup-resume-phone");
+  await page.route("**/api/resumes/*/parse", (route) =>
+    route.fulfill({ json: { parse: null, refusal: "paused" } }),
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("button", { name: "Continue with this Resume" }).click();
+  await expect(page.getByText(/AI is paused/)).toBeVisible();
+  await shoot(page, "setup-by-hand");
+});
+
+// The screenshot server's AI only reads Resumes, so these views change its replies instead.
 test("Match scoring views", async ({ page }) => {
   let unscored: object = { reason: "ready", detail: null };
   let refusal = "paused";

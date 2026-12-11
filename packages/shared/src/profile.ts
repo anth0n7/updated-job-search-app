@@ -150,13 +150,20 @@ export type FactKind = (typeof factKinds)[number];
 export type FactInput<K extends FactKind> = z.input<(typeof factInputs)[K]>;
 export type ParsedFact<K extends FactKind> = z.output<(typeof factInputs)[K]>;
 
-// Setup's Save Profile: the preferences, plus any entries filled in by hand.
+// An entry that may have come from a Resume, with the words there that show it.
+export const MAX_QUOTE_LENGTH = 1_000;
+const quoted = <T extends z.ZodType>(entry: T) =>
+  entry.and(z.object({ quote: optionalText(MAX_QUOTE_LENGTH) }));
+
+// Setup's Save Profile: the preferences, plus any entries.
 export const setupProfileRequest = preferencesInput.extend({
-  experience: z.array(experienceInput).max(PROFILE_ENTRY_LIMITS.experience).default([]),
-  education: z.array(educationInput).max(PROFILE_ENTRY_LIMITS.education).default([]),
-  certifications: z.array(certificationInput).max(PROFILE_ENTRY_LIMITS.certifications).default([]),
-  skills: z.array(skillInput).max(PROFILE_ENTRY_LIMITS.skills).default([]),
-  projects: z.array(projectInput).max(PROFILE_ENTRY_LIMITS.projects).default([]),
+  // The Resume the entries' quotes come from, which becomes the Primary Resume.
+  resumeId: z.uuid().optional(),
+  experience: z.array(quoted(experienceInput)).max(PROFILE_ENTRY_LIMITS.experience).default([]),
+  education: z.array(quoted(educationInput)).max(PROFILE_ENTRY_LIMITS.education).default([]),
+  certifications: z.array(quoted(certificationInput)).max(PROFILE_ENTRY_LIMITS.certifications).default([]),
+  skills: z.array(quoted(skillInput)).max(PROFILE_ENTRY_LIMITS.skills).default([]),
+  projects: z.array(quoted(projectInput)).max(PROFILE_ENTRY_LIMITS.projects).default([]),
 });
 export type SetupProfileRequest = z.input<typeof setupProfileRequest>;
 export type SetupProfile = z.output<typeof setupProfileRequest>;
