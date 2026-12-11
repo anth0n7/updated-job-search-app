@@ -18,6 +18,8 @@ export const SAMPLE_DATES_ANCHOR = new Date("2026-01-01T00:00:00Z");
 //   fictional companies.
 // - postedAt as the viewer sees it: a sample Job Listing is dated relative to the
 //   Demo Account's creation, so every Demo Account's copy looks freshly made.
+// - arrivedAt, when the app first had it, for "new since your last visit": a sample Job Listing
+//   arrives when it was posted.
 // - The full description the viewer pasted, when the Job Listing came without one.
 // - Hidden ones are left out. Only reads of one the viewer already holds, such as the job details
 //   panel or an Application, ask for them with includeHidden; hiddenBy then says what hides each.
@@ -37,6 +39,10 @@ export function viewerJobListings(
   const postedAt = sql<Date>`case when ${jobListings.kind} = 'sample'
     then ${jobListings.postedAt} + ${shiftMs} * interval '1 millisecond'
     else ${jobListings.postedAt} end`.mapWith(jobListings.postedAt);
+  const arrivedAt =
+    sql<Date>`case when ${jobListings.kind} = 'sample' then ${postedAt} else ${jobListings.createdAt} end`.mapWith(
+      jobListings.createdAt,
+    );
 
   // The same test as hasFullDescription.
   const hasOwn = sql`coalesce(length(regexp_replace(${jobListings.description}, '^\\s+|\\s+$', '', 'g')) >= ${MIN_FULL_DESCRIPTION_LENGTH}, false)`;
@@ -79,6 +85,7 @@ export function viewerJobListings(
       description: description.as("description"),
       descriptionPasted: descriptionPasted.as("description_pasted"),
       postedAt: postedAt.as("posted_at"),
+      arrivedAt: arrivedAt.as("arrived_at"),
       hiddenBy: hiddenBy.as("hidden_by"),
     })
     .from(jobListings)
@@ -89,3 +96,5 @@ export function viewerJobListings(
     .where(and(or(...kinds), includeHidden ? undefined : isNull(hiddenBy)))
     .as("viewer_job_listings");
 }
+
+export type ViewerJobListings = ReturnType<typeof viewerJobListings>;

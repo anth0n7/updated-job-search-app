@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 import { ApplicationTab } from "./ApplicationTab";
 import { CompanyLogo } from "./CompanyLogo";
 import { HiddenBanner, type HideTarget } from "./Hiding";
-import { placeLine, STAGES, WarningTags } from "./JobCard";
+import { placeLine, SourceNote, STAGES, WarningTags } from "./JobCard";
 import { SignalLabel } from "./SignalLabel";
 import { PasteDescription, UnscoredJob } from "./UnscoredJob";
 
@@ -264,6 +264,7 @@ function Details({
           <Clock className="size-3.5" />
           <time dateTime={job.postedAt}>{postedAgo(job.postedAt, now)}</time>
         </span>
+        <SourceNote source={job.source} now={now} />
         {job.match ? <WarningTags warnings={job.match.warnings} /> : null}
       </div>
       <div className="mt-4 flex flex-wrap gap-2">

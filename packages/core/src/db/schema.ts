@@ -307,7 +307,8 @@ export const savedSearches = pgTable(
     keywords: text("keywords").notNull(),
     places: text("places").array().notNull(),
     workModes: text("work_modes").array().notNull(),
-    postedWithinDays: integer("posted_within_days").notNull(),
+    // Null for any time.
+    postedWithinDays: integer("posted_within_days"),
     lastViewedAt: timestamptz("last_viewed_at"),
     createdAt: timestamptz("created_at").notNull(),
   },

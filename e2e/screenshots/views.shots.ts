@@ -265,3 +265,56 @@ test("Match scoring views", async ({ page }) => {
     await shoot(page, `settings-ai-usage-${theme}`);
   }
 });
+
+test("Search and Saved Searches views", async ({ page }) => {
+  // The screenshot server fetches nothing, so one result is shown as a fetched Job Listing.
+  await page.route(/\/api\/job-listings\?.*keywords=/, async (route) => {
+    const response = await route.fetch();
+    const found = await response.json();
+    Object.assign(found.jobListings[1], {
+      match: null,
+      source: {
+        name: "Greenhouse",
+        url: "https://jobs.example.test/1",
+        fetchedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      },
+    });
+    await route.fulfill({ response, json: found });
+  });
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  const feed = page.getByRole("tabpanel", { name: "For you" });
+  await expect(feed.getByRole("listitem").first()).toBeVisible();
+
+  await page.getByRole("textbox", { name: "Keywords" }).fill("frontend, web developer");
+  await page.getByRole("textbox", { name: "Place" }).fill("Remote");
+  await page.getByRole("button", { name: "Search" }).click();
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    await expect(page.getByRole("button", { name: "Save this search" })).toBeVisible();
+    await shoot(page, `search-results-${theme}`);
+  }
+  await page.getByRole("button", { name: "Save this search" }).click();
+  await shootElement(page.getByRole("dialog"), "saved-search-dialog");
+  await page.keyboard.press("Escape");
+
+  for (const theme of themes) {
+    await page.goto("/jobs/saved-searches");
+    await useTheme(page, theme);
+    const open = page.getByRole("button", { name: "Open Columbus area" });
+    await expect(open).toBeVisible();
+    await shoot(page, `saved-searches-${theme}`);
+    await open.click();
+    await expect(page.getByRole("region", { name: "Saved Search: Columbus area" })).toBeVisible();
+    await expect(feed.getByRole("listitem").first()).toBeVisible();
+    await shoot(page, `saved-search-open-${theme}`);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(feed.getByRole("listitem").first()).toBeVisible();
+  await shoot(page, "saved-search-open-phone");
+  await page.goto("/jobs/saved-searches");
+  await expect(page.getByRole("button", { name: "Open Columbus area" })).toBeVisible();
+  await shoot(page, "saved-searches-phone");
+});

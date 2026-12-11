@@ -25,6 +25,15 @@ export { pasteDescription, scoreJobListing } from "./match-scorer.ts";
 export { normalizedCompanyName } from "./company-name.ts";
 export { hideCompany, hideJobListing, listHidden, unhideCompany, unhideJobListing } from "./hiding.ts";
 export { getJobDetails, listJobsFeed } from "./job-listings.ts";
+export { fitsSearch, keywordPhrases } from "./search.ts";
+export {
+  createSavedSearch,
+  deleteSavedSearch,
+  editSavedSearch,
+  listSavedSearches,
+  savedSearchCriteria,
+  viewSavedSearch,
+} from "./saved-searches.ts";
 export { createLogger, type Logger, type LoggerOptions } from "./log.ts";
 export { loadLocalEnv, requireEnv } from "./env.ts";
 export type { Viewer } from "./viewer.ts";
