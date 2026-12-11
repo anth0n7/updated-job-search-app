@@ -15,7 +15,9 @@ import { viewerJobListings } from "./viewer-job-listings.ts";
 export const NEW_WITHIN_MS = 3 * 24 * 60 * 60 * 1000;
 const FEED_LIMIT = 200;
 
-const countWhere = (condition: SQL) => sql<number>`count(*) filter (where ${condition})`.mapWith(Number);
+// How many rows a condition holds for, before any limit.
+const countWhere = (condition: SQL) =>
+  sql<number>`count(*) filter (where ${condition}) over ()`.mapWith(Number);
 
 // The Jobs feed: the viewer's Matched Job Listings, filtered by tab.
 // - For you: everything without a conflict, ranked by label, then target roles
@@ -36,7 +38,7 @@ export async function listJobsFeed(
   const isNew = gte(listings.postedAt, newSince);
   const ownMatch = and(eq(matches.jobListingId, listings.id), eq(matches.userId, viewer.userId));
   const scope = criteria
-    ? fitsSearch(listings, criteria, now)
+    ? fitsSearch(listings, viewer, criteria, now)
     : // A hand-added Job Listing is already the viewer's own find: it's on the Applications page.
       and(isNotNull(matches.id), ne(listings.kind, "hand_added"))!;
   // False without a Match.
@@ -60,21 +62,30 @@ export async function listJobsFeed(
     "not-for-you": [desc(listings.postedAt)],
   };
 
-  const rows = await db
+  // Every tab is counted as one is listed, so a search runs once. Other tabs' rows sort last.
+  const found = await db
     .select({
-      id: listings.id,
-      title: listings.title,
-      companyName: listings.companyName,
-      companyDomain: listings.companyDomain,
-      locationText: listings.locationText,
-      workMode: listings.workMode,
-      checkLocation: listings.checkLocation,
-      salaryText: listings.salaryText,
+      inTab: sql<boolean>`${tabFilter[tab]}`,
+      counts: {
+        "for-you": countWhere(tabFilter["for-you"]),
+        new: countWhere(tabFilter.new),
+        "not-for-you": countWhere(tabFilter["not-for-you"]),
+      },
+      card: {
+        id: listings.id,
+        title: listings.title,
+        companyName: listings.companyName,
+        companyDomain: listings.companyDomain,
+        locationText: listings.locationText,
+        workMode: listings.workMode,
+        checkLocation: listings.checkLocation,
+        salaryText: listings.salaryText,
+        applicationStage: applications.stage,
+      },
       postedAt: listings.postedAt,
       kind: listings.kind,
       arrivedAt: listings.arrivedAt,
       match: matchCardFields,
-      applicationStage: applications.stage,
     })
     .from(listings)
     .leftJoin(matches, ownMatch)
@@ -82,27 +93,18 @@ export async function listJobsFeed(
       applications,
       and(eq(applications.jobListingId, listings.id), eq(applications.userId, viewer.userId)),
     )
-    .where(and(scope, tabFilter[tab]))
-    .orderBy(...order[tab])
+    .where(scope)
+    .orderBy(desc(sql`${tabFilter[tab]}`), ...order[tab])
     .limit(FEED_LIMIT);
+  const rows = found.filter((row) => row.inTab);
 
   const sources = await sourcesOf(
     db,
-    rows.filter((row) => row.kind === "fetched").map((row) => row.id),
+    rows.filter((row) => row.kind === "fetched").map((row) => row.card.id),
   );
 
-  const [counts] = await db
-    .select({
-      forYou: countWhere(tabFilter["for-you"]),
-      new: countWhere(tabFilter.new),
-      notForYou: countWhere(tabFilter["not-for-you"]),
-    })
-    .from(listings)
-    .leftJoin(matches, ownMatch)
-    .where(scope);
-
   return {
-    jobListings: rows.map(({ postedAt, kind, arrivedAt, match, ...card }): JobCard => ({
+    jobListings: rows.map(({ card, postedAt, kind, arrivedAt, match }): JobCard => ({
       ...card,
       postedAt: postedAt.toISOString(),
       source: sourceOf({ kind, arrivedAt }, sources.get(card.id)),
@@ -111,7 +113,7 @@ export async function listJobsFeed(
       ),
       match: match ? matchOnCard(match) : null,
     })),
-    counts: { "for-you": counts!.forYou, new: counts!.new, "not-for-you": counts!.notForYou },
+    counts: found[0]?.counts ?? { "for-you": 0, new: 0, "not-for-you": 0 },
   };
 }
 

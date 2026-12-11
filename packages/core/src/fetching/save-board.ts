@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { MAX_BOARD_LISTINGS, type Provider } from "@ardua/shared";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database, Tx } from "../db/client.ts";
 import { jobListings, jobListingSources, watchedCompanies } from "../db/schema.ts";
 import { isUsOrRemote, type Place } from "../locations/parse-location.ts";
@@ -47,11 +47,12 @@ export function saveBoard(
       .from(watchedCompanies)
       .where(eq(watchedCompanies.id, companyId))
       .for("update");
-    let known = await knownOnBoard(tx, company!);
-    const open = known.filter((k) => k.source.closedAt === null);
-
     // A board that hasn't changed still counts as a fetch: it lists what it listed last time.
     const unchanged = fetched === "not_modified";
+    let known = unchanged ? [] : await knownOnBoard(tx, company!);
+    const open: OnBoard[] = unchanged
+      ? await openOnBoard(tx, company!)
+      : known.filter((k) => k.source.closedAt === null);
     const isEmpty = unchanged ? company!.emptySince !== null : fetched.listings.length === 0;
     const eligible = unchanged ? [] : usOrRemote(fetched.listings);
     const newest = eligible.slice(0, MAX_BOARD_LISTINGS);
@@ -80,7 +81,7 @@ export function saveBoard(
       counts.changed = await saveEdits(tx, company!, known, newest, now);
     }
 
-    const listed = known.filter((k) => seen.has(k.source.externalId));
+    const listed = (unchanged ? open : known).filter((k) => seen.has(k.source.externalId));
     await markSeen(tx, listed, now);
 
     const missing = open.filter((k) => !seen.has(k.source.externalId));
@@ -96,11 +97,57 @@ export function saveBoard(
 }
 
 export type Known = Awaited<ReturnType<typeof knownOnBoard>>[number];
+type OnBoard = Awaited<ReturnType<typeof openOnBoard>>[number];
+
+// The open ones on this board, with only what says they're still there.
+function openOnBoard(tx: Tx, { provider, board }: Board) {
+  const { id, jobListingId, externalId, misses } = jobListingSources;
+  return tx
+    .select({
+      source: { id, jobListingId, externalId, misses },
+      listing: { id: jobListings.id, closedAt: jobListings.closedAt },
+    })
+    .from(jobListingSources)
+    .innerJoin(jobListings, eq(jobListings.id, jobListingId))
+    .where(
+      and(
+        eq(jobListingSources.provider, provider),
+        eq(jobListingSources.board, board),
+        isNull(jobListingSources.closedAt),
+      ),
+    );
+}
 
 // Every Job Listing ever found on this board, open or closed; or of those, the ones with these ids there.
+// Not their descriptions: they're most of the database, and reading them all every fetch would use up
+// what Neon lets us read in a month.
 export function knownOnBoard(tx: Tx, { provider, board }: Board, externalIds?: string[]) {
   return tx
-    .select({ source: jobListingSources, listing: jobListings, speaksForIt: speaksForListing(tx) })
+    .select({
+      source: {
+        id: jobListingSources.id,
+        jobListingId: jobListingSources.jobListingId,
+        externalId: jobListingSources.externalId,
+        url: jobListingSources.url,
+        misses: jobListingSources.misses,
+        closedAt: jobListingSources.closedAt,
+        closesAt: jobListingSources.closesAt,
+      },
+      listing: {
+        id: jobListings.id,
+        title: jobListings.title,
+        companyName: jobListings.companyName,
+        companyDomain: jobListings.companyDomain,
+        locationText: jobListings.locationText,
+        places: jobListings.places,
+        workMode: jobListings.workMode,
+        salaryText: jobListings.salaryText,
+        descriptionHash: jobListings.descriptionHash,
+        postedAt: jobListings.postedAt,
+        closedAt: jobListings.closedAt,
+      },
+      speaksForIt: speaksForListing(tx),
+    })
     .from(jobListingSources)
     .innerJoin(jobListings, eq(jobListings.id, jobListingSources.jobListingId))
     .where(
@@ -246,13 +293,13 @@ export async function saveEdits(
     if (!k.speaksForIt) continue;
     const before = k.listing;
     const after = columnsOf(company, listings);
-    const keys = Object.keys(after) as (keyof typeof after)[];
-    if (keys.every((key) => isDeepStrictEqual(before[key], after[key]))) continue;
+    const { description, ...columns } = after;
+    const redescribed = before.descriptionHash !== hashOf(description);
+    const keys = Object.keys(columns) as (keyof typeof columns)[];
+    if (!redescribed && keys.every((key) => isDeepStrictEqual(before[key], columns[key]))) continue;
     // Only a change of wording makes a Match out of date.
     const reworded =
-      before.title !== after.title ||
-      before.locationText !== after.locationText ||
-      before.description !== after.description;
+      before.title !== after.title || before.locationText !== after.locationText || redescribed;
     await tx
       .update(jobListings)
       .set({ ...after, ...(reworded ? { wordingChangedAt: now } : {}) })
@@ -262,20 +309,25 @@ export async function saveEdits(
   return changed.size;
 }
 
+// As the database makes a Job Listing's descriptionHash.
+const hashOf = (description: string | null) =>
+  description === null ? null : createHash("md5").update(description).digest("hex");
+
 // Listed on the board now: open, whatever it was before.
-export async function markSeen(tx: Tx, listed: Known[], now: Date) {
+export async function markSeen(tx: Tx, listed: OnBoard[], now: Date) {
   for (const batch of batches(listed)) {
     await tx
       .update(jobListingSources)
       .set({ lastSeenAt: now, misses: 0, closedAt: null })
       .where(inArray(jobListingSources.id, idsOf(batch)));
     const reopened = batch.flatMap((k) => (k.listing.closedAt ? [k.listing.id] : []));
+    if (reopened.length === 0) continue;
     await tx.update(jobListings).set({ closedAt: null }).where(inArray(jobListings.id, reopened));
   }
 }
 
 // Open Job Listings the board no longer lists. Returns how many closed.
-async function recordMissing(tx: Tx, missing: Known[], misses: number, now: Date): Promise<number> {
+async function recordMissing(tx: Tx, missing: OnBoard[], misses: number, now: Date): Promise<number> {
   await countMisses(tx, missing, misses);
   const closing = missing.filter((k) => k.source.misses + misses >= MISSES_TO_CLOSE);
   for (const batch of batches(closing)) {
@@ -288,7 +340,7 @@ async function recordMissing(tx: Tx, missing: Known[], misses: number, now: Date
   return closing.length;
 }
 
-export async function countMisses(tx: Tx, missing: Known[], misses: number) {
+export async function countMisses(tx: Tx, missing: OnBoard[], misses: number) {
   for (const batch of batches(missing)) {
     await tx
       .update(jobListingSources)
@@ -297,7 +349,7 @@ export async function countMisses(tx: Tx, missing: Known[], misses: number) {
   }
 }
 
-const idsOf = (known: Known[]) => known.map((k) => k.source.id);
+const idsOf = (listed: OnBoard[]) => listed.map((k) => k.source.id);
 
 function batches<T>(items: T[]): T[][] {
   const out: T[][] = [];

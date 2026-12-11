@@ -1,6 +1,6 @@
 import { MIN_FULL_DESCRIPTION_LENGTH } from "@ardua/shared";
 import type { HiddenBy } from "@ardua/shared";
-import { and, eq, exists, isNull, or, sql } from "drizzle-orm";
+import { and, eq, exists, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
 import {
   applications,
@@ -9,6 +9,7 @@ import {
   jobListings,
   pastedDescriptions,
 } from "./db/schema.ts";
+import { listingWords } from "./listing-words.ts";
 import type { Viewer } from "./viewer.ts";
 
 // Sample Job Listings are shared by every Demo Account, so their stored dates can't be
@@ -61,9 +62,11 @@ export function viewerJobListings(
 
   // The same test as hasFullDescription.
   const hasOwn = sql`coalesce(length(regexp_replace(${jobListings.description}, '^\\s+|\\s+$', '', 'g')) >= ${MIN_FULL_DESCRIPTION_LENGTH}, false)`;
-  const description = sql<string | null>`case when ${hasOwn} then ${jobListings.description}
-    else coalesce(${pastedDescriptions.description}, ${jobListings.description}) end`;
-  const descriptionPasted = sql<boolean>`(not ${hasOwn} and ${pastedDescriptions.description} is not null)`;
+  // Nothing pasted comes first: it's nearly every Job Listing, and reading descriptions is slow.
+  const noneOrOwn = sql`${pastedDescriptions.description} is null or ${hasOwn}`;
+  const description = sql<string | null>`case when ${noneOrOwn} then ${jobListings.description}
+    else ${pastedDescriptions.description} end`;
+  const descriptionPasted = sql<boolean>`(${pastedDescriptions.description} is not null and not ${hasOwn})`;
 
   const checkLocation = sql<boolean>`coalesce(${jobListings.places} = '[]'::jsonb and ${jobListings.workMode} is distinct from 'remote', false)`;
 
@@ -119,3 +122,16 @@ export function viewerJobListings(
 }
 
 export type ViewerJobListings = ReturnType<typeof viewerJobListings>;
+
+// The condition for a Job Listing to say certain words, for a query over viewerJobListings: it looks
+// them up in an index instead of reading descriptions. `query` is a Postgres tsquery of the words.
+export function saysWords(listings: ViewerJobListings, viewer: Viewer, query: string): SQL {
+  const pasted = listingWords(jobListings.title, jobListings.companyName, pastedDescriptions.description);
+  return sql`${listings.id} in (
+    select job_listings_saying(${query}::tsquery)
+    union all
+    select ${jobListings.id} from ${jobListings}
+      join ${pastedDescriptions} on ${pastedDescriptions.jobListingId} = ${jobListings.id}
+      where ${pastedDescriptions.userId} = ${viewer.userId} and ${pasted} @@ ${query}::tsquery
+  )`;
+}

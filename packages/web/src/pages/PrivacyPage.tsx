@@ -50,7 +50,8 @@ export function PrivacyPage() {
         <p>
           Choose Delete account in Settings. Your account and everything personal in it, Resume files
           included, is deleted for good. Shared things stay, without saying whose they were: how much AI was
-          used, fetched Job Listings, and companies you added for Ardua to watch.
+          used, fetched Job Listings, and companies you added for Ardua to watch. We keep your email on the
+          invite list so you can come back.
         </p>
       </Section>
       <Section title="Questions">

@@ -115,7 +115,7 @@ async function scoringQueue(
         notExists(frozen),
         or(
           ...prefs.targetTitles.map((title) => titleIsCloseTo(listings, title)),
-          ...searches.map((s) => fitsSearch(listings, searchCriteria.parse(s), now)),
+          ...searches.map((s) => fitsSearch(listings, viewer, searchCriteria.parse(s), now)),
         ) ?? sql`false`,
       ),
     )

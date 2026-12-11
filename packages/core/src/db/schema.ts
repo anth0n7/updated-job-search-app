@@ -29,6 +29,7 @@ import {
   type ResumeParse,
 } from "@ardua/shared";
 import { normalizedCompanyName } from "../company-name.ts";
+import { listingWords } from "../listing-words.ts";
 import type { Place } from "../locations/place-names.ts";
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
@@ -270,6 +271,10 @@ export const jobListings = pgTable(
     // Display only, exactly as the listing states it.
     salaryText: text("salary_text"),
     description: text("description"),
+    // Kept by the database, so a fetch can tell whether a description changed without reading it.
+    descriptionHash: text("description_hash").generatedAlwaysAs(
+      (): SQL => sql`md5(${jobListings.description})`,
+    ),
     postedAt: timestamptz("posted_at").notNull().defaultNow(),
     // When every place it was found had dropped it; null while it's open.
     closedAt: timestamptz("closed_at"),
@@ -283,6 +288,11 @@ export const jobListings = pgTable(
       sql`(${t.kind} = 'hand_added') = (${t.ownerUserId} IS NOT NULL)`,
     ),
     index("job_listings_owner_user_id_idx").on(t.ownerUserId),
+    // For keyword searches (saysWords). Each new Job Listing goes straight into the index, not onto
+    // the waiting list that slows searches down until Postgres next tidies up.
+    index("job_listings_words_idx")
+      .using("gin", listingWords(t.title, t.companyName, t.description))
+      .with({ fastupdate: false }),
   ],
 );
 

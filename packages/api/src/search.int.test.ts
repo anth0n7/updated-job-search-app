@@ -1,5 +1,5 @@
 import { createLogger, fetchAll } from "@ardua/core";
-import { jobListings, watchedCompanies } from "@ardua/core/schema";
+import { jobListings, pastedDescriptions, watchedCompanies } from "@ardua/core/schema";
 import {
   createFakeClock,
   createFakeJobSources,
@@ -114,6 +114,46 @@ describe("searching Job Listings", () => {
     expect(await titles(cookie, { keywords: "c++" })).toEqual(["C++ Developer"]);
     expect(await titles(cookie, { keywords: "C" })).toEqual(["C Developer"]);
     expect(await titles(cookie, { keywords: "(.*" })).toEqual([]);
+  });
+
+  it("finds words joined by symbols, and words in any alphabet", async () => {
+    const { cookie } = await signIn();
+    await fetched("Backend Developer", { description: "We use Node.js and C#." });
+    await fetched("C Developer", { description: "Some .NET too." });
+    await fetched("Café Manager");
+    await fetched("Fullstack Developer");
+
+    expect(await titles(cookie, { keywords: "node.js" })).toEqual(["Backend Developer"]);
+    expect(await titles(cookie, { keywords: "c#" })).toEqual(["Backend Developer"]);
+    expect(await titles(cookie, { keywords: "c" })).toEqual(["C Developer"]);
+    expect(await titles(cookie, { keywords: ".net" })).toEqual(["C Developer"]);
+    expect(await titles(cookie, { keywords: "CAFÉ" })).toEqual(["Café Manager"]);
+    expect(await titles(cookie, { keywords: "full-stack developer" })).toEqual(["Fullstack Developer"]);
+  });
+
+  it("finds words in a description the viewer pasted, and no one else", async () => {
+    const { cookie, userId } = await signIn();
+    const other = await signIn();
+    const [listing] = await testDb.db
+      .insert(jobListings)
+      .values({ title: "Analyst", companyName: "Acme", postedAt: clock.now(), createdAt: clock.now() })
+      .returning();
+    await testDb.db
+      .insert(pastedDescriptions)
+      .values({ userId, jobListingId: listing!.id, description: "Forecast demand.", pastedAt: clock.now() });
+
+    expect(await titles(cookie, { keywords: "demand" })).toEqual(["Analyst"]);
+    expect(await titles(cookie, { keywords: "analyst demand" })).toEqual(["Analyst"]);
+    expect(await titles(other.cookie, { keywords: "demand" })).toEqual([]);
+  });
+
+  it("finds a description's new words once it's edited", async () => {
+    const { cookie } = await signIn();
+    await fetched("Analyst", { description: "Forecast demand." });
+    await testDb.db.update(jobListings).set({ description: "Forecast supply." });
+
+    expect(await titles(cookie, { keywords: "supply" })).toEqual(["Analyst"]);
+    expect(await titles(cookie, { keywords: "demand" })).toEqual([]);
   });
 
   it("finds a place by city and state, state, or remote", async () => {

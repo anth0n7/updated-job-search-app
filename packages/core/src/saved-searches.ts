@@ -43,7 +43,7 @@ async function countNew(db: Database | Tx, viewer: Viewer, rows: Row[], now: Dat
     and(
       ne(listings.kind, "hand_added"),
       gt(listings.arrivedAt, row.lastViewedAt ?? row.createdAt),
-      fitsSearch(listings, criteriaOf(row), now),
+      fitsSearch(listings, viewer, criteriaOf(row), now),
     )!;
   const counts = Object.fromEntries(
     rows.map((row) => [row.id, sql<number>`count(*) filter (where ${isNew(row)})`.mapWith(Number)]),

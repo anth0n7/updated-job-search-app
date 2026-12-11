@@ -1,14 +1,20 @@
 import type { SearchCriteria } from "@ardua/shared";
 import { and, gte, inArray, or, sql, type SQL } from "drizzle-orm";
 import { stateNames } from "./us-states.ts";
-import type { ViewerJobListings } from "./viewer-job-listings.ts";
+import type { Viewer } from "./viewer.ts";
+import { saysWords, type ViewerJobListings } from "./viewer-job-listings.ts";
 
 // What a search finds. One rule for the search bar, Saved Searches, and everything else that
 // asks whether a Job Listing fits one.
 
 // The condition for a Job Listing to fit the criteria, for a query over viewerJobListings.
 // Every criterion given must hold.
-export function fitsSearch(listings: ViewerJobListings, criteria: SearchCriteria, now: Date): SQL {
+export function fitsSearch(
+  listings: ViewerJobListings,
+  viewer: Viewer,
+  criteria: SearchCriteria,
+  now: Date,
+): SQL {
   const { keywords, places, workModes, postedWithinDays } = criteria;
   return (
     and(
@@ -17,8 +23,8 @@ export function fitsSearch(listings: ViewerJobListings, criteria: SearchCriteria
         : gte(listings.postedAt, new Date(now.getTime() - postedWithinDays * 24 * 60 * 60 * 1000)),
       fitsWorkModes(listings, workModes),
       fitsPlaces(listings, places),
-      // Last, as it reads whole descriptions.
-      fitsKeywords(listings, keywords),
+      // Last, as it can read whole descriptions.
+      fitsKeywords(listings, viewer, keywords),
     ) ?? sql`true`
   );
 }
@@ -35,24 +41,85 @@ export function keywordPhrases(keywords: string): string[][] {
 
 // A phrase fits when the Job Listing says it outright, or has all of its words with at least one
 // in the title or company: a description alone can hold any few words far apart.
-function fitsKeywords(listings: ViewerJobListings, keywords: string): SQL | undefined {
+//
+// Reading every description takes seconds, so the index of words (saysWords) is asked first, and only
+// the Job Listings it finds are read, if any need to be.
+function fitsKeywords(listings: ViewerJobListings, viewer: Viewer, keywords: string): SQL | undefined {
   if (keywords.trim() === "") return undefined;
+  const phrases = keywordPhrases(keywords);
+  // Only punctuation: nothing says that.
+  if (phrases.length === 0) return sql`false`;
+
+  const queries = phrases.map(allWordsQuery);
+  if (queries.some((query) => query === null)) {
+    return or(...phrases.map((words) => reads(listings, words, false)));
+  }
+  const found = saysWords(listings, viewer, queries.map((query) => `(${query})`).join(" | "));
+  if (phrases.every(([word, ...rest]) => isPlain(word!) && rest.length === 0)) return found;
+
+  const fits = phrases.map((words, i) => {
+    if (phrases.length === 1) return reads(listings, words, true);
+    const foundThis = saysWords(listings, viewer, queries[i]!);
+    return sql`case when ${foundThis} then ${reads(listings, words, true)} else false end`;
+  });
+  // In a case, so Postgres can't read the descriptions first.
+  return sql`case when ${found} then ${or(...fits)} else false end`;
+}
+
+// The condition for a Job Listing to fit a phrase, read from its text. `isFound` says the index has
+// found it: then the plain words needn't be read for again.
+function reads(listings: ViewerJobListings, words: string[], isFound: boolean): SQL {
   const heading = sql`concat_ws(' | ', ${listings.title}, ${listings.companyName})`;
   const everything = sql`concat_ws(' | ', ${listings.title}, ${listings.companyName}, ${listings.description})`;
-  const phrases = keywordPhrases(keywords).map((words) => {
-    const patterns = words.map(wordPattern);
-    const saysOutright = sql`${everything} ~* ${bounded(patterns.join("[^[:alnum:]]+"))}`;
-    if (patterns.length === 1) return saysOutright;
-    return or(
-      saysOutright,
-      and(
-        or(...patterns.map((p) => sql`${heading} ~* ${bounded(p)}`)),
-        ...patterns.map((p) => sql`${everything} ~* ${bounded(p)}`),
-      ),
-    );
+  const patterns = words.map(wordPattern);
+  const saysOutright = sql`${everything} ~* ${bounded(patterns.join("[^[:alnum:]]+"))}`;
+  if (patterns.length === 1) return saysOutright;
+  const unsure = patterns.filter((_, i) => !isFound || !isPlain(words[i]!));
+  return or(
+    // The title first: it's quick, and usually settles it.
+    and(
+      or(...patterns.map((p) => sql`${heading} ~* ${bounded(p)}`)),
+      ...unsure.map((p) => sql`${everything} ~* ${bounded(p)}`),
+    ),
+    saysOutright,
+  )!;
+}
+
+// A word that's one word in the index too, so that finding it there is enough.
+const isPlain = (word: string) => /^[a-z0-9]+[+#]*$/i.test(trimmedWord(word));
+
+// The tsquery every Job Listing with all these words fits; so may some others. Null when they can't
+// be looked up: the index may split words that aren't in English letters some other way.
+function allWordsQuery(words: string[]): string | null {
+  const known = words.map(wordQuery).filter((query) => query !== null);
+  return known.length > 0 ? known.join(" & ") : null;
+}
+
+const MOST_HYPHENS = 3;
+const LONGEST_INDEXED = 100;
+
+function wordQuery(word: string): string | null {
+  const parts = trimmedWord(word).toLowerCase().split("-").filter(Boolean);
+  if (parts.some((part) => /[^ -~]/.test(part)) || parts.length > MOST_HYPHENS + 1) return null;
+  // Each hyphen could be there or not, so "full-stack" is "full" and "stack", or "fullstack".
+  const spellings = parts.reduce<string[]>(
+    (before, part) => (before.length === 0 ? [part] : before.flatMap((b) => [`${b} ${part}`, b + part])),
+    [],
+  );
+  const queries = spellings.map((spelling) => {
+    const found = spelling.match(/[a-z0-9]+[+#]*/g) ?? [];
+    if (found.length === 0 || found.some((w) => w.length > LONGEST_INDEXED)) return null;
+    const endsInWord = /[a-z0-9+#]$/.test(spelling);
+    return found
+      .map((w, i) =>
+        endsInWord && i === found.length - 1 && /[a-z0-9]$/.test(w)
+          ? `('${w}' | '${w}s' | '${w}es')`
+          : `'${w}'`,
+      )
+      .join(" & ");
   });
-  // Only punctuation: nothing says that.
-  return phrases.length > 0 ? or(...phrases) : sql`false`;
+  if (queries.some((query) => query === null)) return null;
+  return `(${queries.map((query) => `(${query})`).join(" | ")})`;
 }
 
 // Words that say a job's level or nothing, not what the job is.
@@ -87,12 +154,16 @@ const escapeRegex = (text: string) => text.replace(/[^\p{L}\p{N}\s]/gu, "\\$&");
 // A whole word or phrase. "c" isn't in "c++".
 const bounded = (pattern: string) => `(^|[^[:alnum:]])(${pattern})($|[^[:alnum:]+#])`;
 
+// A word without the quotes around it, or a plural's s.
+function trimmedWord(word: string): string {
+  const trimmed = word.replace(/^["'“”()]+|["'“”()]+$/g, "");
+  return /[^s]s$/i.test(trimmed) && trimmed.length > 3 ? trimmed.slice(0, -1) : trimmed;
+}
+
 // One word, singular or plural, with a hyphen as a hyphen, a space, or nothing:
 // "full-stack" finds "full stack" and "fullstack".
 function wordPattern(word: string): string {
-  const trimmed = word.replace(/^["'“”()]+|["'“”()]+$/g, "");
-  const singular = /[^s]s$/i.test(trimmed) && trimmed.length > 3 ? trimmed.slice(0, -1) : trimmed;
-  const parts = singular.split("-").filter(Boolean).map(escapeRegex);
+  const parts = trimmedWord(word).split("-").filter(Boolean).map(escapeRegex);
   return `${parts.join("[-[:space:]]?")}(s|es)?`;
 }
 
