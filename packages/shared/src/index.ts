@@ -5,4 +5,5 @@ export * from "./searches.ts";
 export * from "./matches.ts";
 export * from "./applications.ts";
 export * from "./profile.ts";
+export * from "./fetching.ts";
 export * from "./resumes.ts";

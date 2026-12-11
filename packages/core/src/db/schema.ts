@@ -18,6 +18,7 @@ import {
 import {
   accountKinds,
   matchLabels,
+  providers,
   resumeParseStatuses,
   stages,
   workModes,
@@ -25,6 +26,7 @@ import {
   type ResumeParse,
 } from "@ardua/shared";
 import { normalizedCompanyName } from "../company-name.ts";
+import type { Place } from "../locations/place-names.ts";
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -251,11 +253,18 @@ export const jobListings = pgTable(
     // Used for the Logo.dev logo; null when unknown (the card shows a letter tile).
     companyDomain: text("company_domain"),
     locationText: text("location_text"),
+    // The places the location parser read in a fetched Job Listing; empty when it names none. Null
+    // for the other kinds, which aren't parsed.
+    places: jsonb("places").$type<Place[]>(),
     workMode: workMode("work_mode"),
     // Display only, exactly as the listing states it.
     salaryText: text("salary_text"),
     description: text("description"),
     postedAt: timestamptz("posted_at").notNull().defaultNow(),
+    // When every place it was found had dropped it; null while it's open.
+    closedAt: timestamptz("closed_at"),
+    // When its title, location or description last changed; null if never.
+    wordingChangedAt: timestamptz("wording_changed_at"),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
   },
   (t) => [
@@ -265,6 +274,89 @@ export const jobListings = pgTable(
     ),
     index("job_listings_owner_user_id_idx").on(t.ownerUserId),
   ],
+);
+
+// A company board fetched on a schedule, shared by every User. Companies are never deleted, only made
+// inactive, so the seed list (watched-companies.ts) doesn't bring a removed one back.
+export const watchedCompanies = pgTable(
+  "watched_companies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    provider: text("provider", { enum: providers }).notNull(),
+    // The company's name in its provider's addresses: boards.greenhouse.io/<board>.
+    board: text("board").notNull(),
+    companyName: text("company_name").notNull(),
+    companyDomain: text("company_domain"),
+    status: text("status", { enum: ["active", "inactive"] })
+      .notNull()
+      .default("active"),
+    addedByUserId: text("added_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    // The last fetch that worked, and its ETag, sent next time to ask "has anything changed?".
+    lastFetchedAt: timestamptz("last_fetched_at"),
+    etag: text("etag"),
+    // Since when every fetch has found no Job Listings, or no board.
+    emptySince: timestamptz("empty_since"),
+    notFoundSince: timestamptz("not_found_since"),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+  },
+  (t) => [unique("watched_companies_provider_board_unique").on(t.provider, t.board)],
+);
+
+// One row per place a fetched Job Listing was found. It's open while any of them is.
+export const jobListingSources = pgTable(
+  "job_listing_sources",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    jobListingId: uuid("job_listing_id")
+      .notNull()
+      .references(() => jobListings.id, { onDelete: "cascade" }),
+    provider: text("provider", { enum: providers }).notNull(),
+    board: text("board").notNull(),
+    // The provider's own id for it, and its page there.
+    externalId: text("external_id").notNull(),
+    url: text("url").notNull(),
+    firstSeenAt: timestamptz("first_seen_at").notNull(),
+    lastSeenAt: timestamptz("last_seen_at").notNull(),
+    // Successful fetches in a row it has been missing from.
+    misses: integer("misses").notNull().default(0),
+    closedAt: timestamptz("closed_at"),
+  },
+  (t) => [
+    unique("job_listing_sources_external_id_unique").on(t.provider, t.board, t.externalId),
+    index("job_listing_sources_job_listing_id_idx").on(t.jobListingId),
+  ],
+);
+
+// Fetch run records, kept 30 days. No personal data: How it works shows them to anyone.
+export const fetchRuns = pgTable("fetch_runs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  startedAt: timestamptz("started_at").notNull(),
+  // Null while it runs, and for good if it crashed.
+  finishedAt: timestamptz("finished_at"),
+  // Why the run failed; null when it didn't.
+  failure: text("failure"),
+  // The GitHub Actions run it was.
+  runUrl: text("run_url"),
+});
+
+export const fetchRunSources = pgTable(
+  "fetch_run_sources",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    fetchRunId: uuid("fetch_run_id")
+      .notNull()
+      .references(() => fetchRuns.id, { onDelete: "cascade" }),
+    provider: text("provider", { enum: providers }).notNull(),
+    board: text("board").notNull(),
+    outcome: text("outcome", { enum: ["fetched", "not_modified", "failed"] }).notNull(),
+    // Job Listings kept (US or remote), and of those how many were new, edited, or closed.
+    found: integer("found").notNull().default(0),
+    new: integer("new").notNull().default(0),
+    changed: integer("changed").notNull().default(0),
+    closed: integer("closed").notNull().default(0),
+    error: text("error"),
+  },
+  (t) => [index("fetch_run_sources_fetch_run_id_idx").on(t.fetchRunId)],
 );
 
 // A full description a User pasted for a Job Listing that came without one. Job Listings are

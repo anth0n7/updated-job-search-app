@@ -59,7 +59,7 @@ export type SavedSearch = z.infer<typeof savedSearch>;
 
 export const savedSearchesResponse = z.object({
   savedSearches: z.array(savedSearch),
-  // When Saved Searches last had new Job Listings to look through; null before any were fetched.
+  // When Job Listings were last fetched; null before the first fetch.
   lastCheckedAt: z.iso.datetime().nullable(),
 });
 export type SavedSearchesResponse = z.infer<typeof savedSearchesResponse>;

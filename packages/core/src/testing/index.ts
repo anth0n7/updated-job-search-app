@@ -4,3 +4,4 @@ export { createUserWithSession, type TestUser } from "./accounts.ts";
 export { createFakeResumeFiles, type FakeResumeFiles } from "./resume-files.ts";
 export { FICTIONAL_RESUMES, NOT_A_RESUME, readFixture, SCANNED_RESUME } from "./resume-fixtures.ts";
 export { createFakeAnthropic, type FakeAnthropic, type ScriptedReply } from "./anthropic.ts";
+export { createFakeJobSources, greenhouseJob, type BoardReply, type FakeJobSources } from "./job-sources.ts";

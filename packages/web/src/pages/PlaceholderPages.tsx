@@ -1,19 +1,9 @@
-import { Info, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { HiddenSettings } from "@/components/Hiding";
-import { EmptyState, Page } from "@/components/Page";
+import { Page } from "@/components/Page";
 import { ThemeToggle } from "@/components/Shell";
 import { Button } from "@/components/ui/button";
 import { useAiUsage, useDemoStatus, useSignOut, useViewer } from "@/lib/api";
-
-export function HowItWorksPage() {
-  return (
-    <Page title="How it works" description="How Ardua finds, ranks, and tracks Job Listings.">
-      <EmptyState icon={<Info />} title="Live stats coming soon">
-        This page will show the last fetch, Job Listings per source, and Matches scored this month.
-      </EmptyState>
-    </Page>
-  );
-}
 
 export function SettingsPage() {
   return (

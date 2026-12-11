@@ -2,7 +2,7 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-// "2h ago", for when a Job Listing was posted.
+// "2h ago", for when a Job Listing was posted or last fetched.
 export function postedAgo(iso: string, now: Date): string {
   const ms = now.getTime() - new Date(iso).getTime();
   if (ms < MIN) return "Just now";

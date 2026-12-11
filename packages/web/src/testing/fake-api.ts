@@ -7,8 +7,10 @@ import type {
   ApplicationRow,
   ApplicationsResponse,
   DemoStatusResponse,
+  FetchStatusResponse,
   HiddenCompany,
   HiddenResponse,
+  HowItWorksResponse,
   JobCard,
   JobDetails,
   JobListingsResponse,
@@ -28,6 +30,7 @@ import { vi } from "vitest";
 export interface FakeJob {
   card: JobCard;
   handAdded?: boolean;
+  sources?: JobDetails["sources"];
   // Why it has no Match. Given, it starts unscored; scoring or pasting a description clears it.
   unscored?: JobDetails["unscored"];
   // What hides it.
@@ -62,6 +65,7 @@ export function jobCard(id: string, title: string, overrides: Partial<JobCard> =
     locationText: "United States",
     workMode: "remote",
     salaryText: null,
+    checkLocation: false,
     postedAt: "2026-12-01T00:00:00.000Z",
     source: null,
     match: { label: "good", warnings: [], conflictQuote: null },
@@ -160,6 +164,15 @@ export function createFakeApi({
   refuseResume,
   savedSearches = [],
   aiUsage = { usedMicroUsd: 0, limitMicroUsd: 1_000_000, resetsAt: "2027-01-01T00:00:00.000Z" },
+  fetchStatus = { lastFetchedAt: null, overdue: false },
+  howItWorks = {
+    lastFetch: null,
+    overdue: false,
+    activeJobListings: 0,
+    newToday: 0,
+    matchesThisMonth: 0,
+    sources: [],
+  },
 }: {
   jobs: FakeJob[];
   applications?: FakeApplication[];
@@ -182,6 +195,8 @@ export function createFakeApi({
   refuseResume?: { status: number; error: string };
   savedSearches?: SavedSearch[];
   aiUsage?: AiUsageResponse;
+  fetchStatus?: FetchStatusResponse;
+  howItWorks?: HowItWorksResponse;
 }) {
   const state = {
     jobs: [...jobs],
@@ -228,6 +243,7 @@ export function createFakeApi({
       hiddenBy: hiddenBy(j),
       descriptionPasted: j.pasted !== undefined,
       handAdded: !!j.handAdded,
+      sources: j.sources ?? [],
       applicationId: appFor(j.card.id)?.id ?? null,
       unscored,
       match: unscored
@@ -289,6 +305,8 @@ export function createFakeApi({
       };
       return json(res);
     }
+    if (path === "/api/fetch-status") return json(fetchStatus);
+    if (path === "/api/how-it-works") return json(howItWorks);
     if (path.startsWith("/api/saved-searches")) return handleSavedSearches(method, path, body);
     if (path === "/api/ai-usage") return json(aiUsage);
     if (path === "/api/resumes") return json({ resumes });

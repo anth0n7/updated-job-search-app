@@ -104,7 +104,7 @@ async function stillUnscored(tx: Tx, viewer: Viewer, job: JobDetails): Promise<b
 }
 
 async function describedAs(tx: Tx, viewer: Viewer, job: JobDetails): Promise<boolean> {
-  const listings = viewerJobListings(tx, viewer, { includeHidden: true });
+  const listings = viewerJobListings(tx, viewer, { includeHidden: true, closedToo: true });
   const [now] = await tx
     .select({ description: listings.description })
     .from(listings)

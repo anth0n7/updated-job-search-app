@@ -11,7 +11,7 @@ import { viewerJobListings } from "./viewer-job-listings.ts";
 // The Job Listing to hide, or null when the viewer may not see it.
 async function find(db: Database, viewer: Viewer, id: string) {
   if (!UUID.test(id)) return null;
-  const listings = viewerJobListings(db, viewer, { includeHidden: true });
+  const listings = viewerJobListings(db, viewer, { includeHidden: true, closedToo: true });
   const [row] = await db
     .select({ id: listings.id, companyName: listings.companyName })
     .from(listings)
@@ -78,7 +78,7 @@ export async function unhideCompany(db: Database, viewer: Viewer, id: string): P
 
 // Everything the viewer has hidden, for Settings.
 export async function listHidden(db: Database, viewer: Viewer): Promise<HiddenResponse> {
-  const listings = viewerJobListings(db, viewer, { includeHidden: true });
+  const listings = viewerJobListings(db, viewer, { includeHidden: true, closedToo: true });
   const jobListings = await db
     .select({ id: listings.id, title: listings.title, companyName: listings.companyName })
     .from(hiddenJobListings)

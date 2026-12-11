@@ -2,7 +2,13 @@ import { MIN_FULL_DESCRIPTION_LENGTH } from "@ardua/shared";
 import type { HiddenBy } from "@ardua/shared";
 import { and, eq, exists, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
-import { hiddenCompanies, hiddenJobListings, jobListings, pastedDescriptions } from "./db/schema.ts";
+import {
+  applications,
+  hiddenCompanies,
+  hiddenJobListings,
+  jobListings,
+  pastedDescriptions,
+} from "./db/schema.ts";
 import type { Viewer } from "./viewer.ts";
 
 // Sample Job Listings are shared by every Demo Account, so their stored dates can't be
@@ -21,19 +27,28 @@ export const SAMPLE_DATES_ANCHOR = new Date("2026-01-01T00:00:00Z");
 // - arrivedAt, when the app first had it, for "new since your last visit": a sample Job Listing
 //   arrives when it was posted.
 // - The full description the viewer pasted, when the Job Listing came without one.
+// - No closed ones, so they leave search and Matches at once. With `closedToo`, a closed one the
+//   viewer has an Application for is there as well: pages about an Application ask for that.
 // - Hidden ones are left out. Only reads of one the viewer already holds, such as the job details
 //   panel or an Application, ask for them with includeHidden; hiddenBy then says what hides each.
 // Takes the database or a transaction.
 export function viewerJobListings(
   db: Pick<Database, "select">,
   viewer: Viewer,
-  { includeHidden = false }: { includeHidden?: boolean } = {},
+  { includeHidden = false, closedToo = false }: { includeHidden?: boolean; closedToo?: boolean } = {},
 ) {
   const kinds = [
     eq(jobListings.kind, "fetched"),
     and(eq(jobListings.kind, "hand_added"), eq(jobListings.ownerUserId, viewer.userId)),
   ];
   if (viewer.kind === "demo") kinds.push(eq(jobListings.kind, "sample"));
+
+  const ownApplication = db
+    .select({ id: applications.id })
+    .from(applications)
+    .where(and(eq(applications.jobListingId, jobListings.id), eq(applications.userId, viewer.userId)));
+  const isOpen = isNull(jobListings.closedAt);
+  const isShown = closedToo ? or(isOpen, exists(ownApplication)) : isOpen;
 
   const shiftMs = viewer.createdAt.getTime() - SAMPLE_DATES_ANCHOR.getTime();
   const postedAt = sql<Date>`case when ${jobListings.kind} = 'sample'
@@ -49,6 +64,8 @@ export function viewerJobListings(
   const description = sql<string | null>`case when ${hasOwn} then ${jobListings.description}
     else coalesce(${pastedDescriptions.description}, ${jobListings.description}) end`;
   const descriptionPasted = sql<boolean>`(not ${hasOwn} and ${pastedDescriptions.description} is not null)`;
+
+  const checkLocation = sql<boolean>`coalesce(${jobListings.places} = '[]'::jsonb and ${jobListings.workMode} is distinct from 'remote', false)`;
 
   const jobListingHidden = exists(
     db
@@ -81,6 +98,8 @@ export function viewerJobListings(
       companyDomain: jobListings.companyDomain,
       locationText: jobListings.locationText,
       workMode: jobListings.workMode,
+      // Fetched without saying where it is: neither a place nor that it's remote.
+      checkLocation: checkLocation.as("check_location"),
       salaryText: jobListings.salaryText,
       description: description.as("description"),
       descriptionPasted: descriptionPasted.as("description_pasted"),
@@ -93,7 +112,7 @@ export function viewerJobListings(
       pastedDescriptions,
       and(eq(pastedDescriptions.jobListingId, jobListings.id), eq(pastedDescriptions.userId, viewer.userId)),
     )
-    .where(and(or(...kinds), includeHidden ? undefined : isNull(hiddenBy)))
+    .where(and(or(...kinds), isShown, includeHidden ? undefined : isNull(hiddenBy)))
     .as("viewer_job_listings");
 }
 

@@ -1,8 +1,8 @@
-import { hasFullDescription } from "@ardua/shared";
+import { hasFullDescription, providerNames } from "@ardua/shared";
 import type { JobCard, JobDetails, JobListingTab, JobListingsResponse, SearchCriteria } from "@ardua/shared";
-import { and, asc, desc, eq, gte, isNotNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
-import { applications, matches } from "./db/schema.ts";
+import { applications, jobListingSources, matches } from "./db/schema.ts";
 import { outsideProfile } from "./profile-filter.ts";
 import { getPreferences } from "./profiles.ts";
 import { explainMatch, matchCardFields, matchOnCard, matchTabFields } from "./matches.ts";
@@ -67,6 +67,7 @@ export async function listJobsFeed(
       companyDomain: listings.companyDomain,
       locationText: listings.locationText,
       workMode: listings.workMode,
+      checkLocation: listings.checkLocation,
       salaryText: listings.salaryText,
       postedAt: listings.postedAt,
       kind: listings.kind,
@@ -84,6 +85,11 @@ export async function listJobsFeed(
     .orderBy(...order[tab])
     .limit(FEED_LIMIT);
 
+  const sources = await sourcesOf(
+    db,
+    rows.filter((row) => row.kind === "fetched").map((row) => row.id),
+  );
+
   const [counts] = await db
     .select({
       forYou: countWhere(tabFilter["for-you"]),
@@ -98,18 +104,49 @@ export async function listJobsFeed(
     jobListings: rows.map(({ postedAt, kind, arrivedAt, match, ...card }): JobCard => ({
       ...card,
       postedAt: postedAt.toISOString(),
-      source: sourceOf({ kind, arrivedAt }),
+      source: sourceOf({ kind, arrivedAt }, sources.get(card.id)),
       match: match ? matchOnCard(match) : null,
     })),
     counts: { "for-you": counts!.forYou, new: counts!.new, "not-for-you": counts!.notForYou },
   };
 }
 
-// Where a fetched Job Listing came from. The scheduled fetch (#23) will know the Job Source's name
-// and link, and when it last saw the Job Listing; until then, only when it arrived.
-function sourceOf(listing: { kind: string; arrivedAt: Date }): JobCard["source"] {
+type JobSourceOf = Pick<typeof jobListingSources.$inferSelect, "provider" | "url" | "lastSeenAt">;
+
+// Every Job Source each of these Job Listings was found on, by Job Listing id. Ones it's still on
+// come first, then the one that found it first.
+async function sourcesOf(db: Database, jobListingIds: string[]): Promise<Map<string, JobSourceOf[]>> {
+  const found = new Map<string, JobSourceOf[]>();
+  if (jobListingIds.length === 0) return found;
+  const rows = await db
+    .select({
+      jobListingId: jobListingSources.jobListingId,
+      provider: jobListingSources.provider,
+      url: jobListingSources.url,
+      lastSeenAt: jobListingSources.lastSeenAt,
+    })
+    .from(jobListingSources)
+    .where(inArray(jobListingSources.jobListingId, jobListingIds))
+    .orderBy(sql`${jobListingSources.closedAt} is not null`, asc(jobListingSources.firstSeenAt));
+  for (const { jobListingId, ...source } of rows) {
+    found.set(jobListingId, [...(found.get(jobListingId) ?? []), source]);
+  }
+  return found;
+}
+
+// Where a fetched Job Listing came from, for its card. Without a record of its Job Source, only
+// when it arrived.
+function sourceOf(
+  listing: { kind: string; arrivedAt: Date },
+  [source]: JobSourceOf[] = [],
+): JobCard["source"] {
   if (listing.kind !== "fetched") return null;
-  return { fetchedAt: listing.arrivedAt.toISOString(), name: null, url: null };
+  if (!source) return { fetchedAt: listing.arrivedAt.toISOString(), name: null, url: null };
+  return {
+    fetchedAt: source.lastSeenAt.toISOString(),
+    name: providerNames[source.provider],
+    url: source.url,
+  };
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -119,7 +156,7 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 // or from its Application.
 export async function getJobDetails(db: Database, viewer: Viewer, id: string): Promise<JobDetails | null> {
   if (!UUID.test(id)) return null;
-  const listings = viewerJobListings(db, viewer, { includeHidden: true });
+  const listings = viewerJobListings(db, viewer, { includeHidden: true, closedToo: true });
   const [row] = await db
     .select({
       id: listings.id,
@@ -128,6 +165,7 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
       companyDomain: listings.companyDomain,
       locationText: listings.locationText,
       workMode: listings.workMode,
+      checkLocation: listings.checkLocation,
       salaryText: listings.salaryText,
       description: listings.description,
       descriptionPasted: listings.descriptionPasted,
@@ -148,11 +186,13 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
     .where(eq(listings.id, id));
   if (!row) return null;
 
+  const sources = (await sourcesOf(db, [id])).get(row.id) ?? [];
   const { match, postedAt, arrivedAt, kind, ...listing } = row;
   return {
     ...listing,
-    source: sourceOf({ kind, arrivedAt }),
+    source: sourceOf({ kind, arrivedAt }, sources),
     handAdded: kind === "hand_added",
+    sources: sources.map((s) => ({ ...s, lastSeenAt: s.lastSeenAt.toISOString() })),
     postedAt: postedAt.toISOString(),
     match: match ? explainMatch(match) : null,
     unscored: match ? null : await whyUnscored(db, viewer, row),
