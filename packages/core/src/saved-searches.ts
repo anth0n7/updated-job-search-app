@@ -4,6 +4,7 @@ import { DEMO_ROW_LIMITS } from "./applications.ts";
 import type { Database, Tx } from "./db/client.ts";
 import { savedSearches, users } from "./db/schema.ts";
 import { lastFetch } from "./fetching/fetch-records.ts";
+import { showNewestOnly } from "./fetching/usajobs-queries.ts";
 import { fitsSearch } from "./search.ts";
 import type { Viewer } from "./viewer.ts";
 import { viewerJobListings } from "./viewer-job-listings.ts";
@@ -20,12 +21,18 @@ const own = (viewer: Viewer, id: string) =>
 
 const criteriaOf = (row: Row): SearchCriteria => searchCriteria.parse(row);
 
-const toSavedSearch = (row: Row, newCount: number): SavedSearch => ({
+const toSavedSearch = (row: Row, newCount: number, usaJobsNewestOnly: boolean): SavedSearch => ({
   ...criteriaOf(row),
   id: row.id,
   name: row.name,
   newCount,
+  usaJobsNewestOnly,
 });
+
+// Never for a Demo Account, whose searches don't reach USAJobs.
+async function usaJobsNewestOnly(db: Database | Tx, viewer: Viewer, rows: Row[]): Promise<boolean[]> {
+  return viewer.kind === "demo" ? rows.map(() => false) : showNewestOnly(db, rows.map(criteriaOf));
+}
 
 // How many Job Listings fit each Saved Search and arrived since it was last opened. One the
 // viewer added by hand is no news to them.
@@ -47,7 +54,8 @@ async function countNew(db: Database | Tx, viewer: Viewer, rows: Row[], now: Dat
 
 async function withNewCount(db: Database | Tx, viewer: Viewer, row: Row, now: Date): Promise<SavedSearch> {
   const [newCount] = await countNew(db, viewer, [row], now);
-  return toSavedSearch(row, newCount!);
+  const [newestOnly] = await usaJobsNewestOnly(db, viewer, [row]);
+  return toSavedSearch(row, newCount!, newestOnly!);
 }
 
 // The viewer's Saved Searches, oldest first, then by name.
@@ -62,8 +70,9 @@ export async function listSavedSearches(
     .where(eq(savedSearches.userId, viewer.userId))
     .orderBy(asc(savedSearches.createdAt), asc(savedSearches.name));
   const newCounts = await countNew(db, viewer, rows, now);
+  const newestOnly = await usaJobsNewestOnly(db, viewer, rows);
   return {
-    savedSearches: rows.map((row, i) => toSavedSearch(row, newCounts[i]!)),
+    savedSearches: rows.map((row, i) => toSavedSearch(row, newCounts[i]!, newestOnly[i]!)),
     // A Saved Search looks through every fetch.
     lastCheckedAt: (await lastFetch(db))?.at ?? null,
   };
@@ -101,7 +110,8 @@ export async function createSavedSearch(
       .insert(savedSearches)
       .values({ ...input, userId: viewer.userId, lastViewedAt: now, createdAt: now })
       .returning();
-    return toSavedSearch(row!, 0);
+    const [newestOnly] = await usaJobsNewestOnly(tx, viewer, [row!]);
+    return toSavedSearch(row!, 0, newestOnly!);
   });
 }
 

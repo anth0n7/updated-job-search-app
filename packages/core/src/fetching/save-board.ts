@@ -1,3 +1,4 @@
+import type { Provider } from "@ardua/shared";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
@@ -10,6 +11,9 @@ import type { BoardFetch, SourceListing } from "./job-source.ts";
 // ones that came back, and ones that are gone.
 
 export type WatchedCompany = typeof watchedCompanies.$inferSelect;
+
+// The board a Job Listing is on, and whose it is.
+type BoardOf = Pick<WatchedCompany, "companyName" | "companyDomain"> & { provider: Provider; board: string };
 
 export interface BoardCounts {
   found: number;
@@ -103,7 +107,7 @@ function knownOnBoard(tx: Tx, company: WatchedCompany) {
 }
 
 // The columns a Job Source sets, and resets when it edits a Job Listing.
-function columnsOf(company: WatchedCompany, listing: SourceListing) {
+function columnsOf(company: BoardOf, listing: SourceListing) {
   return {
     title: listing.title,
     companyName: company.companyName,
@@ -116,7 +120,7 @@ function columnsOf(company: WatchedCompany, listing: SourceListing) {
   };
 }
 
-async function addListings(tx: Tx, company: WatchedCompany, listings: SourceListing[], now: Date) {
+export async function addListings(tx: Tx, company: BoardOf, listings: SourceListing[], now: Date) {
   const rows = listings.map((listing) => ({ id: randomUUID(), listing }));
   for (const batch of batches(rows)) {
     await tx.insert(jobListings).values(
@@ -135,6 +139,7 @@ async function addListings(tx: Tx, company: WatchedCompany, listings: SourceList
         board: company.board,
         externalId: listing.externalId,
         url: listing.url,
+        closesAt: listing.closesAt,
         firstSeenAt: now,
         lastSeenAt: now,
       })),
@@ -143,20 +148,22 @@ async function addListings(tx: Tx, company: WatchedCompany, listings: SourceList
 }
 
 // Saves what the board changed about a Job Listing we have; returns whether it changed anything.
-async function saveEdits(
+export async function saveEdits(
   tx: Tx,
-  company: WatchedCompany,
+  company: BoardOf,
   { source, listing: before }: Known,
   listing: SourceListing,
   now: Date,
 ): Promise<boolean> {
   const after = columnsOf(company, listing);
-  const urlChanged = source.url !== listing.url;
-  if (urlChanged) {
-    await tx.update(jobListingSources).set({ url: listing.url }).where(eq(jobListingSources.id, source.id));
+  const onSource = { url: listing.url, closesAt: listing.closesAt ?? null };
+  const sourceChanged =
+    source.url !== onSource.url || source.closesAt?.getTime() !== onSource.closesAt?.getTime();
+  if (sourceChanged) {
+    await tx.update(jobListingSources).set(onSource).where(eq(jobListingSources.id, source.id));
   }
   const keys = Object.keys(after) as (keyof typeof after)[];
-  if (keys.every((key) => isDeepStrictEqual(before[key], after[key]))) return urlChanged;
+  if (keys.every((key) => isDeepStrictEqual(before[key], after[key]))) return sourceChanged;
   // Only a change of wording makes a Match out of date.
   const reworded =
     before.title !== after.title ||
@@ -170,7 +177,7 @@ async function saveEdits(
 }
 
 // Listed on the board now: open, whatever it was before.
-async function markSeen(tx: Tx, listed: Known[], now: Date) {
+export async function markSeen(tx: Tx, listed: Known[], now: Date) {
   for (const batch of batches(listed)) {
     await tx
       .update(jobListingSources)
@@ -190,11 +197,25 @@ async function recordMissing(tx: Tx, missing: Known[], misses: number, now: Date
       .where(inArray(jobListingSources.id, idsOf(batch)));
   }
   const closing = missing.filter((k) => k.source.misses + misses >= MISSES_TO_CLOSE);
-  for (const batch of batches(closing)) {
+  await closeSources(
+    tx,
+    closing.map((k) => k.source),
+    now,
+  );
+  return closing.length;
+}
+
+export async function closeSources(tx: Tx, sources: { id: string; jobListingId: string }[], now: Date) {
+  for (const batch of batches(sources)) {
     await tx
       .update(jobListingSources)
       .set({ closedAt: now })
-      .where(inArray(jobListingSources.id, idsOf(batch)));
+      .where(
+        inArray(
+          jobListingSources.id,
+          batch.map((s) => s.id),
+        ),
+      );
     // It's open while any place it was found still lists it.
     const stillOpen = tx
       .select({ id: jobListingSources.id })
@@ -207,13 +228,12 @@ async function recordMissing(tx: Tx, missing: Known[], misses: number, now: Date
         and(
           inArray(
             jobListings.id,
-            batch.map((k) => k.listing.id),
+            batch.map((s) => s.jobListingId),
           ),
           notExists(stillOpen),
         ),
       );
   }
-  return closing.length;
 }
 
 const idsOf = (known: Known[]) => known.map((k) => k.source.id);

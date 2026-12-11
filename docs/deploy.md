@@ -237,6 +237,30 @@ be out of date, a day after the last fetch. Turn the workflow back on from the A
 
 To fetch into a throwaway database instead: `npm run db:scratch -- npm run job:fetch`.
 
+### USAJobs
+
+Federal Job Listings need a free USAJobs key. Until production has one, the fetch run logs
+`usajobs_not_configured`, leaves USAJobs out, and does everything else. The owner sets it up once:
+
+1. Request a key at <https://developer.usajobs.gov/apirequest/>. It comes by email, and belongs to the
+   email address given: USAJobs wants that address with every request, as the `User-Agent`.
+2. Add both as repository secrets (each command asks for the value):
+
+   ```sh
+   gh secret set USAJOBS_API_KEY
+   gh secret set USAJOBS_EMAIL     # the address the key was requested with
+   ```
+
+   For local runs, put the same two in `.env`. Vercel doesn't need them.
+
+3. Check it: with a Saved Search that has keywords or a place, run the fetch from the Actions tab. Its log has a
+   `board_done` line for `usajobs`, with `"outcome":"fetched"`. `HTTP 401` or `403` there means the key or address is wrong.
+
+Each run asks at most 20 different queries, made from the titles and places in Users' Saved Searches
+(never Demo Accounts'), and keeps the newest 500 results of each: the API's most per request. The
+fixtures were built from its documentation, so the first real run is the first check against real
+answers; `"error":"Unexpected …"` in its record means they differ.
+
 ## Neon CLI
 
 `neon.ts` declares which Neon services the project uses (Postgres only: sign-in is Better Auth in the

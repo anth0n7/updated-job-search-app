@@ -32,3 +32,6 @@ jobs:
         env:
           # Production's pooled URL (ardua-prod), a repository secret.
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # Optional: without these, USAJobs is left out.
+          USAJOBS_API_KEY: ${{ secrets.USAJOBS_API_KEY }}
+          USAJOBS_EMAIL: ${{ secrets.USAJOBS_EMAIL }}
