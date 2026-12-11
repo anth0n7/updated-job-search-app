@@ -12,6 +12,13 @@ export function postedAgo(iso: string, now: Date): string {
   return `${Math.floor(ms / (30 * DAY))}mo ago`;
 }
 
+const fullDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
+
+// "Dec 3, 2026", for the day something happened.
+export function onDate(iso: string): string {
+  return fullDate.format(new Date(iso));
+}
+
 // "17h 42m", for how long until a Demo Account is deleted.
 export function timeLeft(iso: string, now: Date): string {
   const ms = Math.max(0, new Date(iso).getTime() - now.getTime());

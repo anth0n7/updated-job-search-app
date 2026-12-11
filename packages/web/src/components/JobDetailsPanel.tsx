@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRightLeft,
   ArrowUpRight,
+  Archive,
   Ban,
   Bookmark,
   ChevronDown,
@@ -14,6 +15,7 @@ import {
   Clock,
   EyeOff,
   FileText,
+  History,
   MapPin,
   RotateCw,
   ShieldQuestion,
@@ -24,7 +26,7 @@ import { useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useJobDetails, useSaveApplication } from "@/lib/api";
-import { postedAgo } from "@/lib/time";
+import { onDate, postedAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { ApplicationTab } from "./ApplicationTab";
 import { CompanyLogo } from "./CompanyLogo";
@@ -266,6 +268,11 @@ function Details({
           <time dateTime={job.postedAt}>{postedAgo(job.postedAt, now)}</time>
         </span>
         <WarningTags warnings={warningsOf(job)} />
+        {job.closedAt ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">
+            <Archive className="size-3.5" /> No longer listed
+          </span>
+        ) : null}
         {job.sources.map((s) => (
           <span key={s.url}>
             From {providerNames[s.provider]}, last checked{" "}
@@ -283,9 +290,9 @@ function Details({
             <Bookmark /> Save
           </Button>
         )}
-        {job.sources[0] ? (
+        {job.originalUrl ? (
           <a
-            href={job.sources[0].url}
+            href={job.originalUrl}
             target="_blank"
             rel="noreferrer"
             className={cn(buttonVariants({ variant: "outline" }), "text-foreground")}
@@ -300,6 +307,18 @@ function Details({
         )}
       </div>
       {job.hiddenBy ? <HiddenBanner job={job} /> : null}
+      {job.listingChangedAt ? (
+        <p className="mt-4 flex gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-[13px] text-muted-foreground">
+          <History className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            <span className="font-medium text-foreground">
+              The listing changed on{" "}
+              <time dateTime={job.listingChangedAt}>{onDate(job.listingChangedAt)}</time>
+            </span>
+            . You're seeing it as it was when you applied.
+          </span>
+        </p>
+      ) : null}
 
       <Tabs value={tab} onValueChange={(v) => onTab(v as PanelTab)} className="mt-6">
         <TabsList variant="line" className="w-full justify-start gap-4 border-b border-border px-0">

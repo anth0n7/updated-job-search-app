@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useApplication, useApplicationEdits, useDeleteApplication } from "@/lib/api";
+import { onDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { STAGES } from "./JobCard";
 
@@ -47,8 +48,6 @@ export function StageSelect({
     </select>
   );
 }
-
-const dayFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
 
 // yyyy-mm-dd in local time, for a date field.
 function toDateField(iso: string): string {
@@ -146,7 +145,7 @@ function TimelineItem({ entry, application }: { entry: TimelineEntry; applicatio
             )}
           </span>
           <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-            <time dateTime={entry.at}>{dayFormat.format(new Date(entry.at))}</time>
+            <time dateTime={entry.at}>{onDate(entry.at)}</time>
           </span>
           <span className="flex shrink-0 gap-0.5 opacity-100 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 md:opacity-0">
             <Button
@@ -244,6 +243,9 @@ function ApplicationEditor({
           </select>
         </label>
         <p className="text-xs text-muted-foreground sm:col-span-2">
+          {application.stage === "saved"
+            ? "The Match keeps updating while this is Saved. It freezes when you mark it Applied."
+            : "The Match and Job Listing were frozen when you applied, so they won't change if the listing does."}{" "}
           Move the Stage in any order. Each change is dated, and you can correct the date in the timeline.
         </p>
       </div>

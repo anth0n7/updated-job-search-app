@@ -2,14 +2,25 @@ import type {
   ApplicationDetails,
   ApplicationRow,
   HandAddedJobListingInput,
+  MatchLabel,
   Stage,
   TimelineEntry,
 } from "@ardua/shared";
 import { and, asc, count, desc, eq, sql, type SQL } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type { Database, Tx } from "./db/client.ts";
-import { applicationNotes, applications, matches, resumes, stageChanges, users } from "./db/schema.ts";
+import {
+  applicationNotes,
+  applications,
+  matches,
+  resumes,
+  stageChanges,
+  users,
+  type FrozenJobListing,
+} from "./db/schema.ts";
 import { countHandAdded, deleteIfHandAdded, insertHandAddedJobListing } from "./hand-added-job-listings.ts";
+import { freezeToSuitStage } from "./frozen-applications.ts";
+import { changedSince } from "./job-listings.ts";
 import type { Viewer } from "./viewer.ts";
 import { viewerJobListings } from "./viewer-job-listings.ts";
 
@@ -127,7 +138,7 @@ async function lockOwn(tx: Tx, viewer: Viewer, id: string) {
 
 // The current Stage is the latest dated Stage change; among changes dated the same
 // moment, the one recorded last. Called after every Stage change edit, in its transaction.
-async function syncCurrentStage(tx: Tx, applicationId: string, now: Date) {
+async function syncCurrentStage(tx: Tx, viewer: Viewer, applicationId: string, now: Date) {
   const [latest] = await tx
     .select({ stage: stageChanges.stage })
     .from(stageChanges)
@@ -138,6 +149,7 @@ async function syncCurrentStage(tx: Tx, applicationId: string, now: Date) {
     .update(applications)
     .set({ stage: latest!.stage, updatedAt: now })
     .where(eq(applications.id, applicationId));
+  await freezeToSuitStage(tx, viewer, applicationId, now);
 }
 
 // Why an edit was refused. not_found: the Application (or the Stage change or note
@@ -237,7 +249,7 @@ export async function addStageChange(
       countRows(tx, stageChanges, eq(stageChanges.applicationId, applicationId)),
     );
     await tx.insert(stageChanges).values({ applicationId, stage: change.stage, changedAt: change.at ?? now });
-    await syncCurrentStage(tx, applicationId, now);
+    await syncCurrentStage(tx, viewer, applicationId, now);
   });
 }
 
@@ -259,7 +271,7 @@ export async function editStageChange(
       .where(and(eq(stageChanges.id, changeId), eq(stageChanges.applicationId, applicationId)))
       .returning({ id: stageChanges.id });
     if (updated.length === 0) return "not_found";
-    await syncCurrentStage(tx, applicationId, now);
+    await syncCurrentStage(tx, viewer, applicationId, now);
   });
 }
 
@@ -347,7 +359,7 @@ async function touch(tx: Tx, applicationId: string, now: Date) {
 }
 
 // The Applications page: every Application the viewer has, most recently changed first. Hiding a
-// Job Listing doesn't hide its Application.
+// Job Listing doesn't hide its Application. A frozen one shows its own copies.
 export async function listApplications(db: Database, viewer: Viewer): Promise<ApplicationRow[]> {
   const listings = viewerJobListings(db, viewer, { includeHidden: true, closedToo: true });
   const lastNote = sql<string | null>`(
@@ -366,8 +378,16 @@ export async function listApplications(db: Database, viewer: Viewer): Promise<Ap
         companyName: listings.companyName,
         companyDomain: listings.companyDomain,
         locationText: listings.locationText,
+        closedAt: listings.closedAt,
+        wordingChangedAt: listings.wordingChangedAt,
       },
-      matchLabel: matches.label,
+      frozenAt: applications.frozenAt,
+      frozen: sql<Pick<FrozenJobListing, "title" | "companyName" | "locationText"> | null>`(
+        case when ${applications.frozenJobListing} is not null then jsonb_build_object(
+          'title', ${applications.frozenJobListing}->'title',
+          'companyName', ${applications.frozenJobListing}->'companyName',
+          'locationText', ${applications.frozenJobListing}->'locationText') end)`,
+      matchLabel: sql<MatchLabel | null>`coalesce(${applications.frozenMatch}->>'label', ${matches.label}::text)`,
       lastNote,
     })
     .from(applications)
@@ -376,11 +396,20 @@ export async function listApplications(db: Database, viewer: Viewer): Promise<Ap
     .where(eq(applications.userId, viewer.userId))
     .orderBy(desc(applications.updatedAt));
 
-  return rows.map(({ updatedAt, jobListing: { kind, ...jobListing }, ...row }) => ({
-    ...row,
-    updatedAt: updatedAt.toISOString(),
-    jobListing: { ...jobListing, handAdded: kind === "hand_added" },
-  }));
+  return rows.map(({ updatedAt, frozenAt, frozen, jobListing, ...row }) => {
+    const { kind, closedAt, wordingChangedAt, ...current } = jobListing;
+    return {
+      ...row,
+      updatedAt: updatedAt.toISOString(),
+      jobListing: {
+        ...current,
+        ...frozen,
+        handAdded: kind === "hand_added",
+        closedAt: closedAt?.toISOString() ?? null,
+        listingChangedAt: changedSince(frozenAt, wordingChangedAt),
+      },
+    };
+  });
 }
 
 // "Add a job you found elsewhere": a hand-added Job Listing only this viewer can see, and

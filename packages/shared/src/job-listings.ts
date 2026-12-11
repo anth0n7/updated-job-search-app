@@ -109,6 +109,12 @@ export const jobDetails = jobCard.omit({ match: true }).extend({
   handAdded: z.boolean(),
   // Where it was found, when it was fetched: its page there, and when it was last listed.
   sources: z.array(z.object({ provider: z.enum(providers), url: z.string(), lastSeenAt: z.iso.datetime() })),
+  // The original's page, when it was fetched: the one applied to, for an Application past Saved.
+  originalUrl: z.string().nullable(),
+  // When it closed: shown as "No longer listed".
+  closedAt: z.iso.datetime().nullable(),
+  // When the wording changed, after the viewer's Application froze the copy shown here.
+  listingChangedAt: z.iso.datetime().nullable(),
   // The viewer's Application for this Job Listing, if they saved it.
   applicationId: z.string().nullable(),
   match: z

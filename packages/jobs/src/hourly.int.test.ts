@@ -2,7 +2,9 @@ import { copyDemoSeed, DEMO_LIFETIME_MS } from "@ardua/core";
 import {
   applications,
   demoIpCounts,
+  hiddenJobListings,
   jobListings,
+  jobListingSources,
   matches,
   profiles,
   resumes,
@@ -83,5 +85,67 @@ describe("the hourly job's demo IP counts", () => {
 
     const left = await testDb.db.select({ ipHash: demoIpCounts.ipHash }).from(demoIpCounts);
     expect(left.map((r) => r.ipHash)).toEqual(["recent"]);
+  });
+});
+
+describe("the hourly job's closed Job Listings", () => {
+  it("deletes those closed for 30 days with everything about them, unless they have an Application", async () => {
+    const now = clock.now();
+    const closedFor = (days: number, ms = 0) => new Date(now.getTime() - days * 24 * HOUR_MS + ms);
+    const add = async (title: string, closedAt: Date | null) => {
+      const [row] = await testDb.db
+        .insert(jobListings)
+        .values({ title, companyName: "Acme", closedAt })
+        .returning({ id: jobListings.id });
+      return row!.id;
+    };
+    const { userId } = await createUserWithSession(testDb.db, clock);
+    const old = await add("Closed 30 days", closedFor(30));
+    const applied = await add("Closed 90 days, with an Application", closedFor(90));
+    await add("Closed almost 30 days", closedFor(30, 1));
+    await add("Open", null);
+    for (const jobListingId of [old, applied]) {
+      await testDb.db.insert(matches).values({
+        userId,
+        jobListingId,
+        label: "good",
+        isTargetRole: true,
+        missedMustHaves: 0,
+        hasConflict: false,
+        checklistVersion: 1,
+        checklist: {} as never,
+        scoredAt: now,
+      });
+      await testDb.db.insert(hiddenJobListings).values({ userId, jobListingId, hiddenAt: now });
+      await testDb.db.insert(jobListingSources).values({
+        jobListingId,
+        provider: "greenhouse",
+        board: "acme",
+        externalId: jobListingId,
+        url: "https://boards.greenhouse.io/acme/jobs/1",
+        firstSeenAt: now,
+        lastSeenAt: now,
+      });
+    }
+    await testDb.db
+      .insert(applications)
+      .values({ userId, jobListingId: applied, stage: "saved", createdAt: now, updatedAt: now });
+
+    await runHourlyJob({ db: testDb.db, clock });
+
+    const left = await testDb.db
+      .select({ title: jobListings.title })
+      .from(jobListings)
+      .where(eq(jobListings.kind, "fetched"));
+    expect(left.map((l) => l.title).sort()).toEqual([
+      "Closed 90 days, with an Application",
+      "Closed almost 30 days",
+      "Open",
+    ]);
+    for (const table of [matches, hiddenJobListings, jobListingSources]) {
+      expect(await rows(table, eq((table as typeof matches).jobListingId, old))).toBe(0);
+      expect(await rows(table, eq((table as typeof matches).jobListingId, applied))).toBe(1);
+    }
+    expect(await rows(applications, eq(applications.userId, userId))).toBe(1);
   });
 });

@@ -1,7 +1,7 @@
 import type { Checklist, JobCard, JobDetails, MatchLabel, MatchRequirement, WarningTag } from "@ardua/shared";
-import { sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Database, Tx } from "./db/client.ts";
-import { matches } from "./db/schema.ts";
+import { applications, matches, type FrozenMatch } from "./db/schema.ts";
 import { countsTowardLabel, judgedVerdict } from "./label-rules.ts";
 
 // What a Match means, in one place: how one is saved, and how it reads on a job card and
@@ -19,7 +19,8 @@ export interface ScoredMatch {
   scoredAt: Date;
 }
 
-// Saves a User's Match for one Job Listing, replacing any earlier one (re-scoring).
+// Saves a User's Match for one Job Listing, replacing any earlier one (re-scoring). A frozen
+// Application keeps the first one made.
 // The columns the Jobs feed filters and sorts by are worked out from the checklist here.
 export async function saveMatch(db: Database | Tx, match: ScoredMatch): Promise<void> {
   const row = {
@@ -32,6 +33,20 @@ export async function saveMatch(db: Database | Tx, match: ScoredMatch): Promise<
     .insert(matches)
     .values(row)
     .onConflictDoUpdate({ target: [matches.userId, matches.jobListingId], set: replace });
+
+  const { label, isLoose, hasConflict, scoredBeforeProfileChange, checklist } = row;
+  const copy: FrozenMatch = { label, isLoose, hasConflict, scoredBeforeProfileChange, checklist };
+  await db
+    .update(applications)
+    .set({ frozenMatch: copy })
+    .where(
+      and(
+        eq(applications.userId, match.userId),
+        eq(applications.jobListingId, match.jobListingId),
+        isNotNull(applications.frozenAt),
+        isNull(applications.frozenMatch),
+      ),
+    );
 }
 
 // Stored beside each Match so the Jobs feed can filter and sort without reading the checklist.
@@ -96,16 +111,8 @@ export const matchTabFields = {
   checklist: matches.checklist,
 };
 
-type MatchTabRow = {
-  label: MatchLabel;
-  isLoose: boolean;
-  hasConflict: boolean;
-  scoredBeforeProfileChange: boolean;
-  checklist: Checklist;
-};
-
 // The Match tab: the label explained, requirement by requirement.
-export function explainMatch(m: MatchTabRow): NonNullable<JobDetails["match"]> {
+export function explainMatch(m: FrozenMatch): NonNullable<JobDetails["match"]> {
   const { checklist } = m;
   const requirements = checklist.requirements.map((r): MatchRequirement => ({
     kind: r.kind,

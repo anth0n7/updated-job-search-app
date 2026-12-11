@@ -23,6 +23,7 @@ import {
   stages,
   workModes,
   type Checklist,
+  type MatchLabel,
   type ResumeParse,
 } from "@ardua/shared";
 import { normalizedCompanyName } from "../company-name.ts";
@@ -455,6 +456,26 @@ export const matches = pgTable(
 
 export const stage = pgEnum("stage", stages);
 
+// What an Application past Saved keeps of its Job Listing and its Match (frozen-applications.ts).
+export interface FrozenJobListing {
+  title: string;
+  companyName: string;
+  locationText: string | null;
+  workMode: (typeof workModes)[number] | null;
+  salaryText: string | null;
+  description: string | null;
+  descriptionPasted: boolean;
+  // The original's page, when the Job Listing was fetched.
+  url: string | null;
+}
+export interface FrozenMatch {
+  label: MatchLabel;
+  isLoose: boolean;
+  hasConflict: boolean;
+  scoredBeforeProfileChange: boolean;
+  checklist: Checklist;
+}
+
 export const applications = pgTable(
   "applications",
   {
@@ -468,6 +489,11 @@ export const applications = pgTable(
       .references(() => jobListings.id, { onDelete: "no action" }),
     stage: stage("stage").notNull(),
     resumeSentId: uuid("resume_sent_id").references(() => resumes.id, { onDelete: "set null" }),
+    // When the copies were taken; null while it's Saved, which has none.
+    frozenAt: timestamptz("frozen_at"),
+    frozenJobListing: jsonb("frozen_job_listing").$type<FrozenJobListing>(),
+    // Null until there's a first Match to keep.
+    frozenMatch: jsonb("frozen_match").$type<FrozenMatch>(),
     createdAt: timestamptz("created_at").notNull(),
     updatedAt: timestamptz("updated_at").notNull(),
   },
