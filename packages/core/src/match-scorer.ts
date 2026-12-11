@@ -2,6 +2,7 @@ import {
   CHECKLIST_VERSION,
   hasFullDescription,
   MAX_DESCRIPTION_LENGTH,
+  profileDate,
   requirementKinds,
   verdicts,
   type Checklist,
@@ -18,8 +19,9 @@ import type { AiGateway } from "./ai-gateway.ts";
 import type { Clock } from "./clock.ts";
 import type { Database, Tx } from "./db/client.ts";
 import { matches, pastedDescriptions, profiles, resumes } from "./db/schema.ts";
+import { experienceYears } from "./experience-years.ts";
 import { getJobDetails } from "./job-listings.ts";
-import { labelFor, settledVerdict } from "./label-rules.ts";
+import { labelFor, settledVerdict, statesYears } from "./label-rules.ts";
 import { saveMatch } from "./matches.ts";
 import { getProfile } from "./profiles.ts";
 import { quoteAppears } from "./verify-quote.ts";
@@ -173,8 +175,20 @@ async function primaryResumeText(db: Database, viewer: Viewer): Promise<string |
 
 // Asking the AI ----------------------------------------------------------------
 
-// What the AI fills in. Code adds the rest of the checklist: whether each quote checks out, and
-// whether it came from the Resume or the Profile.
+// What the AI fills in. Code adds the rest of the checklist: whether each quote checks out,
+// whether it came from the Resume or the Profile, and how many years the past jobs add up to.
+const aiPastJob = z.object({
+  title: z.string(),
+  quote: z.string(),
+  // same: the kind of work the requirement asks for. adjacent: other work that included some of it.
+  // unrelated is asked for so that the AI sorts every job, and is then ignored.
+  fit: z.enum(["same", "adjacent", "unrelated"]),
+  internship: z.boolean(),
+  startDate: z.string().nullable(),
+  endDate: z.string().nullable(),
+});
+type AiPastJob = z.infer<typeof aiPastJob>;
+
 const aiChecklist = z.object({
   work: z.enum(["target", "related", "unrelated"]),
   location: z.enum(["ok", "unclear", "conflict"]),
@@ -186,7 +200,7 @@ const aiChecklist = z.object({
       kind: z.enum(requirementKinds),
       mustHave: z.boolean(),
       yearsRequired: z.number().nullable(),
-      yearsShown: z.number().nullable(),
+      pastJobs: z.array(aiPastJob),
       evidenceQuote: z.string(),
       verdict: z.enum(verdicts),
     }),
@@ -206,10 +220,11 @@ contradictory: true only if two statements in the listing cannot both be true, s
 requirements: every stated qualification (skill, experience, years, credential, eligibility), at most 10. Skip duties. kind: soft = traits or work habits nobody can check on a resume (communication, ownership, prioritizing, mindset, comfort with X); eligibility = work authorization, sponsorship, clearance; otherwise skill, experience or credential.
 mustHave: true only if listed as required; false under "nice to have", "preferred", "bonus" or similar.
 A list joined by "or" or "such as" is one requirement, met by any one option.
-yearsRequired: number only if the listing requires years of professional experience. If it accepts coursework, projects or internships, use null and judge it as a skill. yearsShown: matching professional years shown by this person, else null.
+yearsRequired: number only if the listing requires years of professional experience. If it accepts coursework, projects or internships, use null and judge it as a skill.
+pastJobs: [] unless yearsRequired is a number. Then every job and internship in the profile or resume, each once, newest first, at most 8; not volunteering, projects or coursework. quote: the words from that job's own description showing the person did the kind of work this requirement asks for, or "" if none do. If the job's main work is that kind of work, its title may be quoted. fit: same = that work is the job's main work; adjacent = its main work is something else, however different, but the quote shows they did some of that work there, even once; unrelated = no line of the job shows that work, even if it is in the same field or department. Read every line of a job before calling it unrelated. For "3 years of nursing": a staff nurse is same; a medical assistant or a school secretary whose resume says "gave students their injections" is adjacent; a hospital receptionist is unrelated. internship: whether it was one. startDate and endDate: YYYY-MM, or YYYY if only the year is given, else null; endDate is null for a current job.
 verdict: met = the resume or profile shows it. partial = it shows the skill but not the stated amount, level or setting. not_met = a resume would be expected to show it and does not. unknown = not normally on a resume, or cannot be judged.
 Projects and coursework prove skills unless the listing demands professional work.
-listingQuote and evidenceQuote: copy 4-20 consecutive words exactly from the listing and from the profile or resume. A skill listed on its own may be quoted alone. evidenceQuote is "" when there is no evidence. summary: one plain sentence to "you".
+listingQuote, evidenceQuote and quote: copy 4-20 consecutive words exactly from the listing and from the profile or resume. A skill listed on its own may be quoted alone. evidenceQuote is "" when there is no evidence. summary: one plain sentence to "you".
 
 <profile>
 ${profileText}
@@ -233,8 +248,6 @@ function listingText(job: JobDetails): string {
 function profileLines(profile: Profile): string {
   const p: Preferences = profile.preferences;
   const spell = (value: string) => value.replace("_", "-");
-  const years = (totals: Profile["years"]["professional"]) =>
-    totals.map((t) => `${t.field}: ${(t.months / 12).toFixed(1)}${t.approximate ? " (approximate)" : ""}`);
   const line = (name: string, values: (string | null)[]) => {
     const given = values.filter((v) => v);
     return given.length > 0 ? [`${name}: ${given.join("; ")}`] : [];
@@ -247,8 +260,6 @@ function profileLines(profile: Profile): string {
     ...line("Accepts places", p.acceptablePlaces),
     ...line("Accepts employment types", p.employmentTypes.map(spell)),
     `Related roles allowed: ${p.relatedRolesAllowed ? "yes" : "no"}`,
-    ...line("Years of professional experience", years(profile.years.professional)),
-    ...line("Years of internships, which are not professional years", years(profile.years.internships)),
     ...line(
       "Skills",
       profile.skills.map((s) => s.name),
@@ -319,7 +330,7 @@ async function fillChecklist(
     {
       stillNeeded: (tx) => stillUnscored(tx, viewer, job),
       use: async (first) => {
-        await save(verifiedChecklist(await checked(first), sources));
+        await save(verifiedChecklist(await checked(first), sources, clock.now()));
         return { ok: true as const };
       },
     },
@@ -334,7 +345,7 @@ interface Sources {
   resume: string;
 }
 
-// One quote in an AI checklist. `id` names its place: "location", "2.listing", "2.evidence".
+// One quote in an AI checklist. `id` names its place: "location", "2.listing", "2.evidence", "2.job.0".
 interface PlacedQuote {
   id: string;
   quote: string;
@@ -357,7 +368,14 @@ function quotesIn(filled: AiChecklist, sources: Sources): PlacedQuote[] {
   filled.requirements.forEach((r, i) => {
     const listed = quoteAppears(r.listingQuote, sources.listing);
     quotes.push({ id: `${i}.listing`, quote: r.listingQuote, from: "the listing", found: listed });
-    if (r.evidenceQuote || needsEvidence(r)) {
+    if (statesYears(r)) {
+      // Its evidence is the past jobs that count toward the years.
+      r.pastJobs.forEach((job, j) => {
+        if (!counts(job)) return;
+        const found = evidenceFound(job.quote, sources);
+        quotes.push({ id: `${i}.job.${j}`, quote: job.quote, from: "the profile or resume", found });
+      });
+    } else if (r.evidenceQuote || needsEvidence(r)) {
       const found = evidenceFound(r.evidenceQuote, sources);
       quotes.push({ id: `${i}.evidence`, quote: r.evidenceQuote, from: "the profile or resume", found });
     }
@@ -366,7 +384,7 @@ function quotesIn(filled: AiChecklist, sources: Sources): PlacedQuote[] {
 }
 
 const needsEvidence = (r: AiChecklist["requirements"][number]) =>
-  r.verdict === "met" || r.verdict === "partial" || (r.yearsShown ?? 0) > 0;
+  r.verdict === "met" || r.verdict === "partial";
 
 function retryRequest(missing: PlacedQuote[]): string {
   const list = missing.map((q) => `- ${q.id}, from ${q.from}: ${JSON.stringify(q.quote)}`).join("\n");
@@ -389,12 +407,13 @@ function withQuotes(
       // An empty answer keeps the old words, which are shown as "Couldn't verify".
       listingQuote: retried.get(`${i}.listing`) || r.listingQuote,
       evidenceQuote: retried.get(`${i}.evidence`) ?? r.evidenceQuote,
+      pastJobs: r.pastJobs.map((job, j) => ({ ...job, quote: retried.get(`${i}.job.${j}`) || job.quote })),
     })),
   };
 }
 
 // The checklist as code trusts it: each requirement marked with whether its quotes were found.
-function verifiedChecklist(filled: AiChecklist, sources: Sources): Checklist {
+function verifiedChecklist(filled: AiChecklist, sources: Sources, now: Date): Checklist {
   const unfound = new Set(
     quotesIn(filled, sources)
       .filter((q) => !q.found)
@@ -409,11 +428,59 @@ function verifiedChecklist(filled: AiChecklist, sources: Sources): Checklist {
     locationQuote: quoteAppears(filled.locationQuote, sources.listing) ? filled.locationQuote : "",
     contradictory: filled.contradictory,
     summary: filled.summary,
-    requirements: filled.requirements.map((r, i): ChecklistRequirement => ({
-      ...r,
-      evidenceSource: evidenceSource(r.evidenceQuote, sources),
-      verified: !unfound.has(`${i}.listing`) && !unfound.has(`${i}.evidence`),
-    })),
+    requirements: filled.requirements.map(({ pastJobs: allJobs, ...r }, i): ChecklistRequirement => {
+      const listed = !unfound.has(`${i}.listing`);
+      if (!statesYears(r)) {
+        return {
+          ...r,
+          yearsShown: null,
+          evidenceSource: evidenceSource(r.evidenceQuote, sources),
+          verified: listed && !unfound.has(`${i}.evidence`),
+        };
+      }
+      const pastJobs = allJobs.filter(counts);
+      const shown = pastJobs.find((job) => job.fit === "same") ?? pastJobs[0];
+      const evidenceQuote = shown?.quote ?? "";
+      const checkedOut = allJobs.every(
+        (job, j) => !counts(job) || (!unfound.has(`${i}.job.${j}`) && isDated(job)),
+      );
+      return {
+        ...r,
+        ...yearsIn(pastJobs.filter(isDated), now),
+        evidenceQuote,
+        evidenceSource: evidenceSource(evidenceQuote, sources),
+        verified: listed && checkedOut,
+      };
+    }),
+  };
+}
+
+// Whether a past job counts toward required years. An adjacent one needs words about the work done:
+// its title isn't proof.
+const counts = (job: AiPastJob) =>
+  job.fit === "same" ||
+  (job.fit === "adjacent" && job.quote.trim() !== "" && !quoteAppears(job.title, job.quote));
+
+// Whether a past job's dates can be added up. Null is a current job's end.
+const isDated = (job: AiPastJob): job is AiPastJob & { startDate: string } =>
+  profileDate.safeParse(job.startDate).success &&
+  (job.endDate === null || profileDate.safeParse(job.endDate).success);
+
+// How many years past jobs add up to, overlaps counted once. An internship is adjacent at best.
+function yearsIn(jobs: (AiPastJob & { startDate: string })[], now: Date) {
+  const years = (counted: typeof jobs) => {
+    const entries = counted.map(({ startDate, endDate }) => ({
+      field: "",
+      kind: "professional" as const,
+      startDate,
+      endDate,
+      partTime: false,
+    }));
+    return (experienceYears(entries, now).professional[0]?.months ?? 0) / 12;
+  };
+  return {
+    yearsShown: years(jobs.filter((job) => job.fit === "same" && !job.internship)),
+    yearsWithAdjacent: years(jobs),
   };
 }
 
