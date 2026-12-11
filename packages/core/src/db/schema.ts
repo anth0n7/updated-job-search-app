@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm/pg-core";
 import {
   accountKinds,
+  boardProviders,
   matchLabels,
   providers,
   resumeParseStatuses,
@@ -231,6 +232,13 @@ export const resumes = pgTable(
   ],
 );
 
+// Files in Blob storage with nothing left pointing at them. Each stays here until it's deleted: the
+// hourly job tries again. No link to an account, so deleting one leaves its files queued.
+export const fileDeletions = pgTable("file_deletions", {
+  path: text("path").primaryKey(),
+  queuedAt: timestamptz("queued_at").notNull(),
+});
+
 // ---------------------------------------------------------------------------
 // Jobs
 // ---------------------------------------------------------------------------
@@ -283,7 +291,7 @@ export const watchedCompanies = pgTable(
   "watched_companies",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    provider: text("provider", { enum: providers }).notNull(),
+    provider: text("provider", { enum: boardProviders }).notNull(),
     // The company's name in its provider's addresses: boards.greenhouse.io/<board>.
     board: text("board").notNull(),
     companyName: text("company_name").notNull(),
@@ -321,12 +329,23 @@ export const jobListingSources = pgTable(
     // Successful fetches in a row it has been missing from.
     misses: integer("misses").notNull().default(0),
     closedAt: timestamptz("closed_at"),
+    // When the source itself says it will close; null when it doesn't say.
+    closesAt: timestamptz("closes_at"),
   },
   (t) => [
     unique("job_listing_sources_external_id_unique").on(t.provider, t.board, t.externalId),
     index("job_listing_sources_job_listing_id_idx").on(t.jobListingId),
   ],
 );
+
+// The queries asked of USAJobs (fetching/usajobs-queries.ts), so each gets its turn. Not tied to the
+// accounts whose Saved Searches ask them; one no longer asked is deleted by the next fetch run.
+export const usaJobsQueries = pgTable("usajobs_queries", {
+  key: text("key").primaryKey(),
+  lastAskedAt: timestamptz("last_asked_at").notNull(),
+  // It found more than the newest ones fetched.
+  newestOnly: boolean("newest_only").notNull(),
+});
 
 // Fetch run records, kept 30 days. No personal data: How it works shows them to anyone.
 export const fetchRuns = pgTable("fetch_runs", {
@@ -437,6 +456,12 @@ export const matches = pgTable(
       .references(() => jobListings.id, { onDelete: "cascade" }),
     label: matchLabel("label").notNull(),
     isLoose: boolean("is_loose").notNull().default(false),
+    // The Resume it was judged from. Null for a Loose Match, once that Resume is deleted
+    // (fromDeletedResume), and for a Match older than this column.
+    resumeId: uuid("resume_id").references(() => resumes.id, { onDelete: "set null" }),
+    fromDeletedResume: boolean("from_deleted_resume").notNull().default(false),
+    // Something it was judged from has changed, so it's to be scored again (markForRescoring).
+    needsRescoring: boolean("needs_rescoring").notNull().default(false),
     // Sort columns, derived from the checklist when the Match is written.
     isTargetRole: boolean("is_target_role").notNull(),
     missedMustHaves: integer("missed_must_haves").notNull(),
@@ -473,6 +498,7 @@ export interface FrozenMatch {
   isLoose: boolean;
   hasConflict: boolean;
   scoredBeforeProfileChange: boolean;
+  fromDeletedResume: boolean;
   checklist: Checklist;
 }
 

@@ -89,6 +89,35 @@ function Scoring({ job }: { job: JobDetails }) {
   return demo ? <ScoreThisJob onScore={() => void score.refetch()} /> : null;
 }
 
+// Above a Match that's out of date: scores it again, and says so if it can't be.
+export function Rescoring({ job }: { job: JobDetails }) {
+  const { data: viewer } = useViewer();
+  const score = useScoreJobListing(job.id, viewer?.kind === "real");
+  const refusal = score.isError ? "failed" : score.data?.refusal;
+  const why =
+    refusal === "capped"
+      ? " You've reached your AI limit for this month."
+      : refusal
+        ? " We couldn't get a new one just now."
+        : "";
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-[13px] text-muted-foreground"
+    >
+      {score.isFetching ? <LoaderCircle className="size-4 animate-spin" /> : null}
+      <span className="flex-1">
+        This Match is out of date.{score.isFetching ? " Scoring it again…" : why}
+      </span>
+      {refusal && !score.isFetching ? (
+        <Button size="xs" variant="outline" onClick={() => void score.refetch()}>
+          <RotateCw /> Try again
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 function ScoreThisJob({ onScore }: { onScore: () => void }) {
   const { data: status } = useDemoStatus(true);
   if (status?.liveMatchesLeft === 0) return <Refused refusal="demo_used_up" />;

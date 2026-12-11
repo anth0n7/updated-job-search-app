@@ -3,8 +3,10 @@ import { jobListings, watchedCompanies } from "@ardua/core/schema";
 import {
   createFakeClock,
   createFakeJobSources,
+  createFakeUsaJobs,
   createTestDatabase,
   createUserWithSession,
+  usaJobsResults,
   type TestDatabase,
 } from "@ardua/core/testing";
 import type { JobListingsResponse, SavedSearch, SavedSearchesResponse } from "@ardua/shared";
@@ -238,7 +240,9 @@ describe("Saved Searches", () => {
     const { cookie } = await signIn();
 
     const made = await create(cookie);
-    expect((await list(cookie)).savedSearches).toEqual([{ ...WELDING, id: made.id, newCount: 0 }]);
+    expect((await list(cookie)).savedSearches).toEqual([
+      { ...WELDING, id: made.id, newCount: 0, usaJobsNewestOnly: false },
+    ]);
 
     const edited = {
       ...WELDING,
@@ -248,7 +252,9 @@ describe("Saved Searches", () => {
       postedWithinDays: 7,
     };
     expect((await send("put", cookie, `/${made.id}`, edited)).status).toBe(200);
-    expect((await list(cookie)).savedSearches).toEqual([{ ...edited, id: made.id, newCount: 0 }]);
+    expect((await list(cookie)).savedSearches).toEqual([
+      { ...edited, id: made.id, newCount: 0, usaJobsNewestOnly: false },
+    ]);
 
     expect((await send("delete", cookie, `/${made.id}`)).status).toBe(200);
     expect((await list(cookie)).savedSearches).toEqual([]);
@@ -310,6 +316,36 @@ describe("Saved Searches", () => {
 
     // Even a fetch that found nothing new.
     expect((await list(cookie)).lastCheckedAt).toBe(fetchedAt);
+  });
+
+  it("says when USAJobs had more than the newest 500", async () => {
+    const { cookie } = await signIn();
+    const { id } = await create(cookie, { ...WELDING, keywords: "welder, smith" });
+    await create(cookie, { ...WELDING, keywords: "baker" });
+    const usaJobs = createFakeUsaJobs();
+    const fetchWith = (total: number) => {
+      usaJobs.answer((p) => usaJobsResults([], p.PositionTitle === "smith" ? total : 500));
+      return fetchAll({
+        db: testDb.db,
+        clock,
+        fetcher: usaJobs.fetcher,
+        wait: async () => {},
+        logger: createLogger(() => {}),
+        runUrl: null,
+        usaJobs: { apiKey: "test-key", email: "owner@example.com" },
+      });
+    };
+    const flags = async () => (await list(cookie)).savedSearches.map((s) => s.usaJobsNewestOnly);
+
+    await fetchWith(501);
+    expect((await flags()).sort()).toEqual([false, true]);
+    expect((await send("post", cookie, `/${id}/view`)).body).toMatchObject({ usaJobsNewestOnly: true });
+    // A Demo Account's searches don't reach USAJobs.
+    const demo = await startDemo(app());
+    expect((await create(demo, { ...WELDING, keywords: "smith" })).usaJobsNewestOnly).toBe(false);
+
+    await fetchWith(500);
+    expect(await flags()).toEqual([false, false]);
   });
 
   it("starts the demo with two, whose sample Job Listings count as new", async () => {

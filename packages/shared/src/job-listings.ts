@@ -11,7 +11,12 @@ export const workModes = ["remote", "hybrid", "on_site"] as const;
 export const stages = ["saved", "applied", "interviewing", "offer", "rejected", "withdrawn"] as const;
 export type Stage = (typeof stages)[number];
 
-export const warningTags = ["Check location", "Check this", "Scored before your Profile changed"] as const;
+export const warningTags = [
+  "Check location",
+  "Check this",
+  "Scored before your Profile changed",
+  "From a Resume you deleted",
+] as const;
 export type WarningTag = (typeof warningTags)[number];
 
 // One job card in the Jobs feed.
@@ -121,6 +126,8 @@ export const jobDetails = jobCard.omit({ match: true }).extend({
     .object({
       label: z.enum(matchLabels),
       isLoose: z.boolean(),
+      // Something it was judged from has changed. Scoring it again replaces it.
+      outOfDate: z.boolean(),
       summary: z.string(),
       warnings: z.array(z.enum(warningTags)),
       conflictQuote: z.string().nullable(),

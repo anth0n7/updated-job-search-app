@@ -169,6 +169,7 @@ async function seedPersonalRows(tx: Tx, userId: string, now: Date): Promise<void
       userId,
       jobListingId: l.id,
       ...l.match,
+      resumeId,
       // Scored shortly after each Job Listing was posted.
       scoredAt: hoursAgo(now, Math.max(0, l.postedHoursAgo - 0.5)),
     });

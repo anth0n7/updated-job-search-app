@@ -115,6 +115,7 @@ export default tseslint.config(
       "packages/core/src/hand-added-job-listings.ts",
       "packages/core/src/closed-job-listings.ts",
       "packages/core/src/fetching/save-board.ts",
+      "packages/core/src/fetching/save-usajobs.ts",
       "packages/core/src/db/schema.ts",
       "**/*.test.ts",
     ],

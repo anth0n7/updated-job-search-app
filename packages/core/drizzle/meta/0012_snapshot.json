@@ -1,5 +1,5 @@
 {
-  "id": "17e67e6b-d83d-4f8a-a124-34a1605d1eaf",
+  "id": "f4a4d108-c030-4b41-a94b-59dc6c2b4042",
   "prevId": "90cb9fa8-cc2a-43ba-acdd-6dc582187fee",
   "version": "7",
   "dialect": "postgresql",
@@ -392,24 +392,6 @@
         "resume_sent_id": {
           "name": "resume_sent_id",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "frozen_at": {
-          "name": "frozen_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "frozen_job_listing": {
-          "name": "frozen_job_listing",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "frozen_match": {
-          "name": "frozen_match",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -1207,6 +1189,12 @@
         },
         "closed_at": {
           "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closes_at": {
+          "name": "closes_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -2272,6 +2260,37 @@
           "onUpdate": "no action"
         }
       },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.usajobs_queries": {
+      "name": "usajobs_queries",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "last_asked_at": {
+          "name": "last_asked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "newest_only": {
+          "name": "newest_only",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

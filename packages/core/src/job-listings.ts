@@ -164,6 +164,16 @@ export function changedSince(frozenAt: Date | null, wordingChangedAt: Date | nul
 // Null when the id isn't a Job Listing this viewer may see. A hidden one still opens, to undo it
 // or from its Application.
 export async function getJobDetails(db: Database, viewer: Viewer, id: string): Promise<JobDetails | null> {
+  return (await getJobToScore(db, viewer, id))?.job ?? null;
+}
+
+// The same, and whether it's ready to be scored: it has no Match or one that's out of date, and
+// nothing stands in the way.
+export async function getJobToScore(
+  db: Database,
+  viewer: Viewer,
+  id: string,
+): Promise<{ job: JobDetails; ready: boolean } | null> {
   if (!UUID.test(id)) return null;
   const listings = viewerJobListings(db, viewer, { includeHidden: true, closedToo: true });
   const [row] = await db
@@ -184,7 +194,7 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
       closedAt: listings.closedAt,
       wordingChangedAt: listings.wordingChangedAt,
       hiddenBy: listings.hiddenBy,
-      match: matchTabFields,
+      match: { ...matchTabFields, needsRescoring: matches.needsRescoring },
       frozenAt: applications.frozenAt,
       frozenJobListing: applications.frozenJobListing,
       frozenMatch: applications.frozenMatch,
@@ -206,19 +216,25 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
   const { url: frozenUrl = null, ...kept } = frozenJobListing ?? {};
   const listing = { ...current, ...kept };
   const match = frozenMatch ?? currentMatch;
+  // A frozen Match stays as it is, so it's never out of date.
+  const outOfDate = !frozenMatch && !!currentMatch?.needsRescoring;
+  const toScore = !match || outOfDate ? await whyUnscored(db, viewer, { ...listing, kind }) : null;
   return {
-    ...listing,
-    // Text a kept Match was made from stays as it is.
-    descriptionPasted: listing.descriptionPasted && !frozenMatch,
-    closedAt: closedAt?.toISOString() ?? null,
-    listingChangedAt: changedSince(frozenAt, wordingChangedAt),
-    originalUrl: frozenUrl ?? sources[0]?.url ?? null,
-    source: sourceOf({ kind, arrivedAt }, sources),
-    handAdded: kind === "hand_added",
-    sources: sources.map((s) => ({ ...s, lastSeenAt: s.lastSeenAt.toISOString() })),
-    postedAt: postedAt.toISOString(),
-    match: match ? explainMatch(match) : null,
-    unscored: match ? null : await whyUnscored(db, viewer, { ...listing, kind }),
+    job: {
+      ...listing,
+      // Text a kept Match was made from stays as it is.
+      descriptionPasted: listing.descriptionPasted && !frozenMatch,
+      closedAt: closedAt?.toISOString() ?? null,
+      listingChangedAt: changedSince(frozenAt, wordingChangedAt),
+      originalUrl: frozenUrl ?? sources[0]?.url ?? null,
+      source: sourceOf({ kind, arrivedAt }, sources),
+      handAdded: kind === "hand_added",
+      sources: sources.map((s) => ({ ...s, lastSeenAt: s.lastSeenAt.toISOString() })),
+      postedAt: postedAt.toISOString(),
+      match: match ? explainMatch(match, { outOfDate }) : null,
+      unscored: match ? null : toScore,
+    },
+    ready: toScore?.reason === "ready",
   };
 }
 

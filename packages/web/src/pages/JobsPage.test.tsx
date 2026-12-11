@@ -41,6 +41,7 @@ function details(c: JobCard): JobDetails {
     match: {
       label: "good",
       isLoose: false,
+      outOfDate: false,
       summary: `Why ${c.title} is Good.`,
       warnings: ["Check location", "Check this"],
       conflictQuote: null,

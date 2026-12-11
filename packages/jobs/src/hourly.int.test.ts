@@ -2,6 +2,7 @@ import { copyDemoSeed, DEMO_LIFETIME_MS } from "@ardua/core";
 import {
   applications,
   demoIpCounts,
+  fileDeletions,
   hiddenJobListings,
   jobListings,
   jobListingSources,
@@ -14,6 +15,7 @@ import {
 } from "@ardua/core/schema";
 import {
   createFakeClock,
+  createFakeResumeFiles,
   createTestDatabase,
   createUserWithSession,
   type TestDatabase,
@@ -147,5 +149,36 @@ describe("the hourly job's closed Job Listings", () => {
       expect(await rows(table, eq((table as typeof matches).jobListingId, applied))).toBe(1);
     }
     expect(await rows(applications, eq(applications.userId, userId))).toBe(1);
+  });
+});
+
+describe("the hourly job's file deletions", () => {
+  const left = async () => (await testDb.db.select().from(fileDeletions)).map((r) => r.path);
+
+  it("tries every queued file again until it's deleted", async () => {
+    const files = createFakeResumeFiles();
+    await files.put("resumes/u/a.pdf", Buffer.from("a"), "application/pdf");
+    await files.put("resumes/u/kept.pdf", Buffer.from("k"), "application/pdf");
+    const queuedAt = clock.now();
+    // The second is already gone from the store.
+    await testDb.db.insert(fileDeletions).values([
+      { path: "resumes/u/a.pdf", queuedAt },
+      { path: "resumes/u/b.pdf", queuedAt },
+    ]);
+
+    files.failDeletes(true);
+    await runHourlyJob({ db: testDb.db, clock, files });
+    expect(await left()).toHaveLength(2);
+
+    files.failDeletes(false);
+    await runHourlyJob({ db: testDb.db, clock, files });
+    expect(await left()).toEqual([]);
+    expect([...files.stored.keys()]).toEqual(["resumes/u/kept.pdf"]);
+  });
+
+  it("fails when files are waiting and it can't reach the store", async () => {
+    await testDb.db.insert(fileDeletions).values({ path: "resumes/u/c.pdf", queuedAt: clock.now() });
+    await expect(runHourlyJob({ db: testDb.db, clock })).rejects.toThrow("BLOB_READ_WRITE_TOKEN");
+    expect(await left()).toEqual(["resumes/u/c.pdf"]);
   });
 });

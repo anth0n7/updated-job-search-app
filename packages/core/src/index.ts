@@ -25,12 +25,16 @@ export { pasteDescription, scoreJobListing } from "./match-scorer.ts";
 export {
   addResumeFile,
   addResumeText,
+  choosePrimaryResume,
+  deleteResume,
   listResumes,
   parseResume,
   readResumeFile,
   type AddResumeRefusal,
   type AddResumeResult,
+  type ResumeEditResult,
 } from "./resumes.ts";
+export { deleteQueuedFiles, queueFileDeletions } from "./file-deletions.ts";
 export { resumeFilesFromEnv, type ResumeFiles } from "./resume-files.ts";
 export { normalizedCompanyName } from "./company-name.ts";
 export { hideCompany, hideJobListing, listHidden, unhideCompany, unhideJobListing } from "./hiding.ts";
@@ -71,12 +75,15 @@ export {
   editFact,
   getProfile,
   hasProfile,
+  listProfileChanges,
   savePreferences,
   setUpProfile,
+  updateProfileFromResume,
   type ProfileRefusal,
   type ProfileResult,
 } from "./profiles.ts";
 export { fetchAll, type FetchRunDeps } from "./fetching/fetch-run.ts";
 export { fetchStatus, howItWorksStats } from "./fetching/fetch-records.ts";
+export { usaJobsFromEnv } from "./fetching/usajobs.ts";
 export type { HttpFetcher } from "./fetching/source-client.ts";
 export { addSeedCompanies } from "./fetching/watched-companies.ts";

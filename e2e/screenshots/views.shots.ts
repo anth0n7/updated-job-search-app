@@ -276,6 +276,70 @@ test("Setup views", async ({ page, signInAsNewUser }) => {
   await shoot(page, "setup-by-hand");
 });
 
+test("Resume management views", async ({ page, signInAsNewUser }) => {
+  await signInAsNewUser();
+  await page.goto("/jobs");
+  // Set up by hand from a pasted Resume, so that a later one has something to add and change.
+  const pasted = await page.request.post("/api/resumes/text", {
+    data: { text: "Medical Assistant, Riverside Family Clinic, 2018 to 2020. ".repeat(4) },
+  });
+  expect(pasted.ok()).toBe(true);
+  const saved = await page.request.post("/api/profile", {
+    data: {
+      homeCity: "Dayton",
+      homeState: "OH",
+      targetTitles: ["Registered Nurse"],
+      level: "mid",
+      workModes: ["on_site"],
+      acceptablePlaces: ["Dayton, OH"],
+      skills: [{ name: "Epic charting" }],
+      experience: [
+        {
+          title: "Medical Assistant",
+          organization: "Riverside Family Clinic",
+          field: "Nursing",
+          kind: "professional",
+          startDate: "2018",
+          endDate: "2020",
+        },
+      ],
+    },
+  });
+  expect(saved.ok()).toBe(true);
+
+  await page.goto("/profile");
+  const resumes = page.getByRole("region", { name: "Resumes" });
+  await resumes.getByRole("button", { name: "Upload" }).click();
+  await expect(page.getByRole("dialog", { name: "Add a Resume" })).toBeVisible();
+  await shoot(page, "resume-add");
+  await page.getByLabel("Resume file").setInputFiles("packages/core/src/fixtures/resumes/nurse.pdf");
+  await expect(page.getByRole("dialog", { name: "Update your Profile?" })).toBeVisible();
+  await shoot(page, "resume-prompt");
+  await page.getByRole("button", { name: "Not now" }).click();
+
+  const later = resumes.getByRole("listitem", { name: "nurse.pdf" });
+  const review = page.getByRole("dialog", { name: "Update Profile from this Resume" });
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    await expect(later).toBeVisible();
+    await shoot(page, `resumes-${theme}`);
+    await later.getByRole("button", { name: "Update Profile from this Resume" }).click();
+    await expect(review.getByRole("checkbox").first()).toBeVisible();
+    await shoot(page, `resume-review-${theme}`);
+    await review.getByRole("button", { name: "Close for now" }).click();
+  }
+  await later.getByRole("button", { name: "Update Profile from this Resume" }).click();
+  await review.getByRole("button", { name: "Apply selected" }).click();
+  await expect(later.getByRole("button", { name: "Profile updated from this Resume" })).toBeVisible();
+  await shootElement(resumes, "resume-used");
+  await resumes.getByRole("button", { name: "Delete Pasted Resume" }).click();
+  await shootElement(page.getByRole("dialog"), "resume-delete");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await later.scrollIntoViewIfNeeded();
+  await shoot(page, "resumes-phone");
+});
+
 // The screenshot server's AI only reads Resumes, so these views change its replies instead.
 test("Match scoring views", async ({ page }) => {
   let unscored: object = { reason: "ready", detail: null };
@@ -367,7 +431,10 @@ test("Fetched Job Listing views", async ({ page }) => {
         activeJobListings: 3412,
         newToday: 127,
         matchesThisMonth: 290,
-        sources: [{ provider: "greenhouse", companies: 20, active: 3412, newToday: 127, failedBoards: 1 }],
+        sources: [
+          { provider: "greenhouse", companies: 20, active: 3412, newToday: 127, failedBoards: 1 },
+          { provider: "usajobs", companies: 0, active: 212, newToday: 9, failedBoards: 0 },
+        ],
       },
     }),
   );
@@ -435,6 +502,13 @@ test("Search and Saved Searches views", async ({ page }) => {
   await shootElement(page.getByRole("dialog"), "saved-search-dialog");
   await page.keyboard.press("Escape");
 
+  // USAJobs isn't asked either, so one Saved Search is shown as having found more than it gives.
+  await page.route("**/api/saved-searches", async (route) => {
+    const response = await route.fetch();
+    const found = await response.json();
+    found.savedSearches[0].usaJobsNewestOnly = true;
+    await route.fulfill({ response, json: found });
+  });
   for (const theme of themes) {
     await page.goto("/jobs/saved-searches");
     await useTheme(page, theme);

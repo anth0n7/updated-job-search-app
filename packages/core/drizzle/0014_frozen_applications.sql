@@ -26,6 +26,7 @@ UPDATE "applications" SET
       'isLoose', m."is_loose",
       'hasConflict', m."has_conflict",
       'scoredBeforeProfileChange', m."scored_before_profile_change",
+      'fromDeletedResume', m."from_deleted_resume",
       'checklist', m."checklist")
     FROM "matches" m
     WHERE m."user_id" = "applications"."user_id" AND m."job_listing_id" = "applications"."job_listing_id")

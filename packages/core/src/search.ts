@@ -100,17 +100,12 @@ const COUNTRY = "(us|usa|u\\.s\\.a?\\.?|united states)";
 
 // Undefined when the place is anywhere: every Job Listing kept is in the US or remote.
 function fitsPlace(listings: ViewerJobListings, place: string): SQL | undefined {
-  if (/\bremote\b/i.test(place)) return isRemote(listings);
-  const named = place
-    .split(",")
-    .map((part) => part.trim())
-    .filter((part) => part && !new RegExp(`^${COUNTRY}$`, "i").test(part))
-    .join(" ");
-  if (named === "" || /^anywhere$/i.test(named)) return undefined;
-
+  const read = readPlace(place);
+  if (read === "remote") return isRemote(listings);
+  if (read === "anywhere") return undefined;
+  const { named, city, state } = read;
   const location = listings.locationText;
   const asTyped = sql`${location} ~* ${bounded(spaced(named))}`;
-  const { city, state } = cityAndState(named);
   if (!state) return asTyped;
   const name = stateNames[state];
   if (!city) {
@@ -123,6 +118,18 @@ function fitsPlace(listings: ViewerJobListings, place: string): SQL | undefined 
   const itsState = `[,\\s]+(${state}|${spaced(name)})($|[^[:alnum:]])`;
   const noState = `(,?\\s*${COUNTRY})?\\s*($|[;|/•()–-]|\\s(or|and)\\s)`;
   return sql`(${asTyped} or ${location} ~* ${`(^|[^[:alnum:]])${spaced(city)}(${itsState}|${noState})`})`;
+}
+
+// What a place someone typed means: remote, anywhere in the US, or somewhere by name.
+export function readPlace(place: string) {
+  if (/\bremote\b/i.test(place)) return "remote" as const;
+  const named = place
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part && !new RegExp(`^${COUNTRY}$`, "i").test(part))
+    .join(" ");
+  if (named === "" || /^anywhere$/i.test(named)) return "anywhere" as const;
+  return { named, ...cityAndState(named) };
 }
 
 const spaced = (text: string) =>

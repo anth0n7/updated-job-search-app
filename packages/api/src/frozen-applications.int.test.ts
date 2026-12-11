@@ -293,6 +293,35 @@ describe("an Application's copy of its Match", () => {
     await rescored(user, "Second.");
     expect((await open(user)).match).toMatchObject({ summary: "First." });
   });
+
+  it("isn't re-scored, marked or deleted when the User's Resumes change", async () => {
+    await fetchFinds(listing());
+    const user = await userWithSaved();
+    anthropic.script(answer("First."));
+    await score(user);
+    await moveTo(user, "applied");
+    const kept = { match: { summary: "First.", outOfDate: false, warnings: [] } };
+    const resume = (path: string, method: "put" | "delete") =>
+      request(app())[method](`/api/resumes/${path}`).set("Cookie", user.cookie).expect(200);
+
+    const [first] = await testDb.db.select().from(resumes).where(eq(resumes.userId, user.userId));
+    const text = "Jane Doe. Shipped Rust to production at Acme since 2019. ".repeat(5);
+    const second = await request(app())
+      .post("/api/resumes/text")
+      .set("Cookie", user.cookie)
+      .send({ text })
+      .expect(201);
+    await resume(`${second.body.id}/primary`, "put");
+    expect(await open(user)).toMatchObject(kept);
+    const calls = anthropic.calls.length;
+    expect((await score(user)).body).toMatchObject({ refusal: null, jobListing: kept });
+    expect(anthropic.calls).toHaveLength(calls);
+
+    await resume(first!.id, "delete");
+    expect(await open(user)).toMatchObject(kept);
+    await resume(second.body.id, "delete");
+    expect(await open(user)).toMatchObject(kept);
+  });
 });
 
 describe("a closed Job Listing with an Application", () => {

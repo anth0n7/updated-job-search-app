@@ -16,6 +16,7 @@ const NURSING: SavedSearch = {
   workModes: ["on_site"],
   postedWithinDays: 14,
   newCount: 5,
+  usaJobsNewestOnly: false,
 };
 
 const JOBS = [
@@ -133,6 +134,17 @@ describe("Saved Searches", () => {
     await user.click(within(header).getByRole("button", { name: "Close Saved Search" }));
     await screen.findByRole("button", { name: /^Welder at/ });
     expect(screen.queryByRole("region", { name: "Saved Search: Nursing" })).toBeNull();
+  });
+
+  it("says when USAJobs had more than the newest 500", async () => {
+    const { user } = renderAt("/jobs/saved-searches", [{ ...NURSING, usaJobsNewestOnly: true }]);
+    await screen.findByText("USAJobs: Showing the newest 500");
+    await user.click(screen.getByRole("button", { name: "Open Nursing" }));
+    expect((await strip()).textContent).toContain("USAJobs: Showing the newest 500");
+    cleanup();
+
+    renderAt("/jobs?search=s1", [NURSING]);
+    expect((await strip()).textContent).not.toContain("USAJobs");
   });
 
   it("edits one from its strip", async () => {

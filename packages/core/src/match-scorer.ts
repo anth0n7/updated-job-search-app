@@ -15,13 +15,14 @@ import {
 } from "@ardua/shared";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { lockAccount } from "./accounts.ts";
 import type { AiGateway } from "./ai-gateway.ts";
 import type { Clock } from "./clock.ts";
 import type { Database, Tx } from "./db/client.ts";
 import { matches, pastedDescriptions, profiles, resumes } from "./db/schema.ts";
 import { experienceYears } from "./experience-years.ts";
 import { descriptionFor, pasteIntoCopy } from "./frozen-applications.ts";
-import { getJobDetails } from "./job-listings.ts";
+import { getJobDetails, getJobToScore } from "./job-listings.ts";
 import { labelFor, settledVerdict, statesYears } from "./label-rules.ts";
 import { saveMatch } from "./matches.ts";
 import { getProfile } from "./profiles.ts";
@@ -46,8 +47,8 @@ export interface ScoreDeps {
 
 export type ScoreResult = ({ ok: true } & ScoreResponse) | { ok: false; refusal: "not_found" | "no_profile" };
 
-// Opening an unscored Job Listing (or a visitor's Score this job). One that already has a Match, or
-// can't be scored, comes back as it is and spends nothing.
+// Opening an unscored Job Listing (or a visitor's Score this job), or one whose Match is out of date.
+// One that already has a current Match, or can't be scored, comes back as it is and spends nothing.
 export async function scoreJobListing(
   { db, ai, clock }: ScoreDeps,
   viewer: Viewer,
@@ -55,15 +56,16 @@ export async function scoreJobListing(
   // Keyed hash of the client's address, which a Demo Account's live Matches are counted against.
   ipHash: string,
 ): Promise<ScoreResult> {
-  const job = await getJobDetails(db, viewer, id);
-  if (!job) return { ok: false, refusal: "not_found" };
+  const found = await getJobToScore(db, viewer, id);
+  if (!found) return { ok: false, refusal: "not_found" };
+  const { job } = found;
   const before = await profileVersion(db, viewer);
   const profile = await getProfile(db, viewer, clock.now());
   if (!profile) return { ok: false, refusal: "no_profile" };
-  if (job.unscored?.reason !== "ready") return { ok: true, jobListing: job, refusal: null };
+  if (!found.ready) return { ok: true, jobListing: job, refusal: null };
 
-  const resumeText = await primaryResumeText(db, viewer);
-  const isLoose = resumeText === null;
+  const resume = await primaryResume(db, viewer);
+  const isLoose = resume === null;
   const save = async (checklist: Checklist) => {
     const settled: Checklist = {
       ...checklist,
@@ -71,35 +73,46 @@ export async function scoreJobListing(
     };
     const editedMeanwhile = (await profileVersion(db, viewer)) !== before;
     await db.transaction(async (tx) => {
+      await lockAccount(tx, viewer.userId);
       await lockPastedDescription(tx, viewer, id);
       // Text replaced while it was being scored makes this Match one of the wrong text.
       if (!(await describedAs(tx, viewer, job))) return;
+      // So does a new Primary Resume.
+      if ((await primaryResume(tx, viewer))?.id !== resume?.id) return;
       await saveMatch(tx, {
         userId: viewer.userId,
         jobListingId: id,
         label: labelFor(settled, { isLoose }),
         isLoose,
+        resumeId: resume?.id ?? null,
         checklist: settled,
         scoredBeforeProfileChange: viewer.kind === "demo" && editedMeanwhile,
         scoredAt: clock.now(),
       });
     });
   };
-  const scored = await fillChecklist({ ai, clock }, viewer, job, profile, resumeText, ipHash, save);
+  const scored = await fillChecklist({ ai, clock }, viewer, job, profile, resume?.text ?? null, ipHash, save);
 
   // Whatever happened here, another request may have saved a Match or replaced the description.
-  const jobListing = await getJobDetails(db, viewer, id);
-  if (!jobListing) return { ok: false, refusal: "not_found" };
-  if (jobListing.unscored?.reason !== "ready") return { ok: true, jobListing, refusal: null };
+  const after = await getJobToScore(db, viewer, id);
+  if (!after) return { ok: false, refusal: "not_found" };
+  const jobListing = after.job;
+  if (!after.ready) return { ok: true, jobListing, refusal: null };
   return { ok: true, jobListing, refusal: scored.ok ? "in_progress" : scored.refusal };
 }
 
-// Whether nothing has scored this Job Listing, or replaced its description, since it was read.
+// Whether nothing else has since scored this Job Listing or replaced its description.
 async function stillUnscored(tx: Tx, viewer: Viewer, job: JobDetails): Promise<boolean> {
   const [match] = await tx
     .select({ id: matches.id })
     .from(matches)
-    .where(and(eq(matches.userId, viewer.userId), eq(matches.jobListingId, job.id)));
+    .where(
+      and(
+        eq(matches.userId, viewer.userId),
+        eq(matches.jobListingId, job.id),
+        eq(matches.needsRescoring, false),
+      ),
+    );
   return !match && (await describedAs(tx, viewer, job));
 }
 
@@ -160,13 +173,16 @@ async function profileVersion(db: Database, viewer: Viewer): Promise<number | un
   return row?.updatedAt.getTime();
 }
 
-// The redacted copy: contact details never reach the AI. Null without a Resume.
-async function primaryResumeText(db: Database, viewer: Viewer): Promise<string | null> {
+// The Primary Resume's redacted copy: contact details never reach the AI. Null without a Resume.
+async function primaryResume(
+  db: Database | Tx,
+  viewer: Viewer,
+): Promise<{ id: string; text: string } | null> {
   const [row] = await db
-    .select({ text: resumes.redactedText })
+    .select({ id: resumes.id, text: resumes.redactedText })
     .from(resumes)
     .where(and(eq(resumes.userId, viewer.userId), eq(resumes.isPrimary, true)));
-  return row ? cut(row.text, MAX_RESUME_CHARS) : null;
+  return row ? { id: row.id, text: cut(row.text, MAX_RESUME_CHARS) } : null;
 }
 
 // Asking the AI ----------------------------------------------------------------

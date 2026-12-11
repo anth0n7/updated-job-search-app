@@ -15,6 +15,7 @@ import {
   jobListingsResponse,
   parseResumeResponse,
   profile,
+  profileChangesResponse,
   profileResponse,
   resume,
   resumesResponse,
@@ -39,7 +40,7 @@ import {
   type SetupProfileRequest,
   type UpdateApplicationRequest,
 } from "@ardua/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 // A failed API request, with the server's message when it sent one.
 export class ApiError extends Error {
@@ -324,6 +325,36 @@ export function useResumes() {
   });
 }
 
+const resumeUrl = (id: string) => `/api/resumes/${encodeURIComponent(id)}`;
+
+// A new, changed or deleted Resume can change every Match, so answers from scoring are forgotten too.
+function refetchAfterResumes(queryClient: QueryClient) {
+  void queryClient.resetQueries({ queryKey: ["match-score"] });
+  void queryClient.invalidateQueries({ queryKey: ["job-listings"] });
+  void queryClient.invalidateQueries({ queryKey: ["applications"] });
+}
+
+export function useResumeActions() {
+  const queryClient = useQueryClient();
+  const useAction = <T>(path: (input: T) => string, method: string) =>
+    useMutation({
+      mutationFn: async (input: T) =>
+        resumesResponse.parse(await request(path(input), sendJson(method))).resumes,
+      onSuccess: (resumes) => {
+        queryClient.setQueryData(["resumes"], resumes);
+        refetchAfterResumes(queryClient);
+      },
+    });
+  return {
+    makePrimary: useAction((id: string) => `${resumeUrl(id)}/primary`, "PUT"),
+    remove: useAction(
+      ({ id, newPrimary }: { id: string; newPrimary?: string }) =>
+        resumeUrl(id) + (newPrimary ? `?newPrimary=${encodeURIComponent(newPrimary)}` : ""),
+      "DELETE",
+    ),
+  };
+}
+
 // Adds a Resume from a file or from pasted text.
 export function useAddResume() {
   const queryClient = useQueryClient();
@@ -341,7 +372,10 @@ export function useAddResume() {
               body: from,
             }),
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["resumes"] }),
+    onSuccess: async () => {
+      refetchAfterResumes(queryClient);
+      await queryClient.invalidateQueries({ queryKey: ["resumes"] });
+    },
   });
 }
 
@@ -352,22 +386,59 @@ export type FinalRefusal = Exclude<ParseRefusal, "in_progress">;
 
 // Has the AI read a Resume. While another request (a second tab, or one from before a reload) is
 // reading it, this one keeps asking. Being unable to is an answer, never an error.
+async function readResume(id: string): Promise<ResumeReading> {
+  try {
+    for (;;) {
+      const { parse, refusal } = parseResumeResponse.parse(
+        await request(`${resumeUrl(id)}/parse`, { method: "POST" }),
+      );
+      if (refusal !== "in_progress") return { parse, refusal };
+      await new Promise((resolve) => setTimeout(resolve, PARSE_POLL_MS));
+    }
+  } catch {
+    return { parse: null, refusal: "failed" };
+  }
+}
+
 export function useReadResume() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (id: string): Promise<ResumeReading> => {
-      const path = `/api/resumes/${encodeURIComponent(id)}/parse`;
-      try {
-        for (;;) {
-          const { parse, refusal } = parseResumeResponse.parse(await request(path, { method: "POST" }));
-          if (refusal !== "in_progress") return { parse, refusal };
-          await new Promise((resolve) => setTimeout(resolve, PARSE_POLL_MS));
-        }
-      } catch {
-        return { parse: null, refusal: "failed" };
-      }
-    },
+    mutationFn: readResume,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ai-usage"] }),
+  });
+}
+
+// What a Resume would add to the Profile or change in it, once the AI has read it. A query, so the
+// double mount in development asks once.
+export function useProfileChanges(id: string) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: ["profile-changes", id],
+    queryFn: async () => {
+      const { refusal } = await readResume(id);
+      void queryClient.invalidateQueries({ queryKey: ["ai-usage"] });
+      if (refusal) return { refusal, changes: null };
+      const { changes } = profileChangesResponse.parse(await request(`${resumeUrl(id)}/profile-changes`));
+      return { refusal: null, changes };
+    },
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+// Makes the changes the User ticked.
+export function useUpdateProfileFromResume() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, accept }: { id: string; accept: string[] }) =>
+      profile.parse(await request(`${resumeUrl(id)}/profile-changes`, sendJson("POST", { accept }))),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(["profile"], saved);
+      return queryClient.invalidateQueries({ queryKey: ["resumes"] });
+    },
   });
 }
 
