@@ -117,6 +117,8 @@ export interface AiGateway {
   ): Promise<R | { ok: false; refusal: ScoreRefusal }>;
   // Whether a question of this User's would be asked now.
   standing(viewer: AiQuestion<unknown>["viewer"]): Promise<"ok" | "capped" | "paused">;
+  // How many more of this User's Job Listings may be scored right away today (RIGHT_AWAY_PER_DAY).
+  rightAwayLeftToday(userId: string): Promise<number>;
 
   // Batches, at half the price: each question is reserved for, then they're sent together, and hours
   // later their answers are read. Only for real Users.
@@ -281,6 +283,8 @@ export function createAiGateway({ db, clock, clients, logger }: AiGatewayDeps): 
     ask,
     askInTurn,
     standing,
+    rightAwayLeftToday: async (userId) =>
+      Math.max(0, RIGHT_AWAY_PER_DAY - (await countRightAwayToday(db, userId, clock.now()))),
     reserveForBatch,
     sendBatch,
     // Only asked about batches that were sent, so there's a key.
@@ -542,7 +546,7 @@ async function countAddressToday(db: Database | Tx, ipHash: string, now: Date): 
 }
 
 // Counted as they're reserved, so ones running at once can't pass the limit.
-async function countRightAwayToday(tx: Tx, userId: string, now: Date): Promise<number> {
+async function countRightAwayToday(tx: Database | Tx, userId: string, now: Date): Promise<number> {
   const dayAgo = new Date(now.getTime() - DAY_MS);
   const isCounted = and(eq(aiUsage.isRightAway, true), ne(aiUsage.status, "released"));
   return tx.$count(aiUsage, and(eq(aiUsage.userId, userId), isCounted, gt(aiUsage.at, dayAgo)));

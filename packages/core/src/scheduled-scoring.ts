@@ -206,7 +206,11 @@ const asViewer = (user: typeof users.$inferSelect): Viewer => ({
 // Right away -----------------------------------------------------------------------
 
 // Scores the newest few in a User's queue now, without waiting for a batch.
+// Checks the limits first: choosing what to score is the costly part.
 export async function scoreNewestRightAway(deps: ScheduledScoringDeps, viewer: Viewer): Promise<void> {
+  if (viewer.kind === "demo") return;
+  const left = await deps.ai.rightAwayLeftToday(viewer.userId);
+  if (left === 0 || (await deps.ai.standing(viewer)) !== "ok") return;
   // One already in a batch may have been asked about the User as they were.
   const queue = await scoringQueue(deps.db, viewer, deps.clock.now());
   // The scorer leaves a reworded one alone; it waits for a batch.
@@ -214,7 +218,7 @@ export async function scoreNewestRightAway(deps: ScheduledScoringDeps, viewer: V
   await scoreRightAway(
     deps,
     viewer,
-    scorable.slice(0, RIGHT_AWAY).map((listing) => listing.id),
+    scorable.slice(0, Math.min(RIGHT_AWAY, left)).map((listing) => listing.id),
   );
 }
 

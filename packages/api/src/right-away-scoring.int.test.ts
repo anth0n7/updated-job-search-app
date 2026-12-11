@@ -179,6 +179,33 @@ describe("scoring right away", () => {
     expect((await send("post", "/saved-searches", SEARCH)).asked).toBe(9);
   });
 
+  it("looks through nothing once the day's 60 are used, or the AI limit is reached", async () => {
+    await fetched("Registered Nurse", 60);
+    await setUp();
+    for (let i = 0; i < 2; i++) await send("post", "/saved-searches", SEARCH);
+    expect(await scoredTitles()).toHaveLength(60);
+    // Anything that looked through the Job Listings would wait, then give up after 3 seconds.
+    const holder = await testDb.db.$client.connect();
+    const looksThrough = async () => {
+      const started = Date.now();
+      await send("post", "/saved-searches", SEARCH);
+      return Date.now() - started;
+    };
+    try {
+      await holder.query("begin; lock table job_listings in access exclusive mode");
+      expect(await looksThrough()).toBeLessThan(2000);
+      await holder.query("rollback");
+
+      clock.advance(24 * 60 * 60 * 1000 + 1);
+      await testDb.db.update(users).set({ monthlyAiLimitMicroUsd: 0 });
+      await holder.query("begin; lock table job_listings in access exclusive mode");
+      expect(await looksThrough()).toBeLessThan(2000);
+    } finally {
+      await holder.query("rollback");
+      holder.release();
+    }
+  }, 30_000);
+
   it("stays within the AI limit", async () => {
     await testDb.db.update(users).set({ monthlyAiLimitMicroUsd: 0 });
     await fetched("Registered Nurse", 2);
