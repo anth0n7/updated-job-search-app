@@ -41,6 +41,37 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("opening a Job Listing whose Match is out of date", () => {
+  const outOfDate = (options: Options = {}) => {
+    const card = jobCard("a", "Ward Nurse", {
+      match: { label: "good", warnings: ["From a Resume you deleted"], conflictQuote: null },
+    });
+    const api = createFakeApi({
+      jobs: [{ card, outOfDate: true }],
+      viewerKind: "real",
+      profile: sampleProfile(),
+      ...options,
+    });
+    show("/jobs?job=a");
+    return api;
+  };
+
+  it("scores it again, once", async () => {
+    const api = outOfDate();
+    expect(await (await panel()).findByText(/Judged against your Primary Resume/)).toBeTruthy();
+    expect((await panel()).queryByText(/out of date/)).toBeNull();
+    expect(api.writes).toEqual([SCORE]);
+  });
+
+  it("keeps showing the old Match, and why, when it can't", async () => {
+    const api = outOfDate({ scoring: ["capped"] });
+    expect(await (await panel()).findByText(/You've reached your AI limit/)).toBeTruthy();
+    expect((await panel()).getByText("Why Ward Nurse is good.")).toBeTruthy();
+    expect((await panel()).getByText("From a Resume you deleted")).toBeTruthy();
+    expect(api.writes).toEqual([SCORE]);
+  });
+});
+
 describe("opening an unscored Job Listing", () => {
   it("scores it on the spot and shows the Match", async () => {
     const { api } = openJob(READY, { viewerKind: "real" });

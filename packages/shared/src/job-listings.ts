@@ -11,7 +11,12 @@ export const workModes = ["remote", "hybrid", "on_site"] as const;
 export const stages = ["saved", "applied", "interviewing", "offer", "rejected", "withdrawn"] as const;
 export type Stage = (typeof stages)[number];
 
-export const warningTags = ["Check location", "Check this", "Scored before your Profile changed"] as const;
+export const warningTags = [
+  "Check location",
+  "Check this",
+  "Scored before your Profile changed",
+  "From a Resume you deleted",
+] as const;
 export type WarningTag = (typeof warningTags)[number];
 
 // One job card in the Jobs feed.
@@ -111,12 +116,20 @@ export const jobDetails = jobCard.omit({ match: true, credits: true }).extend({
   handAdded: z.boolean(),
   // Where it was found, when it was fetched: its page there, and when it was last listed.
   sources: z.array(z.object({ provider: z.enum(providers), url: z.string(), lastSeenAt: z.iso.datetime() })),
+  // The original's page, when it was fetched: the one applied to, for an Application past Saved.
+  originalUrl: z.string().nullable(),
+  // When it closed: shown as "No longer listed".
+  closedAt: z.iso.datetime().nullable(),
+  // When the wording changed, after the viewer's Application froze the copy shown here.
+  listingChangedAt: z.iso.datetime().nullable(),
   // The viewer's Application for this Job Listing, if they saved it.
   applicationId: z.string().nullable(),
   match: z
     .object({
       label: z.enum(matchLabels),
       isLoose: z.boolean(),
+      // Something it was judged from has changed. Scoring it again replaces it.
+      outOfDate: z.boolean(),
       summary: z.string(),
       warnings: z.array(z.enum(warningTags)),
       conflictQuote: z.string().nullable(),

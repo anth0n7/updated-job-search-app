@@ -29,3 +29,5 @@ jobs:
         env:
           # Production's pooled URL (ardua-prod), a repository secret.
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # Production's Resume files (ardua-prod-resumes), a repository secret.
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}

@@ -131,6 +131,40 @@ test("Applications views", async ({ page }) => {
   await shoot(page, "applications-phone");
 });
 
+// Nothing closes or changes on the screenshot server, so these views say it did.
+test("Closed and changed Job Listing views", async ({ page }) => {
+  const marks = { closedAt: "2026-12-05T12:00:00.000Z", listingChangedAt: "2026-12-03T12:00:00.000Z" };
+  await page.route(/\/api\/job-listings\/[^/?]+$/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), ...marks } });
+  });
+  await page.route("**/api/applications", async (route) => {
+    const response = await route.fetch();
+    const found = await response.json();
+    for (const a of found.applications) if (a.stage === "applied") Object.assign(a.jobListing, marks);
+    await route.fulfill({ response, json: found });
+  });
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  await expect(page.getByRole("tabpanel", { name: "For you" }).getByRole("listitem").first()).toBeVisible();
+  await page.goto("/applications");
+  const row = page.getByRole("region", { name: "Applied" }).getByRole("listitem").first();
+  const panel = page.getByRole("complementary", { name: "Job details" });
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    await expect(row).toContainText("No longer listed");
+    await shoot(page, `applications-closed-${theme}`);
+    await row.getByRole("button").click();
+    await expect(panel).toContainText("The listing changed on");
+    await shoot(page, `application-closed-${theme}`);
+    await page.keyboard.press("Escape");
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await row.getByRole("button").click();
+  await expect(panel).toContainText("The listing changed on");
+  await shoot(page, "application-closed-phone");
+});
+
 test("Hiding views", async ({ page }) => {
   await page.goto("/jobs");
   await page.getByRole("button", { name: "Try the demo" }).click();
@@ -242,6 +276,70 @@ test("Setup views", async ({ page, signInAsNewUser }) => {
   await shoot(page, "setup-by-hand");
 });
 
+test("Resume management views", async ({ page, signInAsNewUser }) => {
+  await signInAsNewUser();
+  await page.goto("/jobs");
+  // Set up by hand from a pasted Resume, so that a later one has something to add and change.
+  const pasted = await page.request.post("/api/resumes/text", {
+    data: { text: "Medical Assistant, Riverside Family Clinic, 2018 to 2020. ".repeat(4) },
+  });
+  expect(pasted.ok()).toBe(true);
+  const saved = await page.request.post("/api/profile", {
+    data: {
+      homeCity: "Dayton",
+      homeState: "OH",
+      targetTitles: ["Registered Nurse"],
+      level: "mid",
+      workModes: ["on_site"],
+      acceptablePlaces: ["Dayton, OH"],
+      skills: [{ name: "Epic charting" }],
+      experience: [
+        {
+          title: "Medical Assistant",
+          organization: "Riverside Family Clinic",
+          field: "Nursing",
+          kind: "professional",
+          startDate: "2018",
+          endDate: "2020",
+        },
+      ],
+    },
+  });
+  expect(saved.ok()).toBe(true);
+
+  await page.goto("/profile");
+  const resumes = page.getByRole("region", { name: "Resumes" });
+  await resumes.getByRole("button", { name: "Upload" }).click();
+  await expect(page.getByRole("dialog", { name: "Add a Resume" })).toBeVisible();
+  await shoot(page, "resume-add");
+  await page.getByLabel("Resume file").setInputFiles("packages/core/src/fixtures/resumes/nurse.pdf");
+  await expect(page.getByRole("dialog", { name: "Update your Profile?" })).toBeVisible();
+  await shoot(page, "resume-prompt");
+  await page.getByRole("button", { name: "Not now" }).click();
+
+  const later = resumes.getByRole("listitem", { name: "nurse.pdf" });
+  const review = page.getByRole("dialog", { name: "Update Profile from this Resume" });
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    await expect(later).toBeVisible();
+    await shoot(page, `resumes-${theme}`);
+    await later.getByRole("button", { name: "Update Profile from this Resume" }).click();
+    await expect(review.getByRole("checkbox").first()).toBeVisible();
+    await shoot(page, `resume-review-${theme}`);
+    await review.getByRole("button", { name: "Close for now" }).click();
+  }
+  await later.getByRole("button", { name: "Update Profile from this Resume" }).click();
+  await review.getByRole("button", { name: "Apply selected" }).click();
+  await expect(later.getByRole("button", { name: "Profile updated from this Resume" })).toBeVisible();
+  await shootElement(resumes, "resume-used");
+  await resumes.getByRole("button", { name: "Delete Pasted Resume" }).click();
+  await shootElement(page.getByRole("dialog"), "resume-delete");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await later.scrollIntoViewIfNeeded();
+  await shoot(page, "resumes-phone");
+});
+
 // The screenshot server's AI only reads Resumes, so these views change its replies instead.
 test("Match scoring views", async ({ page }) => {
   let unscored: object = { reason: "ready", detail: null };
@@ -337,6 +435,7 @@ test("Fetched Job Listing views", async ({ page }) => {
           { provider: "greenhouse", companies: 20, active: 3412, newToday: 127, failedBoards: 1 },
           { provider: "remotive", companies: 0, active: 9, newToday: 1, failedBoards: 0 },
           { provider: "remoteok", companies: 0, active: 412, newToday: 24, failedBoards: 0 },
+          { provider: "usajobs", companies: 0, active: 212, newToday: 9, failedBoards: 0 },
         ],
       },
     }),
@@ -361,9 +460,10 @@ test("Fetched Job Listing views", async ({ page }) => {
       url: `https://example.com/${provider}`,
       lastSeenAt: hoursAgo(30),
     }));
+    const originalUrl = sources[0]!.url;
     await route.fulfill({
       response,
-      json: { ...(await response.json()), sources, checkLocation: true },
+      json: { ...(await response.json()), sources, originalUrl, checkLocation: true },
     });
   });
   await page.goto("/jobs");
@@ -416,6 +516,13 @@ test("Search and Saved Searches views", async ({ page }) => {
   await shootElement(page.getByRole("dialog"), "saved-search-dialog");
   await page.keyboard.press("Escape");
 
+  // USAJobs isn't asked either, so one Saved Search is shown as having found more than it gives.
+  await page.route("**/api/saved-searches", async (route) => {
+    const response = await route.fetch();
+    const found = await response.json();
+    found.savedSearches[0].usaJobsNewestOnly = true;
+    await route.fulfill({ response, json: found });
+  });
   for (const theme of themes) {
     await page.goto("/jobs/saved-searches");
     await useTheme(page, theme);

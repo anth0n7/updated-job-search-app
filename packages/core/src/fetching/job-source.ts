@@ -29,6 +29,8 @@ export interface SourceListing {
   description: string | null;
   salaryText: string | null;
   postedAt: Date;
+  // When it says it closes, for a Job Source that does.
+  closesAt?: Date;
 }
 
 export class JobSourceError extends Error {

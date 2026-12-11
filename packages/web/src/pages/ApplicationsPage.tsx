@@ -28,6 +28,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useAddFoundElsewhere, useApplicationEdits, useApplications, useViewer } from "@/lib/api";
+import { onDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 const STAGE_DOT: Record<Stage, string> = {
@@ -47,7 +48,12 @@ const dayFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "num
 function ApplicationRowItem({ row, onOpen }: { row: ApplicationRow; onOpen: () => void }) {
   const { moveStage } = useApplicationEdits(row.id);
   const { jobListing } = row;
-  const detail = [jobListing.handAdded ? "Added by hand" : null, row.lastNote ?? jobListing.locationText]
+  const detail = [
+    jobListing.handAdded ? "Added by hand" : null,
+    jobListing.closedAt ? "No longer listed" : null,
+    jobListing.listingChangedAt ? `The listing changed on ${onDate(jobListing.listingChangedAt)}` : null,
+    row.lastNote ?? jobListing.locationText,
+  ]
     .filter(Boolean)
     .join(" · ");
   return (

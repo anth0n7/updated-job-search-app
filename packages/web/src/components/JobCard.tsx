@@ -167,8 +167,9 @@ export function JobCard({
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-muted-foreground">
           {place ? (
             <span className="inline-flex items-center gap-1.5">
-              <MapPin className="size-3.5" />
-              {place}
+              <MapPin className="size-3.5 shrink-0" />
+              {/* A federal Job Listing can have dozens of places. */}
+              <span className="line-clamp-2">{place}</span>
             </span>
           ) : null}
           {job.salaryText ? (

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRightLeft,
   ArrowUpRight,
+  Archive,
   Ban,
   Bookmark,
   ChevronDown,
@@ -14,6 +15,7 @@ import {
   Clock,
   EyeOff,
   FileText,
+  History,
   MapPin,
   RotateCw,
   ShieldQuestion,
@@ -24,7 +26,7 @@ import { useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useJobDetails, useSaveApplication } from "@/lib/api";
-import { postedAgo } from "@/lib/time";
+import { onDate, postedAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { ApplicationTab } from "./ApplicationTab";
 import { CompanyLogo } from "./CompanyLogo";
@@ -32,7 +34,7 @@ import { HiddenBanner, type HideTarget } from "./Hiding";
 import { placeLine, STAGES, warningsOf, WarningTags } from "./JobCard";
 import { SignalLabel } from "./SignalLabel";
 import { SourceCredit } from "./SourceCredit";
-import { PasteDescription, UnscoredJob } from "./UnscoredJob";
+import { PasteDescription, Rescoring, UnscoredJob } from "./UnscoredJob";
 
 const KINDS: Record<MatchRequirement["kind"], string> = {
   skill: "Skill",
@@ -110,6 +112,7 @@ function RequirementRow({ r }: { r: MatchRequirement }) {
 function MatchTab({ job }: { job: JobDetails }) {
   return (
     <div className="space-y-6">
+      {job.match?.outOfDate ? <Rescoring key={`${job.id} rescoring`} job={job} /> : null}
       {job.match ? <Match match={job.match} /> : <UnscoredJob key={job.id} job={job} />}
       <Description key={`${job.id} description`} job={job} />
     </div>
@@ -158,8 +161,10 @@ function Match({ match }: { match: NonNullable<JobDetails["match"]> }) {
         ) : null}
         <p className="mt-3 text-xs text-muted-foreground">
           {match.isLoose
-            ? "A Loose Match, judged from your Profile alone. Add a Resume for a full Match."
-            : "Judged against your Primary Resume and your Profile."}{" "}
+            ? `A Loose Match, judged from your Profile alone.${match.outOfDate ? "" : " Add a Resume for a full Match."}`
+            : match.outOfDate
+              ? "Judged against your Resume and Profile as they were."
+              : "Judged against your Primary Resume and your Profile."}{" "}
           The counts cover must-haves only.
         </p>
       </div>
@@ -267,6 +272,11 @@ function Details({
           <time dateTime={job.postedAt}>{postedAgo(job.postedAt, now)}</time>
         </span>
         <WarningTags warnings={warningsOf(job)} />
+        {job.closedAt ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">
+            <Archive className="size-3.5" /> No longer listed
+          </span>
+        ) : null}
         {job.sources.map(({ provider, url }) =>
           needsCredit(provider) ? <SourceCredit key={url} credit={{ provider, url }} /> : null,
         )}
@@ -287,9 +297,9 @@ function Details({
             <Bookmark /> Save
           </Button>
         )}
-        {job.sources[0] ? (
+        {job.originalUrl ? (
           <a
-            href={job.sources[0].url}
+            href={job.originalUrl}
             target="_blank"
             rel="noopener"
             className={cn(buttonVariants({ variant: "outline" }), "text-foreground")}
@@ -304,6 +314,18 @@ function Details({
         )}
       </div>
       {job.hiddenBy ? <HiddenBanner job={job} /> : null}
+      {job.listingChangedAt ? (
+        <p className="mt-4 flex gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-[13px] text-muted-foreground">
+          <History className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            <span className="font-medium text-foreground">
+              The listing changed on{" "}
+              <time dateTime={job.listingChangedAt}>{onDate(job.listingChangedAt)}</time>
+            </span>
+            . You're seeing it as it was when you applied.
+          </span>
+        </p>
+      ) : null}
 
       <Tabs value={tab} onValueChange={(v) => onTab(v as PanelTab)} className="mt-6">
         <TabsList variant="line" className="w-full justify-start gap-4 border-b border-border px-0">

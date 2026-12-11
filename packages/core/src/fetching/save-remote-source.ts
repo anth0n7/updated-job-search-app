@@ -59,7 +59,11 @@ export function saveRemoteSource(
     }
 
     const old = missing.filter((k) => now.getTime() - k.listing.postedAt.getTime() >= OPEN_FOR_MS);
-    await closeSources(tx, old, now);
+    await closeSources(
+      tx,
+      old.map((k) => k.source),
+      now,
+    );
     return { ...counts, closed: old.length };
   });
 }

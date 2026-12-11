@@ -1,4 +1,4 @@
-import type { Provider } from "@ardua/shared";
+import type { BoardProvider, RemoteProvider } from "@ardua/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import type { Clock } from "../clock.ts";
 import type { Database } from "../db/client.ts";
@@ -10,7 +10,11 @@ import { JobSourceError, type JobSource } from "./job-source.ts";
 import { saveBoard, type BoardCounts, type WatchedCompany } from "./save-board.ts";
 import type { SourceClient } from "./source-client.ts";
 
-export const JOB_SOURCES: Record<Provider, JobSource> = { greenhouse, remotive, remoteok };
+export const JOB_SOURCES: Record<BoardProvider | RemoteProvider, JobSource> = {
+  greenhouse,
+  remotive,
+  remoteok,
+};
 
 export type CompanyFetch = BoardCounts & {
   outcome: "fetched" | "not_modified" | "failed";

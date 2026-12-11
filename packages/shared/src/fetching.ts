@@ -1,24 +1,30 @@
 import { z } from "zod";
 
-// The services Job Listings are fetched from, as code names them and as people read them.
-export const providers = ["greenhouse", "remotive", "remoteok"] as const;
+// The services Watched Companies' boards are on.
+export const boardProviders = ["greenhouse"] as const;
+export type BoardProvider = (typeof boardProviders)[number];
+
+// The ones that each list many companies' remote Job Listings. Their terms say to credit them by name
+// wherever a Job Listing of theirs is shown, with a link to its page there that search engines may
+// follow (no "nofollow"), and not to use Remote OK's logo. From their API answers, read 2026-12-11.
+export const remoteProviders = ["remotive", "remoteok"] as const;
+export type RemoteProvider = (typeof remoteProviders)[number];
+export const remoteProviderSites: Record<RemoteProvider, string> = {
+  remotive: "https://remotive.com",
+  remoteok: "https://remoteok.com",
+};
+
+// Every service Job Listings are fetched from, as code names them and as people read them.
+export const providers = [...boardProviders, ...remoteProviders, "usajobs"] as const;
 export type Provider = (typeof providers)[number];
 export const providerNames: Record<Provider, string> = {
   greenhouse: "Greenhouse",
   remotive: "Remotive",
   // Its terms ask for this name.
   remoteok: "Remote OK",
+  usajobs: "USAJobs",
 };
 
-// The ones that each list many companies' remote Job Listings. Their terms say to credit them by name
-// wherever a Job Listing of theirs is shown, with a link to its page there that search engines may
-// follow (no "nofollow"), and not to use Remote OK's logo. From their API answers, read 2026-12-11.
-export const remoteProviders = ["remotive", "remoteok"] as const satisfies Provider[];
-export type RemoteProvider = (typeof remoteProviders)[number];
-export const remoteProviderSites: Record<RemoteProvider, string> = {
-  remotive: "https://remotive.com",
-  remoteok: "https://remoteok.com",
-};
 export const needsCredit = (provider: Provider): provider is RemoteProvider =>
   remoteProviders.some((remote) => remote === provider);
 
@@ -49,7 +55,7 @@ export const howItWorksResponse = z.object({
       companies: z.number(),
       active: z.number(),
       newToday: z.number(),
-      // Boards that failed in the last fetch.
+      // Boards (for USAJobs, the whole of it) that failed in the last fetch.
       failedBoards: z.number(),
     }),
   ),

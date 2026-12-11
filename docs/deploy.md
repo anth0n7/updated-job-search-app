@@ -201,13 +201,16 @@ passes its file on. `vercel.json`'s `includeFiles` ships the worker that reads P
 ## Hourly job
 
 `.github/workflows/hourly.yml` runs `npm run job:hourly` at minute 23 of every hour (and on demand
-from the Actions tab). It deletes expired Demo Accounts with all their personal rows, and demo IP
-counts older than 48 hours. It acts on production through the repository secret `DATABASE_URL`
-(ardua-prod's pooled URL):
+from the Actions tab). It deletes expired Demo Accounts with all their personal rows, demo IP
+counts older than 48 hours, and Resume files that couldn't be deleted when their Resume was. It acts on
+production through the repository secret `DATABASE_URL` (ardua-prod's pooled URL):
 
 ```sh
 grep "^DATABASE_URL=" .env.production.local | cut -d= -f2- | tr -d '"' | gh secret set DATABASE_URL
 ```
+
+Once there's a Resume file store (above), also give it the store's read-write token, copied from its page
+in Vercel: `gh secret set BLOB_READ_WRITE_TOKEN`. Without it, a run fails if files are waiting.
 
 To run it locally against the development database: `npm run job:hourly`. On a throwaway database:
 `npm run db:scratch -- npm run job:hourly`.
@@ -234,6 +237,30 @@ switches schedules off after 60 days without a commit; the app then warns that i
 be out of date, a day after the last fetch. Turn the workflow back on from the Actions tab.
 
 To fetch into a throwaway database instead: `npm run db:scratch -- npm run job:fetch`.
+
+### USAJobs
+
+Federal Job Listings need a free USAJobs key. Until production has one, the fetch run logs
+`usajobs_not_configured`, leaves USAJobs out, and does everything else. The owner sets it up once:
+
+1. Request a key at <https://developer.usajobs.gov/apirequest/>. It comes by email, and belongs to the
+   email address given: USAJobs wants that address with every request, as the `User-Agent`.
+2. Add both as repository secrets (each command asks for the value):
+
+   ```sh
+   gh secret set USAJOBS_API_KEY
+   gh secret set USAJOBS_EMAIL     # the address the key was requested with
+   ```
+
+   For local runs, put the same two in `.env`. Vercel doesn't need them.
+
+3. Check it: with a Saved Search that has keywords or a place, run the fetch from the Actions tab. Its log has a
+   `board_done` line for `usajobs`, with `"outcome":"fetched"`. `HTTP 401` or `403` there means the key or address is wrong.
+
+Each run asks at most 20 different queries, made from the titles and places in Users' Saved Searches
+(never Demo Accounts'), and keeps the newest 500 results of each: the API's most per request. The
+fixtures were built from its documentation, so the first real run is the first check against real
+answers; `"error":"Unexpected …"` in its record means they differ.
 
 ## Neon CLI
 

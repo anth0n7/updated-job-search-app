@@ -1,5 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
-import type { Database } from "./db/client.ts";
+import type { Database, Tx } from "./db/client.ts";
 import { invites, sessions, users } from "./db/schema.ts";
 
 // Invites are matched ignoring capital letters.
@@ -74,6 +74,12 @@ export async function setAiLimit(
     .where(and(eq(users.email, normalize(email)), eq(users.kind, "real")))
     .returning({ id: users.id });
   return updated.length > 0;
+}
+
+// Holds an account's row until the transaction ends, so changes that depend on what else the account
+// has (how many Resumes, which is Primary) take turns.
+export async function lockAccount(tx: Tx, userId: string): Promise<void> {
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
 }
 
 // Whether the account behind this user id is disabled.

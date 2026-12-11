@@ -151,6 +151,12 @@ function Tile({
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+// What a Job Source's Job Listings are found by.
+function reach({ provider, companies }: HowItWorksResponse["sources"][number]): string {
+  if (provider === "usajobs") return "from Saved Searches";
+  return needsCredit(provider) ? "remote work" : plural(companies, "company", "companies");
+}
+
 function Sources({ sources }: { sources: HowItWorksResponse["sources"] }) {
   return (
     <>
@@ -170,9 +176,7 @@ function Sources({ sources }: { sources: HowItWorksResponse["sources"] }) {
               <tr key={s.provider} className="border-b border-border/60 last:border-0">
                 <td className="px-4 py-2.5">
                   <span className="font-medium">{providerNames[s.provider]}</span>{" "}
-                  <span className="text-muted-foreground">
-                    · {needsCredit(s.provider) ? "remote work" : plural(s.companies, "company", "companies")}
-                  </span>
+                  <span className="text-muted-foreground">· {reach(s)}</span>
                 </td>
                 <td className="px-4 py-2.5 text-right tabular-nums">{s.active.toLocaleString("en-US")}</td>
                 <td className="px-4 py-2.5 text-right text-muted-foreground tabular-nums">
@@ -186,7 +190,11 @@ function Sources({ sources }: { sources: HowItWorksResponse["sources"] }) {
                     )}
                   >
                     <span className="size-1.5 rounded-full bg-current" />
-                    {s.failedBoards > 0 ? plural(s.failedBoards, "board failed", "boards failed") : "OK"}
+                    {s.failedBoards > 0 && s.provider === "usajobs"
+                      ? "Failed"
+                      : s.failedBoards > 0
+                        ? plural(s.failedBoards, "board failed", "boards failed")
+                        : "OK"}
                   </span>
                 </td>
               </tr>
