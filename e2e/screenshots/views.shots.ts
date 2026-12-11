@@ -149,18 +149,19 @@ test("Closed and changed Job Listing views", async ({ page }) => {
   await expect(page.getByRole("tabpanel", { name: "For you" }).getByRole("listitem").first()).toBeVisible();
   await page.goto("/applications");
   const row = page.getByRole("region", { name: "Applied" }).getByRole("listitem").first();
+  const panel = page.getByRole("complementary", { name: "Job details" });
   for (const theme of themes) {
     await useTheme(page, theme);
     await expect(row).toContainText("No longer listed");
     await shoot(page, `applications-closed-${theme}`);
     await row.getByRole("button").click();
-    await expect(page.getByRole("complementary")).toContainText("The listing changed on");
+    await expect(panel).toContainText("The listing changed on");
     await shoot(page, `application-closed-${theme}`);
     await page.keyboard.press("Escape");
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await row.getByRole("button").click();
-  await expect(page.getByRole("complementary")).toContainText("The listing changed on");
+  await expect(panel).toContainText("The listing changed on");
   await shoot(page, "application-closed-phone");
 });
 
