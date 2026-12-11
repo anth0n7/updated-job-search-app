@@ -67,14 +67,15 @@ export async function addResumeFile(
   const refuse = (refusal: AddResumeRefusal) => ({ ok: false as const, refusal });
   if (viewer.kind === "demo") return refuse("not_in_demo");
   if (bytes.length > MAX_RESUME_BYTES) return refuse("too_big");
+  // Before the file is read, which can take seconds. insertResume checks again, as one may be added
+  // meanwhile.
+  if ((await countResumes(db, viewer)) >= MAX_RESUMES) return refuse("too_many");
   // Copied, since reading a PDF takes over the memory it's given.
   const extracted = await extractText(new Uint8Array(bytes));
   if (!extracted.ok) return refuse(extracted.refusal);
   if (extracted.text.length < MIN_RESUME_CHARS) return refuse("unreadable");
   if (extracted.text.length > MAX_RESUME_CHARS) return refuse("too_long");
   if (!files) return refuse("no_storage");
-
-  if ((await countResumes(db, viewer)) >= MAX_RESUMES) return refuse("too_many");
 
   const id = randomUUID();
   const blobPath = `resumes/${viewer.userId}/${id}.${extracted.type}`;

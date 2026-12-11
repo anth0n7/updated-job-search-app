@@ -87,11 +87,11 @@ async function paste(cookie: string, text = TEXT): Promise<Resume> {
   clock.advance(1000);
   return (await send("post", "/resumes/text", cookie, { text }).expect(201)).body as Resume;
 }
-const upload = (cookie: string) =>
+const upload = (cookie: string, bytes = readFixture("nurse.pdf")) =>
   send("post", "/resumes/file", cookie)
     .set("Content-Type", "application/octet-stream")
     .set("X-File-Name", "nurse.pdf")
-    .send(readFixture("nurse.pdf"));
+    .send(bytes);
 const list = async (cookie: string) =>
   ((await send("get", "/resumes", cookie).expect(200)).body as ResumesResponse).resumes;
 const primaryOf = async (cookie: string) => (await list(cookie)).filter((r) => r.isPrimary).map((r) => r.id);
@@ -169,6 +169,10 @@ describe("keeping several Resumes", () => {
     expect(refused.body.error).toContain("10 Resumes");
     expect(await list(cookie)).toHaveLength(10);
     expect(files.stored.size).toBe(1);
+    // Refused before the file is read, which can take seconds.
+    const unread = await upload(cookie, Buffer.from("MZ an app"));
+    expect(unread.status).toBe(422);
+    expect(unread.body.error).toContain("10 Resumes");
 
     await remove(cookie, (await list(cookie)).find((r) => !r.isPrimary)!.id).expect(200);
     await paste(cookie);
