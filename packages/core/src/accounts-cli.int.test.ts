@@ -1,7 +1,9 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { users } from "./db/schema.ts";
 import {
   createFakeClock,
   createTestDatabase,
@@ -50,6 +52,28 @@ describe("npm run accounts", () => {
 
     expect(await accounts("disable", "someone@example.com")).toMatchObject({ code: 0 });
     expect(await accounts("enable", "someone@example.com")).toMatchObject({ code: 0 });
+  });
+
+  it("sets an account's monthly AI limit, and makes one the owner with the owner's limit", async () => {
+    await createUserWithSession(testDb.db, createFakeClock(new Date()), { email: "me@example.com" });
+    const account = async () => {
+      const rows = await testDb.db.select().from(users).where(eq(users.email, "me@example.com"));
+      return rows.map((u) => [u.isOwner, u.monthlyAiLimitMicroUsd]);
+    };
+    expect(await account()).toEqual([[false, 1_000_000]]);
+
+    expect((await accounts("ai-limit", "Me@example.com", "2.50")).code).toBe(0);
+    expect(await account()).toEqual([[false, 2_500_000]]);
+
+    expect((await accounts("owner", "me@example.com")).code).toBe(0);
+    expect(await account()).toEqual([[true, 3_000_000]]);
+
+    // Not amounts, or more than the whole app may spend.
+    for (const bad of ["lots", "-1", "6"]) {
+      expect((await accounts("ai-limit", "me@example.com", bad)).code).toBe(1);
+    }
+    expect((await accounts("ai-limit", "me@example.com")).code).toBe(1);
+    expect(await account()).toEqual([[true, 3_000_000]]);
   });
 
   it("fails on an unknown account or command", async () => {

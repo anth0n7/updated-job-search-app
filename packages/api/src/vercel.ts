@@ -1,4 +1,4 @@
-import { connectDatabase, createLogger, requireEnv, systemClock } from "@ardua/core";
+import { anthropicFromEnv, connectDatabase, createLogger, requireEnv, systemClock } from "@ardua/core";
 import { attachDatabasePool } from "@vercel/functions";
 import { createApp } from "./app.ts";
 import { googleFromEnv } from "./auth.ts";
@@ -11,11 +11,14 @@ attachDatabasePool(pool);
 const logger = createLogger();
 const google = googleFromEnv();
 if (!google && process.env.VERCEL_ENV === "production") logger.warn("google_sign_in_not_configured");
+const anthropic = anthropicFromEnv();
+if (!anthropic && process.env.VERCEL_ENV === "production") logger.warn("ai_scoring_not_configured");
 
 export default createApp({
   db,
   clock: systemClock,
   authSecret: requireEnv("BETTER_AUTH_SECRET"),
   google,
+  anthropic,
   logger,
 });

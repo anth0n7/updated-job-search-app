@@ -6,6 +6,7 @@ import {
   certifications,
   educationEntries,
   experienceEntries,
+  matches,
   profiles,
   projects,
   skills,
@@ -34,11 +35,27 @@ const FACTS = {
   projects: { table: projects, toRow: (e: ParsedFact<"projects">) => e },
 } as const;
 
+// What the viewer is looking for, or null before setup.
+export async function getPreferences(db: Database | Tx, viewer: Viewer): Promise<Preferences | null> {
+  const [prefs] = await db.select().from(profiles).where(eq(profiles.userId, viewer.userId));
+  if (!prefs) return null;
+  return {
+    homeCity: prefs.homeCity,
+    homeState: prefs.homeState as Preferences["homeState"],
+    targetTitles: prefs.targetTitles,
+    level: prefs.level as Preferences["level"],
+    workModes: prefs.workModes as Preferences["workModes"],
+    acceptablePlaces: prefs.acceptablePlaces,
+    relatedRolesAllowed: prefs.relatedRolesAllowed,
+    employmentTypes: prefs.employmentTypes as Preferences["employmentTypes"],
+  };
+}
+
 // The viewer's Profile with its years worked out, or null before setup.
 export async function getProfile(db: Database | Tx, viewer: Viewer, now: Date): Promise<Profile | null> {
   const userId = viewer.userId;
-  const [prefs] = await db.select().from(profiles).where(eq(profiles.userId, userId));
-  if (!prefs) return null;
+  const preferences = await getPreferences(db, viewer);
+  if (!preferences) return null;
 
   // Experience and education newest first; the other lists by name.
   const experience = await db
@@ -80,16 +97,7 @@ export async function getProfile(db: Database | Tx, viewer: Viewer, now: Date): 
   }));
 
   return {
-    preferences: {
-      homeCity: prefs.homeCity,
-      homeState: prefs.homeState as Preferences["homeState"],
-      targetTitles: prefs.targetTitles,
-      level: prefs.level as Preferences["level"],
-      workModes: prefs.workModes as Preferences["workModes"],
-      acceptablePlaces: prefs.acceptablePlaces,
-      relatedRolesAllowed: prefs.relatedRolesAllowed,
-      employmentTypes: prefs.employmentTypes as Preferences["employmentTypes"],
-    },
+    preferences,
     experience: experienceFacts,
     education: education.map((e) => ({
       id: e.id,
@@ -201,14 +209,21 @@ type FactTable = {
 
 const factTable = (kind: FactKind) => FACTS[kind] as unknown as FactTable;
 
-// Marks the Profile changed, refusing when setup isn't finished.
-async function requireProfile(tx: Tx, viewer: Viewer, now: Date) {
+// Marks the Profile changed, refusing when setup isn't finished. A Demo Account's Matches aren't
+// scored again after an edit, so each one is marked as scored before it.
+async function touchProfile(tx: Tx, viewer: Viewer, now: Date) {
   const touched = await tx
     .update(profiles)
     .set({ updatedAt: now })
     .where(eq(profiles.userId, viewer.userId))
     .returning({ userId: profiles.userId });
   if (touched.length === 0) throw new Refused("no_profile");
+  if (viewer.kind === "demo") {
+    await tx
+      .update(matches)
+      .set({ scoredBeforeProfileChange: true })
+      .where(eq(matches.userId, viewer.userId));
+  }
 }
 
 // Replaces what the viewer is looking for.
@@ -219,7 +234,7 @@ export async function savePreferences(
   now: Date,
 ): Promise<ProfileResult> {
   return inTransaction(db, viewer, now, async (tx) => {
-    await requireProfile(tx, viewer, now);
+    await touchProfile(tx, viewer, now);
     await tx.update(profiles).set(prefs).where(eq(profiles.userId, viewer.userId));
   });
 }
@@ -234,7 +249,7 @@ export async function addFact<K extends FactKind>(
 ): Promise<ProfileResult> {
   const { table, toRow } = factTable(kind);
   return inTransaction(db, viewer, now, async (tx) => {
-    await requireProfile(tx, viewer, now);
+    await touchProfile(tx, viewer, now);
     const [row] = await tx.select({ n: count() }).from(table).where(eq(table.userId, viewer.userId));
     if (row!.n >= PROFILE_ENTRY_LIMITS[kind]) throw new Refused("limit");
     await tx.insert(table).values({ userId: viewer.userId, ...toRow(entry) });
@@ -253,7 +268,7 @@ export async function editFact<K extends FactKind>(
   if (!UUID.test(id)) return { ok: false, refusal: "not_found" };
   const { table, toRow } = factTable(kind);
   return inTransaction(db, viewer, now, async (tx) => {
-    await requireProfile(tx, viewer, now);
+    await touchProfile(tx, viewer, now);
     const updated = await tx
       .update(table)
       .set(toRow(entry))
@@ -273,7 +288,7 @@ export async function deleteFact(
   if (!UUID.test(id)) return { ok: false, refusal: "not_found" };
   const { table } = factTable(kind);
   return inTransaction(db, viewer, now, async (tx) => {
-    await requireProfile(tx, viewer, now);
+    await touchProfile(tx, viewer, now);
     const deleted = await tx
       .delete(table)
       .where(and(eq(table.id, id), eq(table.userId, viewer.userId)))

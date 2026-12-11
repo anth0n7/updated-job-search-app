@@ -1,7 +1,10 @@
+import { hasFullDescription } from "@ardua/shared";
 import type { JobCard, JobDetails, JobListingTab, JobListingsResponse } from "@ardua/shared";
-import { and, asc, desc, eq, gte, not, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ne, not, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
 import { applications, matches } from "./db/schema.ts";
+import { outsideProfile } from "./profile-filter.ts";
+import { getPreferences } from "./profiles.ts";
 import { explainMatch, matchCardFields, matchOnCard, matchTabFields } from "./matches.ts";
 import type { Viewer } from "./viewer.ts";
 import { viewerJobListings } from "./viewer-job-listings.ts";
@@ -26,7 +29,8 @@ export async function listJobsFeed(
   const listings = viewerJobListings(db, viewer);
   const newSince = new Date(now.getTime() - NEW_WITHIN_MS);
   const isNew = gte(listings.postedAt, newSince);
-  const scope = eq(matches.userId, viewer.userId);
+  // A hand-added Job Listing is already the viewer's own find: it's on the Applications page.
+  const scope = and(eq(matches.userId, viewer.userId), ne(listings.kind, "hand_added"))!;
 
   const tabFilter: Record<JobListingTab, SQL> = {
     "for-you": not(matches.hasConflict),
@@ -105,6 +109,7 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
       workMode: listings.workMode,
       salaryText: listings.salaryText,
       description: listings.description,
+      descriptionPasted: listings.descriptionPasted,
       postedAt: listings.postedAt,
       kind: listings.kind,
       match: matchTabFields,
@@ -126,5 +131,21 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
     handAdded: kind === "hand_added",
     postedAt: postedAt.toISOString(),
     match: match ? explainMatch(match) : null,
+    unscored: match ? null : await whyUnscored(db, viewer, row),
   };
+}
+
+// Why a Job Listing has no Match yet, or that it's ready to be scored.
+async function whyUnscored(
+  db: Database,
+  viewer: Viewer,
+  listing: Pick<JobDetails, "title" | "locationText" | "workMode" | "description"> & { kind: string },
+): Promise<NonNullable<JobDetails["unscored"]>> {
+  if (viewer.kind === "demo" && listing.kind !== "fetched") return { reason: "not_in_demo", detail: null };
+  if (!hasFullDescription(listing.description)) {
+    return { reason: "not_enough_detail", detail: null };
+  }
+  const prefs = await getPreferences(db, viewer);
+  const outside = prefs && outsideProfile(listing, prefs);
+  return outside ? { reason: "outside_profile", detail: outside } : { reason: "ready", detail: null };
 }

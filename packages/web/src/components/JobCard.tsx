@@ -131,7 +131,9 @@ export function JobCard({
         {job.match.conflictQuote ? (
           <p className="mt-3 flex gap-2 text-[13px] text-muted-foreground">
             <Ban className="mt-0.5 size-3.5 shrink-0" />
-            <span>“{job.match.conflictQuote}”</span>
+            <span>
+              <span className="font-medium">Location conflict:</span> “{job.match.conflictQuote}”
+            </span>
           </p>
         ) : null}
       </div>

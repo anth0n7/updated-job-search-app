@@ -27,8 +27,10 @@ function details(c: JobCard): JobDetails {
   return {
     ...c,
     description: `About the ${c.title} role.`,
+    descriptionPasted: false,
     handAdded: false,
     applicationId: null,
+    unscored: null,
     match: {
       label: "good",
       isLoose: false,

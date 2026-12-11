@@ -18,6 +18,13 @@ const jobListingsImport = {
     "Read Job Listings through viewerJobListings(db, viewer) in packages/core/src/viewer-job-listings.ts: it applies who may see which and the Demo Account's dates.",
 };
 
+// Every AI call goes through the gateway, which checks and records what it costs.
+const anthropicImport = {
+  group: ["@anthropic-ai/sdk", "@anthropic-ai/sdk/*"],
+  message:
+    "Call the AI through the gateway in packages/core/src/ai-gateway.ts: it enforces the spending limits.",
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -51,7 +58,7 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       // Phrases that may use an avoided word, matched case-sensitively: "Jobs" is the page's name,
       // "job search" is what the whole app is for, "Add a job you found elsewhere" is the action's
-      // name in the spec (#14), and "Job title" is the form field people expect.
+      // name in the spec (#14), "Score this job" is its name for a live Match, and "Job title" is the form field people expect.
       "ardua/glossary-words": [
         "error",
         {
@@ -63,6 +70,7 @@ export default tseslint.config(
             "job search",
             "Add a job you found elsewhere",
             "Job title",
+            "Score this job",
           ],
         },
       ],
@@ -111,10 +119,15 @@ export default tseslint.config(
       "no-restricted-imports": [
         "error",
         {
-          patterns: [jobListingsImport],
+          patterns: [jobListingsImport, anthropicImport],
         },
       ],
     },
+  },
+  {
+    // The gateway itself, and the fake Anthropic tests give it.
+    files: ["packages/core/src/ai-gateway.ts", "packages/core/src/testing/anthropic.ts"],
+    rules: { "no-restricted-imports": ["error", { patterns: [jobListingsImport] }] },
   },
   {
     // e2e/fixtures.ts gives each test its own client address, so the limit of 5 new Demo

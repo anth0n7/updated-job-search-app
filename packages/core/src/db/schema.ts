@@ -8,6 +8,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -248,6 +249,21 @@ export const jobListings = pgTable(
   ],
 );
 
+// A full description a User pasted for a Job Listing that came without one. Job Listings are
+// shared, so the pasted text stays with the account that pasted it.
+export const pastedDescriptions = pgTable(
+  "pasted_descriptions",
+  {
+    userId: ownedBy(),
+    jobListingId: uuid("job_listing_id")
+      .notNull()
+      .references(() => jobListings.id, { onDelete: "cascade" }),
+    description: text("description").notNull(),
+    pastedAt: timestamptz("pasted_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.jobListingId] })],
+);
+
 export const savedSearches = pgTable(
   "saved_searches",
   {
@@ -351,8 +367,10 @@ export const applicationNotes = pgTable(
 // AI usage and demo limits
 // ---------------------------------------------------------------------------
 
-export const aiPurpose = pgEnum("ai_purpose", ["match", "demo_live_match", "resume_parse"]);
-// reserved → settled (the call finished) or released (it never ran).
+// match_retry: asking again for quotes that weren't found, within one Match. It's its own purpose
+// so it never counts as another of a Demo Account's live Matches.
+export const aiPurpose = pgEnum("ai_purpose", ["match", "demo_live_match", "resume_parse", "match_retry"]);
+// reserved → settled (the call finished, and its Match is saved) or released (it never ran).
 export const aiUsageStatus = pgEnum("ai_usage_status", ["reserved", "settled", "released"]);
 
 // The AI usage ledger: one row per AI call, written by the AI gateway. Rows outlive the
@@ -381,13 +399,16 @@ export const aiUsage = pgTable(
   (t) => [index("ai_usage_user_id_idx").on(t.userId), index("ai_usage_at_idx").on(t.at)],
 );
 
-// One row per Demo Account created, keyed by a keyed hash of the client address (never
+export const demoIpUse = pgEnum("demo_ip_use", ["demo_creation", "live_match"]);
+
+// One row per Demo Account created or live Match run, keyed by a keyed hash of the client address (never
 // the address itself). Counts the per-address limit; the hourly job deletes rows after 48 hours.
 export const demoIpCounts = pgTable(
   "demo_ip_counts",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     ipHash: text("ip_hash").notNull(),
+    use: demoIpUse("use").notNull().default("demo_creation"),
     at: timestamptz("at").notNull(),
   },
   (t) => [index("demo_ip_counts_ip_hash_at_idx").on(t.ipHash, t.at)],

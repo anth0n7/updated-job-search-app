@@ -29,15 +29,15 @@ export function PrivacyPage() {
       </Section>
       <Section title="Demo Accounts">
         <p>
-          A Demo Account and everything in it is deleted 24 hours after it starts. To limit how many demos one
-          network can start, Ardua keeps a one-way hash of your IP address for 48 hours.
+          A Demo Account and everything in it is deleted 24 hours after it starts. To limit how many demos and
+          live Matches one network can use, Ardua keeps a one-way hash of your IP address for 48 hours.
         </p>
       </Section>
       <Section title="Who else handles it">
         <p>
           Ardua runs on Vercel (hosting) and Neon (database). Google handles sign-in. To compare Job Listings
-          with your Resume, Ardua sends them to Anthropic's Claude API, which doesn't use them to train its
-          models.
+          with your Profile or Resume, Ardua sends them to Anthropic's Claude API, which doesn't use them to
+          train its models.
         </p>
         <p>Ardua doesn't sell your data or share it for advertising.</p>
       </Section>

@@ -1,10 +1,12 @@
 import {
+  aiUsageResponse,
   applicationDetails,
   applicationsResponse,
   deleteApplicationResponse,
   demoStatusResponse,
   signOutResponse,
   jobDetails,
+  scoreResponse,
   jobListingsResponse,
   profile,
   profileResponse,
@@ -16,6 +18,7 @@ import {
   type EditNoteRequest,
   type EditStageChangeRequest,
   type FactKind,
+  type JobDetails,
   type JobListingTab,
   type PreferencesInput,
   type Profile,
@@ -101,6 +104,78 @@ export function useStartDemo() {
 // One Job Listing and the viewer's Match, for the job details panel.
 export function useJobDetails(id: string) {
   return useQuery({ queryKey: ["job-listings", "details", id], queryFn: () => fetchJobDetails(id) });
+}
+
+const SCORING_POLL_MS = 1000;
+
+// Scores an unscored Job Listing: on its own once `auto` is true, or when `refetch` is called. A
+// query, so leaving and coming back while it runs doesn't ask (and pay) twice; its answer, such as
+// "Not scored yet", is kept a few minutes rather than asked for again. While another request (a second
+// tab, or one from before a reload) is scoring it, this one keeps asking until there's an answer.
+export function useScoreJobListing(id: string, auto: boolean) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: ["match-score", id],
+    queryFn: async () => {
+      const path = `/api/job-listings/${encodeURIComponent(id)}/score`;
+      const ask = async () => {
+        const { jobListing, refusal } = scoreResponse.parse(await request(path, { method: "POST" }));
+        return refusal === "in_progress" ? null : { jobListing, refusal };
+      };
+      let scored = await ask();
+      while (!scored) {
+        await new Promise((resolve) => setTimeout(resolve, SCORING_POLL_MS));
+        scored = await ask();
+      }
+      void queryClient.invalidateQueries({ queryKey: ["demo-status"] });
+      void queryClient.invalidateQueries({ queryKey: ["ai-usage"] });
+      if (!scored.refusal) {
+        // Unless its description was replaced meanwhile, which made this Match out of date.
+        const key = ["job-listings", "details", id];
+        const shown = queryClient.getQueryData<JobDetails>(key);
+        if (!shown || shown.description === scored.jobListing.description) {
+          queryClient.setQueryData(key, scored.jobListing);
+        }
+        void queryClient.invalidateQueries({ queryKey: ["job-listings"] });
+        void queryClient.invalidateQueries({ queryKey: ["applications"] });
+      }
+      return scored;
+    },
+    enabled: auto,
+    retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+// "Paste full description", for a Job Listing that came without one, or to replace one pasted before.
+export function usePasteDescription(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (description: string) =>
+      jobDetails.parse(
+        await request(
+          `/api/job-listings/${encodeURIComponent(id)}/description`,
+          sendJson("PUT", { description }),
+        ),
+      ),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(["job-listings", "details", id], saved);
+      // Any Match of the earlier text is gone, so forget its answer and score the new text.
+      void queryClient.resetQueries({ queryKey: ["match-score", id] });
+      void queryClient.invalidateQueries({ queryKey: ["job-listings"] });
+      void queryClient.invalidateQueries({ queryKey: ["applications"] });
+    },
+  });
+}
+
+// This month's AI usage against the User's limit.
+export function useAiUsage() {
+  return useQuery({
+    queryKey: ["ai-usage"],
+    queryFn: async () => aiUsageResponse.parse(await request("/api/ai-usage")),
+  });
 }
 
 // When the Demo Account ends and how many live Matches it has left.

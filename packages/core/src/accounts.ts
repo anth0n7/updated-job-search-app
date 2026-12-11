@@ -60,6 +60,22 @@ export async function setDisabled(db: Database, email: string, disabled: boolean
   });
 }
 
+// Sets a real account's monthly AI limit, which may also make it the owner's. Returns false when
+// no account has that email.
+export async function setAiLimit(
+  db: Database,
+  email: string,
+  limitMicroUsd: number,
+  owner?: { isOwner: true },
+): Promise<boolean> {
+  const updated = await db
+    .update(users)
+    .set({ monthlyAiLimitMicroUsd: limitMicroUsd, ...owner })
+    .where(and(eq(users.email, normalize(email)), eq(users.kind, "real")))
+    .returning({ id: users.id });
+  return updated.length > 0;
+}
+
 // Whether the account behind this user id is disabled.
 export async function isDisabled(db: Database, userId: string): Promise<boolean> {
   const [user] = await db.select({ disabled: users.disabled }).from(users).where(eq(users.id, userId));
