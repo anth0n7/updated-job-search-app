@@ -14,6 +14,7 @@ import {
   createTestDatabase,
   createUserWithSession,
   greenhouseJob,
+  leverJob,
   type FakeClock,
   type FakeJobSources,
   type TestDatabase,
@@ -361,18 +362,27 @@ describe("edits", () => {
   });
 
   it("saves any other change without marking the wording changed", async () => {
-    await watch("acme", [greenhouseJob(1)]);
+    // Lever says a job's pay and work mode apart from its wording.
+    await testDb.db
+      .insert(watchedCompanies)
+      .values({ provider: "lever", board: "acme", companyName: "acme Inc", companyDomain: "acme.example" });
+    sources.answer("acme", { json: [leverJob("1")] });
     await run();
-    lists("acme", [
-      greenhouseJob(1, {
-        absolute_url: "https://example.com/new",
-        offices: [{ name: "HQ", location: "Paris" }],
-        updated_at: "2026-12-01T00:00:00Z",
-      }),
-    ]);
+    expect(await listings()).toMatchObject([{ workMode: null, salaryText: null }]);
+    sources.answer("acme", {
+      json: [
+        leverJob("1", {
+          hostedUrl: "https://example.com/new",
+          workplaceType: "hybrid",
+          salaryRange: { min: 90_000, max: 120_000, currency: "USD", interval: "per-year-salary" },
+        }),
+      ],
+    });
     await run();
 
-    expect((await listings())[0]!.wordingChangedAt).toBeNull();
+    expect(await listings()).toMatchObject([
+      { workMode: "hybrid", salaryText: "$90,000 - $120,000 per year", wordingChangedAt: null },
+    ]);
     const [source] = await testDb.db.select().from(jobListingSources);
     expect(source!.url).toBe("https://example.com/new");
     expect(await recordOf("acme")).toMatchObject({ changed: 1 });
