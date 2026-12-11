@@ -18,6 +18,7 @@ function card(id: string, title: string): JobCard {
     checkLocation: false,
     postedAt: "2026-12-01T00:00:00.000Z",
     source: null,
+    credits: [],
     match: { label: "good", warnings: [], conflictQuote: null },
     applicationStage: null,
   };

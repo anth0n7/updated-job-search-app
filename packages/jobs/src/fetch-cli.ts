@@ -2,6 +2,7 @@
 // Actions run shows red and GitHub emails the owner.
 import { setTimeout as wait } from "node:timers/promises";
 import {
+  addRemoteSources,
   addSeedCompanies,
   connectDatabase,
   createLogger,
@@ -21,6 +22,7 @@ const runUrl = GITHUB_RUN_ID
 const { db, close } = connectDatabase(requireEnv("DATABASE_URL"));
 try {
   await addSeedCompanies(db);
+  await addRemoteSources(db);
   const { failure } = await runFetchJob({
     db,
     clock: systemClock,

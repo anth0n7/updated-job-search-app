@@ -20,6 +20,7 @@ import {
   boardProviders,
   matchLabels,
   providers,
+  remoteProviders,
   resumeParseStatuses,
   stages,
   workModes,
@@ -310,6 +311,15 @@ export const watchedCompanies = pgTable(
   },
   (t) => [unique("watched_companies_provider_board_unique").on(t.provider, t.board)],
 );
+
+// The Job Sources that each list many companies' remote Job Listings (Remotive and RemoteOK).
+export const remoteSources = pgTable("remote_sources", {
+  provider: text("provider", { enum: remoteProviders }).primaryKey(),
+  // The last fetch that worked.
+  lastFetchedAt: timestamptz("last_fetched_at"),
+  // When someone opening a Job Listing last had it fetched again, between the scheduled fetches.
+  recheckedAt: timestamptz("rechecked_at"),
+});
 
 // One row per place a fetched Job Listing was found. It's open while any of them is.
 export const jobListingSources = pgTable(

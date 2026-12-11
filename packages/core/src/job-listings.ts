@@ -1,4 +1,4 @@
-import { hasFullDescription, providerNames } from "@ardua/shared";
+import { hasFullDescription, needsCredit, providerNames } from "@ardua/shared";
 import type { JobCard, JobDetails, JobListingTab, JobListingsResponse, SearchCriteria } from "@ardua/shared";
 import { and, asc, desc, eq, gte, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
@@ -105,6 +105,9 @@ export async function listJobsFeed(
       ...card,
       postedAt: postedAt.toISOString(),
       source: sourceOf({ kind, arrivedAt }, sources.get(card.id)),
+      credits: (sources.get(card.id) ?? []).flatMap(({ provider, url }) =>
+        needsCredit(provider) ? { provider, url } : [],
+      ),
       match: match ? matchOnCard(match) : null,
     })),
     counts: { "for-you": counts!.forYou, new: counts!.new, "not-for-you": counts!.notForYou },

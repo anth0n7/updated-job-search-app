@@ -433,6 +433,8 @@ test("Fetched Job Listing views", async ({ page }) => {
         matchesThisMonth: 290,
         sources: [
           { provider: "greenhouse", companies: 20, active: 3412, newToday: 127, failedBoards: 1 },
+          { provider: "remotive", companies: 0, active: 9, newToday: 1, failedBoards: 0 },
+          { provider: "remoteok", companies: 0, active: 412, newToday: 24, failedBoards: 0 },
           { provider: "usajobs", companies: 0, active: 212, newToday: 9, failedBoards: 0 },
         ],
       },
@@ -453,8 +455,12 @@ test("Fetched Job Listing views", async ({ page }) => {
   );
   await page.route(/\/api\/job-listings\/[^/?]+$/, async (route) => {
     const response = await route.fetch();
-    const originalUrl = "https://example.com/1";
-    const sources = [{ provider: "greenhouse", url: originalUrl, lastSeenAt: hoursAgo(30) }];
+    const sources = ["greenhouse", "remoteok"].map((provider) => ({
+      provider,
+      url: `https://example.com/${provider}`,
+      lastSeenAt: hoursAgo(30),
+    }));
+    const originalUrl = sources[0]!.url;
     await route.fulfill({
       response,
       json: { ...(await response.json()), sources, originalUrl, checkLocation: true },
@@ -471,7 +477,7 @@ test("Fetched Job Listing views", async ({ page }) => {
 });
 
 test("Search and Saved Searches views", async ({ page }) => {
-  // The screenshot server fetches nothing, so one result is shown as a fetched Job Listing.
+  // The screenshot server fetches nothing, so two results are shown as fetched Job Listings.
   await page.route(/\/api\/job-listings\?.*keywords=/, async (route) => {
     const response = await route.fetch();
     const found = await response.json();
@@ -482,6 +488,14 @@ test("Search and Saved Searches views", async ({ page }) => {
         url: "https://jobs.example.test/1",
         fetchedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
       },
+    });
+    Object.assign(found.jobListings[0], {
+      source: {
+        name: "Remotive",
+        url: "https://jobs.example.test/2",
+        fetchedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      },
+      credits: [{ provider: "remotive", url: "https://jobs.example.test/2" }],
     });
     await route.fulfill({ response, json: found });
   });

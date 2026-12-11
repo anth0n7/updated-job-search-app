@@ -84,6 +84,7 @@ export {
 } from "./profiles.ts";
 export { fetchAll, type FetchRunDeps } from "./fetching/fetch-run.ts";
 export { fetchStatus, howItWorksStats } from "./fetching/fetch-records.ts";
+export { addRemoteSources, recheckWhenOpened } from "./fetching/fetch-remote-source.ts";
 export { usaJobsFromEnv } from "./fetching/usajobs.ts";
 export type { HttpFetcher } from "./fetching/source-client.ts";
 export { addSeedCompanies } from "./fetching/watched-companies.ts";

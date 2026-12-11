@@ -20,6 +20,8 @@ export interface SourceListing {
   externalId: string;
   url: string;
   title: string;
+  // Whose it is, from a Job Source that lists many companies' Job Listings.
+  companyName?: string;
   // The Job Source's own words for where it is, and what the location parser made of them.
   locationText: string | null;
   location: ParsedLocation;

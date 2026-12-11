@@ -12,7 +12,7 @@ import type { BoardFetch, SourceListing } from "./job-source.ts";
 
 export type WatchedCompany = typeof watchedCompanies.$inferSelect;
 
-// The board a Job Listing is on, and whose it is.
+// The board a Job Listing is on, and whose it is, unless the Job Listing itself says.
 type BoardOf = Pick<WatchedCompany, "companyName" | "companyDomain"> & { provider: Provider; board: string };
 
 export interface BoardCounts {
@@ -95,10 +95,10 @@ export function saveBoard(
   });
 }
 
-type Known = Awaited<ReturnType<typeof knownOnBoard>>[number];
+export type Known = Awaited<ReturnType<typeof knownOnBoard>>[number];
 
 // Every Job Listing ever found on this board, open or closed.
-function knownOnBoard(tx: Tx, company: WatchedCompany) {
+export function knownOnBoard(tx: Tx, company: Pick<BoardOf, "provider" | "board">) {
   return tx
     .select({ source: jobListingSources, listing: jobListings })
     .from(jobListingSources)
@@ -110,7 +110,7 @@ function knownOnBoard(tx: Tx, company: WatchedCompany) {
 function columnsOf(company: BoardOf, listing: SourceListing) {
   return {
     title: listing.title,
-    companyName: company.companyName,
+    companyName: listing.companyName ?? company.companyName,
     companyDomain: company.companyDomain,
     locationText: listing.locationText,
     places: listing.location.places,
@@ -190,12 +190,7 @@ export async function markSeen(tx: Tx, listed: Known[], now: Date) {
 
 // Open Job Listings the board no longer lists. Returns how many closed.
 async function recordMissing(tx: Tx, missing: Known[], misses: number, now: Date): Promise<number> {
-  for (const batch of batches(missing)) {
-    await tx
-      .update(jobListingSources)
-      .set({ misses: sql`${jobListingSources.misses} + ${misses}` })
-      .where(inArray(jobListingSources.id, idsOf(batch)));
-  }
+  await countMisses(tx, missing, misses);
   const closing = missing.filter((k) => k.source.misses + misses >= MISSES_TO_CLOSE);
   await closeSources(
     tx,
@@ -205,6 +200,16 @@ async function recordMissing(tx: Tx, missing: Known[], misses: number, now: Date
   return closing.length;
 }
 
+export async function countMisses(tx: Tx, missing: Known[], misses: number) {
+  for (const batch of batches(missing)) {
+    await tx
+      .update(jobListingSources)
+      .set({ misses: sql`${jobListingSources.misses} + ${misses}` })
+      .where(inArray(jobListingSources.id, idsOf(batch)));
+  }
+}
+
+// No longer listed where they were found, so closed unless they're open somewhere else.
 export async function closeSources(tx: Tx, sources: { id: string; jobListingId: string }[], now: Date) {
   for (const batch of batches(sources)) {
     await tx

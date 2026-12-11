@@ -220,7 +220,8 @@ To run it locally against the development database: `npm run job:hourly`. On a t
 `.github/workflows/fetch.yml` runs `npm run job:fetch` four times a day, at minute 17. It fetches
 every active Watched Company's Job Listings into production, through the same `DATABASE_URL` secret
 as the hourly job. Each run first adds any missing Watched Company from the seed list in
-`packages/core/src/fetching/watched-companies.ts`.
+`packages/core/src/fetching/watched-companies.ts`. It also fetches Remotive and RemoteOK: Remotive asks for
+at most four fetches a day, so don't run the workflow more often.
 
 **The schedule is off until the owner turns it on.** The job is skipped unless the repository
 variable `SCHEDULED_FETCH` is `on`. Run on demand from the Actions tab, it always fetches. To turn the

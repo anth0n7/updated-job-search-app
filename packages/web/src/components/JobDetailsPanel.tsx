@@ -1,4 +1,4 @@
-import { providerNames, type JobDetails, type MatchRequirement } from "@ardua/shared";
+import { needsCredit, providerNames, type JobDetails, type MatchRequirement } from "@ardua/shared";
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -33,6 +33,7 @@ import { CompanyLogo } from "./CompanyLogo";
 import { HiddenBanner, type HideTarget } from "./Hiding";
 import { placeLine, STAGES, warningsOf, WarningTags } from "./JobCard";
 import { SignalLabel } from "./SignalLabel";
+import { SourceCredit } from "./SourceCredit";
 import { PasteDescription, Rescoring, UnscoredJob } from "./UnscoredJob";
 
 const KINDS: Record<MatchRequirement["kind"], string> = {
@@ -276,6 +277,9 @@ function Details({
             <Archive className="size-3.5" /> No longer listed
           </span>
         ) : null}
+        {job.sources.map(({ provider, url }) =>
+          needsCredit(provider) ? <SourceCredit key={url} credit={{ provider, url }} /> : null,
+        )}
         {job.sources.map((s) => (
           <span key={s.url}>
             From {providerNames[s.provider]}, last checked{" "}
@@ -297,7 +301,7 @@ function Details({
           <a
             href={job.originalUrl}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener"
             className={cn(buttonVariants({ variant: "outline" }), "text-foreground")}
           >
             Open original <ArrowUpRight />

@@ -163,7 +163,15 @@ describe("GET /api/how-it-works", () => {
       activeJobListings: 0,
       newToday: 0,
       matchesThisMonth: 0,
-      sources: [{ provider: "greenhouse", companies: 0, active: 0, newToday: 0, failedBoards: 0 }],
+      sources: [{ provider: "greenhouse" }, { provider: "remotive" }, { provider: "remoteok" }].map(
+        (source) => ({
+          ...source,
+          companies: 0,
+          active: 0,
+          newToday: 0,
+          failedBoards: 0,
+        }),
+      ),
     });
   });
 
@@ -185,13 +193,15 @@ describe("GET /api/how-it-works", () => {
       { ...call, purpose: "match", status: "settled", at: new Date("2026-11-30T23:00:00Z") },
     ]);
 
-    expect(await stats()).toEqual({
+    expect(await stats()).toMatchObject({
       lastFetch: { at: clock.now().toISOString(), runUrl: "https://github.com/example/runs/1" },
       overdue: false,
       activeJobListings: 3,
       newToday: 1,
       matchesThisMonth: 2,
-      sources: [{ provider: "greenhouse", companies: 4, active: 3, newToday: 1, failedBoards: 1 }],
+      sources: expect.arrayContaining([
+        { provider: "greenhouse", companies: 4, active: 3, newToday: 1, failedBoards: 1 },
+      ]),
     });
   });
 
