@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DrizzleQueryError } from "drizzle-orm";
 import { createLogger } from "./log.ts";
 
 function capture() {
@@ -70,6 +71,34 @@ describe("logger", () => {
       event: "request_failed",
       route: "/api/profile",
       error: { name: "Error", code: "22P02" },
+    });
+  });
+
+  describe("a failed query, whose message lists every value it sent", () => {
+    const secret = "I led the night shift at St Mary's Hospital";
+    const cause = Object.assign(new Error("deadlock detected"), { code: "40P01" });
+    const failed = new DrizzleQueryError('insert into "matches" values ($1)', [secret], cause);
+
+    it.each([
+      ["as it is", failed, { name: "DrizzleQueryError", code: "40P01" }],
+      [
+        "without a coded cause",
+        new DrizzleQueryError("select $1", [secret], new Error("timeout")),
+        { name: "DrizzleQueryError" },
+      ],
+      [
+        "wrapped in another error",
+        new Error("saving failed", { cause: failed }),
+        { name: "Error", code: "40P01" },
+      ],
+      ["copied into another error", new Error(`saving failed: ${failed.message}`), { name: "Error" }],
+    ])("logs its name and code only, %s", (_label, err, logged) => {
+      const { logger, last } = capture();
+
+      logger.error("scheduled_scoring_failed", err);
+
+      expect(last().error).toEqual(logged);
+      expect(JSON.stringify(last())).not.toContain("St Mary");
     });
   });
 

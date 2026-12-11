@@ -548,3 +548,33 @@ describe("a batch that doesn't go to plan", () => {
     expect((await ledger())[0]).toMatchObject({ id: usage!.id, status: "settled" });
   });
 });
+
+describe("logs, which are public", () => {
+  it("never print a failed query's values, such as Resume quotes", async () => {
+    await fetched("Registered Nurse");
+    await fetchRun();
+    anthropic.batches[0]!.end(always(answer()));
+    // The database fails as the Match, with its quotes from the Resume, is saved.
+    await testDb.db.execute(
+      sql.raw(`create function fail_match() returns trigger language plpgsql as $$
+        begin raise exception 'connection lost'; end $$;
+        create trigger fail_match before insert on matches for each row execute function fail_match();`),
+    );
+    const lines: string[] = [];
+    try {
+      await runHourlyJob({
+        db: testDb.db,
+        clock,
+        anthropic: anthropic.clients,
+        logger: createLogger((line) => lines.push(line)),
+      });
+    } finally {
+      await testDb.db.execute(sql.raw("drop function fail_match() cascade"));
+    }
+
+    const failed = lines.map((line) => JSON.parse(line)).filter((line) => line.level === "error");
+    expect(failed).not.toEqual([]);
+    for (const line of failed) expect(line.error).toMatchObject({ code: "P0001" });
+    expect(lines.join("\n")).not.toContain("BLS certified");
+  });
+});

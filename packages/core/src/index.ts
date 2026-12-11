@@ -57,7 +57,7 @@ export {
   viewSavedSearch,
 } from "./saved-searches.ts";
 export { deleteLongClosedJobListings } from "./closed-job-listings.ts";
-export { createLogger, type Logger, type LoggerOptions } from "./log.ts";
+export { createLogger, logUncaughtErrors, type Logger, type LoggerOptions } from "./log.ts";
 export { loadLocalEnv, requireEnv } from "./env.ts";
 export type { Viewer } from "./viewer.ts";
 export {

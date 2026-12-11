@@ -1,3 +1,5 @@
+import { DrizzleQueryError } from "drizzle-orm";
+
 // Structured logs that never carry personal data or secrets.
 // Two layers: fields with sensitive names are dropped, and every string that
 // does get through is scrubbed of emails, phone numbers, keys and connection strings.
@@ -52,17 +54,32 @@ export interface LoggerOptions {
   codedErrorMessages?: boolean;
 }
 
+// An error's message can quote the values it was given: a Postgres error the bad value, and a failed
+// query (Drizzle's wrapper) every value it sent, such as Resume quotes and search words. So for any
+// error that is, wraps or quotes a database error, only its name and code are logged. The event says
+// which step failed.
 function describeError(err: unknown, { codedErrorMessages = false }: LoggerOptions) {
   if (!(err instanceof Error)) return { name: typeof err };
+  const code = codeIn(err);
+  if (code === undefined && !isAboutAQuery(err)) return { name: err.name, message: scrub(err.message) };
+  const name = err instanceof DrizzleQueryError ? "DrizzleQueryError" : err.name;
+  const described = code === undefined ? { name } : { name, code };
+  return codedErrorMessages ? { ...described, message: scrub(err.message) } : described;
+}
+
+// The code of the error or of what caused it, nearest first.
+function codeIn(err: unknown, depth = 0): string | number | undefined {
+  if (!(err instanceof Error) || depth > 5) return undefined;
   const code = (err as { code?: unknown }).code;
-  // A coded error (Postgres, Node system errors) can quote the offending value in its
-  // message, so for those the code alone identifies the problem.
-  if (typeof code === "string" || typeof code === "number") {
-    return codedErrorMessages
-      ? { name: err.name, code, message: scrub(err.message) }
-      : { name: err.name, code };
-  }
-  return { name: err.name, message: scrub(err.message) };
+  if (typeof code === "string" || typeof code === "number") return code;
+  return codeIn(err.cause, depth + 1);
+}
+
+// A failed query, one caused by one, or one whose message was copied into another.
+function isAboutAQuery(err: unknown, depth = 0): boolean {
+  if (!(err instanceof Error) || depth > 5) return false;
+  if (err instanceof DrizzleQueryError || /failed query|\bparams:/i.test(err.message)) return true;
+  return isAboutAQuery(err.cause, depth + 1);
 }
 
 export function createLogger(
@@ -77,4 +94,17 @@ export function createLogger(
     warn: (event, fields) => emit("warn", event, fields),
     error: (event, err, fields) => emit("error", event, fields, { error: describeError(err, options) }),
   };
+}
+
+// For scripts whose output is public: an error nothing caught is logged like any other, rather than
+// printed whole by Node, and the script fails.
+export function logUncaughtErrors(logger: Logger): void {
+  process.on("uncaughtException", (err) => {
+    logger.error("uncaught_error", err);
+    process.exit(1);
+  });
+  process.on("unhandledRejection", (err) => {
+    logger.error("uncaught_error", err);
+    process.exit(1);
+  });
 }

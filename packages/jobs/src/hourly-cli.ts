@@ -4,6 +4,7 @@ import {
   anthropicFromEnv,
   connectDatabase,
   createLogger,
+  logUncaughtErrors,
   loadLocalEnv,
   requireEnv,
   resumeFilesFromEnv,
@@ -12,6 +13,7 @@ import {
 import { runHourlyJob } from "./hourly.ts";
 
 const logger = createLogger();
+logUncaughtErrors(logger);
 loadLocalEnv();
 const { db, close } = connectDatabase(requireEnv("DATABASE_URL"));
 try {

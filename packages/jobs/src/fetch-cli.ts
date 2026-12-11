@@ -7,6 +7,7 @@ import {
   anthropicFromEnv,
   connectDatabase,
   createLogger,
+  logUncaughtErrors,
   loadLocalEnv,
   requireEnv,
   systemClock,
@@ -15,6 +16,7 @@ import {
 import { runFetchJob } from "./fetch-run.ts";
 
 const logger = createLogger();
+logUncaughtErrors(logger);
 loadLocalEnv();
 const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env;
 const runUrl = GITHUB_RUN_ID
