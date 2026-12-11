@@ -196,6 +196,51 @@ it("deletes everything personal and its files, and leaves what's shared", async 
   expect((await deleteAccount(leaving.cookie)).status).toBe(401);
 });
 
+it("gives back what was set aside for its batches, unless Anthropic has them and may have run them", async () => {
+  const { userId, sessionToken } = await createUserWithSession(testDb.db, clock);
+  const cookie = sessionCookieFor(sessionToken);
+  const now = clock.now();
+  const reserve = async (anthropicId: string | null) => {
+    const jobListingId = await fetchedListing();
+    const [usage] = await testDb.db
+      .insert(aiUsage)
+      .values({
+        at: now,
+        userId,
+        accountKind: "real",
+        purpose: "match",
+        model: "m",
+        reservedCostMicroUsd: 5,
+        status: "reserved",
+        isBatch: true,
+        anthropicId,
+      })
+      .returning();
+    const [batch] = await testDb.db
+      .insert(matchBatches)
+      .values({ userId, sentAt: now, anthropicId })
+      .returning();
+    await testDb.db.insert(matchBatchItems).values({
+      batchId: batch!.id,
+      userId,
+      jobListingId,
+      usageId: usage!.id,
+      questionHash: "x",
+      at: now,
+    });
+    return usage!.id;
+  };
+  const unsent = await reserve(null);
+  const sent = await reserve("msgbatch_1");
+
+  expect((await deleteAccount(cookie)).status).toBe(200);
+
+  const statusOf = async (id: string) =>
+    (await testDb.db.select().from(aiUsage).where(eq(aiUsage.id, id)))[0]?.status;
+  expect(await statusOf(unsent)).toBe("released");
+  expect(await statusOf(sent)).toBe("settled");
+});
+
 it("keeps a file queued when it can't be deleted yet", async () => {
   const { cookie, userId } = await userWithEverything(await fetchedListing());
   files.failDeletes(true);
