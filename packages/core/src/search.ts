@@ -1,6 +1,8 @@
 import type { SearchCriteria } from "@ardua/shared";
 import { and, gte, inArray, or, sql, type SQL } from "drizzle-orm";
 import { stateNames } from "./us-states.ts";
+import type { Database, Tx } from "./db/client.ts";
+import { codeIn } from "./log.ts";
 import type { Viewer } from "./viewer.ts";
 import { saysWords, type ViewerJobListings } from "./viewer-job-listings.ts";
 
@@ -27,6 +29,32 @@ export function fitsSearch(
       fitsKeywords(listings, viewer, keywords),
     ) ?? sql`true`
   );
+}
+
+// The longest one query of a search may take. A search the index of words can't answer reads every
+// description, and with many words that takes many seconds: it's refused instead of keeping the
+// database busy for everyone.
+export const SEARCH_TIMEOUT_MS = 3000;
+const QUERY_CANCELED = "57014";
+
+export class SearchTooBroadError extends Error {
+  constructor() {
+    super("The search took too long");
+    this.name = "SearchTooBroadError";
+  }
+}
+
+// Runs a search's queries, each allowed SEARCH_TIMEOUT_MS. Throws SearchTooBroadError past that.
+export async function withSearchTimeout<T>(db: Database, search: (tx: Tx) => Promise<T>): Promise<T> {
+  try {
+    return await db.transaction(async (tx) => {
+      await tx.execute(sql.raw(`set local statement_timeout = ${SEARCH_TIMEOUT_MS}`));
+      return search(tx);
+    });
+  } catch (err) {
+    if (codeIn(err) === QUERY_CANCELED) throw new SearchTooBroadError();
+    throw err;
+  }
 }
 
 // Keywords ---------------------------------------------------------------------
@@ -85,11 +113,16 @@ function reads(listings: ViewerJobListings, words: string[], isFound: boolean): 
   )!;
 }
 
+// A word as the index has it (migration 0019): letters in any alphabet and digits, with any + or #
+// after them. Postgres's [[:alnum:]] also takes accented and non-English letters, given the
+// database's UTF-8 locale (en_US.UTF-8 locally and in CI, C.UTF-8 on Neon).
+const INDEXED_WORD = /[\p{L}\p{Nd}]+[+#]*/gu;
+
 // A word that's one word in the index too, so that finding it there is enough.
-const isPlain = (word: string) => /^[a-z0-9]+[+#]*$/i.test(trimmedWord(word));
+const isPlain = (word: string) => new RegExp(`^${INDEXED_WORD.source}$`, "u").test(trimmedWord(word));
 
 // The tsquery every Job Listing with all these words fits; so may some others. Null when they can't
-// be looked up: the index may split words that aren't in English letters some other way.
+// be looked up. The database puts it in lower case, as the index does.
 function allWordsQuery(words: string[]): string | null {
   const known = words.map(wordQuery).filter((query) => query !== null);
   return known.length > 0 ? known.join(" & ") : null;
@@ -99,20 +132,21 @@ const MOST_HYPHENS = 3;
 const LONGEST_INDEXED = 100;
 
 function wordQuery(word: string): string | null {
-  const parts = trimmedWord(word).toLowerCase().split("-").filter(Boolean);
-  if (parts.some((part) => /[^ -~]/.test(part)) || parts.length > MOST_HYPHENS + 1) return null;
+  const parts = trimmedWord(word.normalize("NFC")).split("-").filter(Boolean);
+  // A letter with a separate accent mark may be split up by the index some other way.
+  if (parts.some((part) => /\p{M}/u.test(part)) || parts.length > MOST_HYPHENS + 1) return null;
   // Each hyphen could be there or not, so "full-stack" is "full" and "stack", or "fullstack".
   const spellings = parts.reduce<string[]>(
     (before, part) => (before.length === 0 ? [part] : before.flatMap((b) => [`${b} ${part}`, b + part])),
     [],
   );
   const queries = spellings.map((spelling) => {
-    const found = spelling.match(/[a-z0-9]+[+#]*/g) ?? [];
+    const found = spelling.match(INDEXED_WORD) ?? [];
     if (found.length === 0 || found.some((w) => w.length > LONGEST_INDEXED)) return null;
-    const endsInWord = /[a-z0-9+#]$/.test(spelling);
+    const endsInWord = /[\p{L}\p{Nd}+#]$/u.test(spelling);
     return found
       .map((w, i) =>
-        endsInWord && i === found.length - 1 && /[a-z0-9]$/.test(w)
+        endsInWord && i === found.length - 1 && /[\p{L}\p{Nd}]$/u.test(w)
           ? `('${w}' | '${w}s' | '${w}es')`
           : `'${w}'`,
       )

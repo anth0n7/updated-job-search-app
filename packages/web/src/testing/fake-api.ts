@@ -177,6 +177,7 @@ export function createFakeApi({
   profileChanges = [],
   refuseResume,
   savedSearches = [],
+  refuseSearch,
   waitingToBeScored = { waiting: 0, standing: "ok" },
   watchedCompanies = { companies: [], additionsLeft: 10 },
   foundBoards = { boards: [], problem: "not_found" },
@@ -214,6 +215,8 @@ export function createFakeApi({
   profileChanges?: ProfileChange[];
   refuseResume?: { status: number; error: string };
   savedSearches?: SavedSearch[];
+  // Answers every search (one with keywords or a Saved Search) with this status and message instead.
+  refuseSearch?: { status: number; error: string };
   waitingToBeScored?: ScoringResponse;
   watchedCompanies?: WatchedCompaniesResponse;
   // What looking for any company's board finds.
@@ -326,6 +329,9 @@ export function createFakeApi({
       const savedId = params.get("savedSearch");
       const saved = state.savedSearches.find((s) => s.id === savedId);
       if (savedId && !saved) return notFound();
+      if (refuseSearch && (saved || params.has("keywords"))) {
+        return json({ error: refuseSearch.error }, refuseSearch.status);
+      }
       // A search finds titles that contain its keywords; its other criteria are ignored here.
       const keywords = (saved?.keywords ?? params.get("keywords") ?? "").toLowerCase();
       const cards = state.jobs

@@ -131,6 +131,47 @@ describe("searching Job Listings", () => {
     expect(await titles(cookie, { keywords: "full-stack developer" })).toEqual(["Fullstack Developer"]);
   });
 
+  it("finds accented and non-English words in any case, with their accents as typed", async () => {
+    const { cookie } = await signIn();
+    await fetched("Café Manager");
+    await fetched("Bar Lead", { companyName: "CAFÉ NOIR" });
+    await fetched("Supervisor", { description: "You will run two cafés." });
+    await fetched("Cafe Cook");
+    await fetched("Инженер-программист");
+    await fetched("Pastry Chef", { description: "Our crème brûlée is famous." });
+    await fetched("Line Cook", { description: "Crème fraîche, then brûlée." });
+
+    expect(await titles(cookie, { keywords: "café" })).toEqual(["Bar Lead", "Café Manager", "Supervisor"]);
+    expect(await titles(cookie, { keywords: "CAFÉS" })).toEqual(["Bar Lead", "Café Manager", "Supervisor"]);
+    expect(await titles(cookie, { keywords: "cafe" })).toEqual(["Cafe Cook"]);
+    expect(await titles(cookie, { keywords: "инженер" })).toEqual(["Инженер-программист"]);
+    expect(await titles(cookie, { keywords: "ИНЖЕНЕР ПРОГРАММИСТ" })).toEqual(["Инженер-программист"]);
+    expect(await titles(cookie, { keywords: "crème brûlée" })).toEqual(["Pastry Chef"]);
+    expect(await titles(cookie, { keywords: "naïve, crème" })).toEqual(["Line Cook", "Pastry Chef"]);
+  });
+
+  it("gives up on a search after 3 seconds, saying it's too broad", async () => {
+    const { cookie } = await signIn();
+    await fetched("Registered Nurse");
+    // Something else holds the Job Listings, so the search waits as long as it's allowed to.
+    const holder = await testDb.db.$client.connect();
+    await holder.query("begin; lock table job_listings in access exclusive mode");
+    try {
+      const started = Date.now();
+      const res = await request(app())
+        .get("/api/job-listings")
+        .query({ keywords: "nurse" })
+        .set("Cookie", cookie);
+      expect(res.status).toBe(422);
+      expect(res.body).toEqual({ error: "This search is too broad. Try fewer or simpler words." });
+      expect(Date.now() - started).toBeGreaterThanOrEqual(3000);
+    } finally {
+      await holder.query("rollback");
+      holder.release();
+    }
+    expect(await titles(cookie, { keywords: "nurse" })).toEqual(["Registered Nurse"]);
+  }, 15_000);
+
   it("finds words in a description the viewer pasted, and no one else", async () => {
     const { cookie, userId } = await signIn();
     const other = await signIn();

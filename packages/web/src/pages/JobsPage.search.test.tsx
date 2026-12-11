@@ -33,8 +33,12 @@ const JOBS = [
   },
 ];
 
-function renderAt(path: string, savedSearches: SavedSearch[] = []) {
-  const api = createFakeApi({ jobs: JOBS, savedSearches });
+function renderAt(
+  path: string,
+  savedSearches: SavedSearch[] = [],
+  refuseSearch?: { status: number; error: string },
+) {
+  const api = createFakeApi({ jobs: JOBS, savedSearches, refuseSearch });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -103,6 +107,17 @@ describe("searching on the Jobs page", () => {
         postedWithinDays: 14,
       },
     });
+  });
+
+  it("says when a search is too broad, so the viewer can change it", async () => {
+    const error = "This search is too broad. Try fewer or simpler words.";
+    const { user } = renderAt("/jobs", [], { status: 422, error });
+    await user.type(await screen.findByRole("textbox", { name: "Keywords" }), "a, b, c");
+    await user.click(screen.getByRole("button", { name: "Search" }));
+
+    await screen.findByText("Search too broad");
+    expect(screen.getByText(error)).not.toBeNull();
+    expect(screen.queryByText("Couldn't load Job Listings")).toBeNull();
   });
 
   it("shows an unscored result's source, and links to the original", async () => {

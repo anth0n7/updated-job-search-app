@@ -67,8 +67,8 @@ function describeError(err: unknown, { codedErrorMessages = false }: LoggerOptio
   return codedErrorMessages ? { ...described, message: scrub(err.message) } : described;
 }
 
-// The code of the error or of what caused it, nearest first.
-function codeIn(err: unknown, depth = 0): string | number | undefined {
+// The code of the error or of what caused it, nearest first: a failed query's Postgres code.
+export function codeIn(err: unknown, depth = 0): string | number | undefined {
   if (!(err instanceof Error) || depth > 5) return undefined;
   const code = (err as { code?: unknown }).code;
   if (typeof code === "string" || typeof code === "number") return code;

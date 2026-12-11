@@ -91,6 +91,9 @@ function Feed() {
   const savedSearchId = search && "savedSearchId" in search ? search.savedSearchId : null;
   const showAll = () => setSearch(null);
   const savedSearchGone = !!savedSearchId && query.error instanceof ApiError && query.error.status === 404;
+  // The server gave up on it: too many words it can't look up quickly.
+  const searchTooBroad =
+    query.error instanceof ApiError && query.error.status === 422 ? query.error.serverMessage : null;
   const save = useSaveApplication();
   const { hide, notice } = useHiding((id) => {
     if (id === openJobId) closeJob();
@@ -176,6 +179,10 @@ function Feed() {
             }
           >
             It was deleted, or it isn't yours.
+          </EmptyState>
+        ) : searchTooBroad !== null ? (
+          <EmptyState icon={<SearchX />} title="Search too broad">
+            {searchTooBroad}
           </EmptyState>
         ) : query.isError ? (
           <EmptyState

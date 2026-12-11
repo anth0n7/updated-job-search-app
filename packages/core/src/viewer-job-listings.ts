@@ -124,14 +124,15 @@ export function viewerJobListings(
 export type ViewerJobListings = ReturnType<typeof viewerJobListings>;
 
 // The condition for a Job Listing to say certain words, for a query over viewerJobListings: it looks
-// them up in an index instead of reading descriptions. `query` is a Postgres tsquery of the words.
+// them up in an index instead of reading descriptions. `query` is a Postgres tsquery of the words, in
+// any case: the database puts it in lower case as the index does, so the two agree for every alphabet.
 export function saysWords(listings: ViewerJobListings, viewer: Viewer, query: string): SQL {
   const pasted = listingWords(jobListings.title, jobListings.companyName, pastedDescriptions.description);
   return sql`${listings.id} in (
-    select job_listings_saying(${query}::tsquery)
+    select job_listings_saying(lower(${query})::tsquery)
     union all
     select ${jobListings.id} from ${jobListings}
       join ${pastedDescriptions} on ${pastedDescriptions.jobListingId} = ${jobListings.id}
-      where ${pastedDescriptions.userId} = ${viewer.userId} and ${pasted} @@ ${query}::tsquery
+      where ${pastedDescriptions.userId} = ${viewer.userId} and ${pasted} @@ lower(${query})::tsquery
   )`;
 }

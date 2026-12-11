@@ -3,6 +3,7 @@ import {
   createAiGateway,
   pasteDescription,
   scoreJobListing,
+  SearchTooBroadError,
   type AnthropicClients,
   claimDemoCreation,
   copyDemoSeed,
@@ -201,6 +202,7 @@ const APPLICATION_NOT_FOUND = { error: "Application not found" };
 const JOB_LISTING_NOT_FOUND = { error: "Job Listing not found" };
 
 const SAVED_SEARCH_NOT_FOUND = { error: "Saved Search not found" };
+const SEARCH_TOO_BROAD = { error: "This search is too broad. Try fewer or simpler words." };
 
 const COMPANY_REFUSALS: Record<AddCompanyRefusal, { status: number; body: { error: string } }> = {
   not_in_demo: { status: 403, body: { error: "Demo Accounts can't add Watched Companies" } },
@@ -974,6 +976,11 @@ export function createApp({
     }
     if (bodyError === "entity.too.large") {
       res.status(413).json({ error: "Request too large" });
+      return;
+    }
+    // Not a failure: the search was given up on before it kept the database busy for everyone.
+    if (err instanceof SearchTooBroadError) {
+      res.status(422).json(SEARCH_TOO_BROAD);
       return;
     }
     logger.error("request_failed", err, { method: req.method, path: req.originalUrl.split("?")[0] });

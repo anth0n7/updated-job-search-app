@@ -7,7 +7,7 @@ import { sourceRank } from "./fetching/duplicates.ts";
 import { outsideProfile } from "./profile-filter.ts";
 import { getPreferences } from "./profiles.ts";
 import { explainMatch, matchCardFields, matchOnCard, matchTabFields } from "./matches.ts";
-import { fitsSearch } from "./search.ts";
+import { fitsSearch, withSearchTimeout } from "./search.ts";
 import type { Viewer } from "./viewer.ts";
 import { viewerJobListings } from "./viewer-job-listings.ts";
 
@@ -26,12 +26,25 @@ const countWhere = (condition: SQL) =>
 // - Probably not for you: the checklist found a conflict with the Profile.
 // Given search criteria, the tabs hold the Job Listings that fit them instead, Matched or not:
 // ones without a Match are under For you, after the ranked ones.
+// A search is given up on when it takes too long (SearchTooBroadError).
 export async function listJobsFeed(
   db: Database,
   viewer: Viewer,
   tab: JobListingTab,
   now: Date,
   criteria: SearchCriteria | null = null,
+): Promise<JobListingsResponse> {
+  return criteria
+    ? withSearchTimeout(db, (tx) => jobsFeed(tx, viewer, tab, now, criteria))
+    : jobsFeed(db, viewer, tab, now, null);
+}
+
+async function jobsFeed(
+  db: Pick<Database, "select">,
+  viewer: Viewer,
+  tab: JobListingTab,
+  now: Date,
+  criteria: SearchCriteria | null,
 ): Promise<JobListingsResponse> {
   const listings = viewerJobListings(db, viewer);
   const newSince = new Date(now.getTime() - NEW_WITHIN_MS);
