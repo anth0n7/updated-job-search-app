@@ -12,7 +12,9 @@ import type {
   JobCard,
   JobDetails,
   JobListingsResponse,
+  ParseResumeResponse,
   Profile,
+  Resume,
   SavedSearch,
   SavedSearchesResponse,
   ScoreRefusal,
@@ -130,6 +132,17 @@ export function sampleProfile(): Profile {
   };
 }
 
+export function fakeResume(overrides: Partial<Resume> = {}): Resume {
+  return {
+    id: "resume1",
+    fileName: "nurse.pdf",
+    isPrimary: true,
+    createdAt: NOW,
+    redactedText: "[NAME]\nRegistered Nurse, Dayton General Hospital",
+    ...overrides,
+  };
+}
+
 export function createFakeApi({
   jobs,
   applications = [],
@@ -142,6 +155,9 @@ export function createFakeApi({
   refusePaste,
   refuseHiding = false,
   liveMatchesLeft = 5,
+  resumes = [],
+  parses = [],
+  refuseResume,
   savedSearches = [],
   aiUsage = { usedMicroUsd: 0, limitMicroUsd: 1_000_000, resetsAt: "2027-01-01T00:00:00.000Z" },
 }: {
@@ -159,6 +175,11 @@ export function createFakeApi({
   // Hiding or unhiding a Job Listing fails.
   refuseHiding?: boolean;
   liveMatchesLeft?: number;
+  // The viewer's Resumes, newest first.
+  resumes?: Resume[];
+  // What each request to read a Resume answers, in order. With none left it's a server error.
+  parses?: ParseResumeResponse[];
+  refuseResume?: { status: number; error: string };
   savedSearches?: SavedSearch[];
   aiUsage?: AiUsageResponse;
 }) {
@@ -270,6 +291,16 @@ export function createFakeApi({
     }
     if (path.startsWith("/api/saved-searches")) return handleSavedSearches(method, path, body);
     if (path === "/api/ai-usage") return json(aiUsage);
+    if (path === "/api/resumes") return json({ resumes });
+    if (path === "/api/resumes/file" || path === "/api/resumes/text") {
+      if (refuseResume) return json({ error: refuseResume.error }, refuseResume.status);
+      resumes = [fakeResume({ id: newId("resume") }), ...resumes];
+      return json(resumes[0], 201);
+    }
+    if (/^\/api\/resumes\/[^/]+\/parse$/.test(path)) {
+      const reply = parses.shift();
+      return reply ? json(reply) : json({ error: "Something went wrong" }, 500);
+    }
     if (path === "/api/hidden") {
       const res: HiddenResponse = {
         companies,

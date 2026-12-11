@@ -4,6 +4,9 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run vercel-build",
   "outputDirectory": "packages/web/dist",
+  "functions": {
+    "api/index.js": { "includeFiles": "packages/api/dist/extract-text-worker.js" }
+  },
   "rewrites": [
     {
       "source": "/api/:path*",
