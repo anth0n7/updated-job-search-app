@@ -460,9 +460,9 @@ export function createFakeApi({
       };
       return json(res);
     }
-    const input = body as Omit<SavedSearch, "id" | "newCount">;
+    const input = body as Omit<SavedSearch, "id" | "newCount" | "usaJobsNewestOnly">;
     if (!id) {
-      const made: SavedSearch = { ...input, id: newId("search"), newCount: 0 };
+      const made: SavedSearch = { ...input, id: newId("search"), newCount: 0, usaJobsNewestOnly: false };
       state.savedSearches.push(made);
       return json(made, 201);
     }

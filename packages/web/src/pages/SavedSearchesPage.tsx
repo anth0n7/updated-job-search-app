@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { EmptyState, Page } from "@/components/Page";
 import { EMPTY_SEARCH, SavedSearchDialog } from "@/components/SavedSearchDialog";
-import { checkedAgo, NewCount } from "@/components/Search";
+import { checkedAgo, NewCount, NewestOnly } from "@/components/Search";
 import { Button } from "@/components/ui/button";
 import { useSavedSearches } from "@/lib/api";
 import { describeCriteria } from "@/lib/search";
@@ -102,6 +102,7 @@ function SavedSearchRow({
             ) : null}
           </div>
           <div className="truncate text-[12.5px] text-muted-foreground">{describeCriteria(search)}</div>
+          {search.usaJobsNewestOnly ? <NewestOnly /> : null}
         </div>
         <span className="hidden shrink-0 text-xs text-muted-foreground first-letter:uppercase sm:block">
           {checked}

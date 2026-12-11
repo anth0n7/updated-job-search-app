@@ -8,6 +8,7 @@ import {
   loadLocalEnv,
   requireEnv,
   systemClock,
+  usaJobsFromEnv,
 } from "@ardua/core";
 import { runFetchJob } from "./fetch-run.ts";
 
@@ -27,6 +28,7 @@ try {
     wait: (ms) => wait(ms),
     logger,
     runUrl,
+    usaJobs: usaJobsFromEnv(),
   });
   if (failure) process.exitCode = 1;
 } catch (err) {

@@ -1,9 +1,12 @@
 import { z } from "zod";
 
-// The services Job Listings are fetched from, as code names them and as people read them.
-export const providers = ["greenhouse"] as const;
+// The services Watched Companies' boards are on.
+export const boardProviders = ["greenhouse"] as const;
+export type BoardProvider = (typeof boardProviders)[number];
+// Every service Job Listings are fetched from, as code names them and as people read them.
+export const providers = [...boardProviders, "usajobs"] as const;
 export type Provider = (typeof providers)[number];
-export const providerNames: Record<Provider, string> = { greenhouse: "Greenhouse" };
+export const providerNames: Record<Provider, string> = { greenhouse: "Greenhouse", usajobs: "USAJobs" };
 
 // GET /api/fetch-status: when Job Listings were last fetched, and whether that's too long ago. Public.
 export const fetchStatusResponse = z.object({
@@ -32,7 +35,7 @@ export const howItWorksResponse = z.object({
       companies: z.number(),
       active: z.number(),
       newToday: z.number(),
-      // Boards that failed in the last fetch.
+      // Boards (for USAJobs, the whole of it) that failed in the last fetch.
       failedBoards: z.number(),
     }),
   ),
