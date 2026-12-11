@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import {
   bigint,
   boolean,
@@ -16,6 +16,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { accountKinds, matchLabels, providers, stages, workModes, type Checklist } from "@ardua/shared";
+import { normalizedCompanyName } from "../company-name.ts";
 import type { Place } from "../locations/place-names.ts";
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
@@ -231,6 +232,10 @@ export const jobListings = pgTable(
     ownerUserId: text("owner_user_id").references(() => users.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     companyName: text("company_name").notNull(),
+    // Kept by the database. Two Job Listings with the same one are from the same company.
+    normalizedCompanyName: text("normalized_company_name")
+      .notNull()
+      .generatedAlwaysAs((): SQL => normalizedCompanyName(jobListings.companyName)),
     // Used for the Logo.dev logo; null when unknown (the card shows a letter tile).
     companyDomain: text("company_domain"),
     locationText: text("location_text"),
@@ -353,6 +358,35 @@ export const pastedDescriptions = pgTable(
     pastedAt: timestamptz("pasted_at").notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.jobListingId] })],
+);
+
+// Job Listings an account has hidden. Any Match stays.
+export const hiddenJobListings = pgTable(
+  "hidden_job_listings",
+  {
+    userId: ownedBy(),
+    jobListingId: uuid("job_listing_id")
+      .notNull()
+      .references(() => jobListings.id, { onDelete: "cascade" }),
+    hiddenAt: timestamptz("hidden_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.jobListingId] })],
+);
+
+// Companies an account has hidden: all their Job Listings, whenever they arrive.
+export const hiddenCompanies = pgTable(
+  "hidden_companies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: ownedBy(),
+    // As the hidden Job Listing spelled it.
+    companyName: text("company_name").notNull(),
+    normalizedCompanyName: text("normalized_company_name")
+      .notNull()
+      .generatedAlwaysAs((): SQL => normalizedCompanyName(hiddenCompanies.companyName)),
+    hiddenAt: timestamptz("hidden_at").notNull(),
+  },
+  (t) => [unique("hidden_companies_user_company_unique").on(t.userId, t.normalizedCompanyName)],
 );
 
 export const savedSearches = pgTable(

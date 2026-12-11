@@ -93,13 +93,14 @@ export async function listJobsFeed(
   };
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The job details panel: one Job Listing the viewer may see, with their Match explained.
-// Null when the id isn't a Job Listing this viewer may see.
+// Null when the id isn't a Job Listing this viewer may see. A hidden one still opens, to undo it
+// or from its Application.
 export async function getJobDetails(db: Database, viewer: Viewer, id: string): Promise<JobDetails | null> {
   if (!UUID.test(id)) return null;
-  const listings = viewerJobListings(db, viewer, { closedToo: true });
+  const listings = viewerJobListings(db, viewer, { includeHidden: true, closedToo: true });
   const [row] = await db
     .select({
       id: listings.id,
@@ -114,6 +115,7 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
       descriptionPasted: listings.descriptionPasted,
       postedAt: listings.postedAt,
       kind: listings.kind,
+      hiddenBy: listings.hiddenBy,
       match: matchTabFields,
       applicationId: applications.id,
       applicationStage: applications.stage,
@@ -152,8 +154,11 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
 async function whyUnscored(
   db: Database,
   viewer: Viewer,
-  listing: Pick<JobDetails, "title" | "locationText" | "workMode" | "description"> & { kind: string },
+  listing: Pick<JobDetails, "title" | "locationText" | "workMode" | "description" | "hiddenBy"> & {
+    kind: string;
+  },
 ): Promise<NonNullable<JobDetails["unscored"]>> {
+  if (listing.hiddenBy) return { reason: "hidden", detail: null };
   if (viewer.kind === "demo" && listing.kind !== "fetched") return { reason: "not_in_demo", detail: null };
   if (!hasFullDescription(listing.description)) {
     return { reason: "not_enough_detail", detail: null };

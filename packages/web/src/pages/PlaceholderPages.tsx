@@ -1,5 +1,6 @@
-import { LogOut, Settings } from "lucide-react";
-import { EmptyState, Page } from "@/components/Page";
+import { LogOut } from "lucide-react";
+import { HiddenSettings } from "@/components/Hiding";
+import { Page } from "@/components/Page";
 import { ThemeToggle } from "@/components/Shell";
 import { Button } from "@/components/ui/button";
 import { useAiUsage, useDemoStatus, useSignOut, useViewer } from "@/lib/api";
@@ -17,10 +18,8 @@ export function SettingsPage() {
         </div>
       </section>
       <AiUsageSettings />
+      <HiddenSettings />
       <AccountSettings />
-      <EmptyState icon={<Settings />} title="Nothing else to set yet">
-        Hidden companies will live here.
-      </EmptyState>
     </Page>
   );
 }

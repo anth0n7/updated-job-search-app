@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Briefcase, RotateCw } from "lucide-react";
 import { useCallback } from "react";
 import { useSearchParams } from "react-router";
+import { useHiding } from "@/components/Hiding";
 import { JobCard } from "@/components/JobCard";
 import { JobDetailsPanel } from "@/components/JobDetailsPanel";
 import { EmptyState, Page } from "@/components/Page";
@@ -66,6 +67,9 @@ function Feed() {
   const { tab, setTab, openJobId, openJob, closeJob } = useFeedParams();
   const query = useQuery({ queryKey: ["job-listings", tab], queryFn: () => fetchJobListings(tab) });
   const save = useSaveApplication();
+  const { hide, notice } = useHiding((id) => {
+    if (id === openJobId) closeJob();
+  });
   const now = new Date();
 
   return (
@@ -139,6 +143,7 @@ function Feed() {
                     selected={job.id === openJobId}
                     onOpen={() => openJob(job.id)}
                     onSave={() => save.mutate(job.id)}
+                    onHide={() => hide(job)}
                     saving={save.isPending && save.variables === job.id}
                   />
                 </li>
@@ -154,8 +159,10 @@ function Feed() {
           jobIds={query.data?.jobListings.map((j) => j.id) ?? []}
           onOpen={openJob}
           onClose={closeJob}
+          onHide={hide}
         />
       ) : null}
+      {notice}
     </>
   );
 }

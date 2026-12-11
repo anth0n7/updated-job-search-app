@@ -12,6 +12,7 @@ import { useSearchParams } from "react-router";
 import { StageSelect } from "@/components/ApplicationTab";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { STAGES, WORK_MODES } from "@/components/JobCard";
+import { useHiding } from "@/components/Hiding";
 import { JobDetailsPanel } from "@/components/JobDetailsPanel";
 import { EmptyState, Page } from "@/components/Page";
 import { SignalLabel } from "@/components/SignalLabel";
@@ -282,6 +283,9 @@ function useOpenJob() {
 function ApplicationsList({ onAdd }: { onAdd: () => void }) {
   const query = useApplications();
   const { openJobId, openJob, closeJob } = useOpenJob();
+  const { hide, notice } = useHiding((id) => {
+    if (id === openJobId) closeJob();
+  });
   const [collapsed, setCollapsed] = useState<Stage[]>(COLLAPSED_AT_FIRST);
 
   if (query.isPending) {
@@ -346,9 +350,11 @@ function ApplicationsList({ onAdd }: { onAdd: () => void }) {
           jobIds={visibleJobIds}
           onOpen={openJob}
           onClose={closeJob}
+          onHide={hide}
           initialTab="application"
         />
       ) : null}
+      {notice}
     </>
   );
 }

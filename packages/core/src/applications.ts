@@ -30,7 +30,7 @@ export async function saveApplication(
 ): Promise<EditResult & { created?: boolean }> {
   let created = false;
   const result = await inTransaction(db, viewer, async (tx) => {
-    const listings = viewerJobListings(tx, viewer, { closedToo: true });
+    const listings = viewerJobListings(tx, viewer, { includeHidden: true, closedToo: true });
     const [visible] = await tx
       .select({ id: listings.id })
       .from(listings)
@@ -109,7 +109,7 @@ export async function getApplication(
 }
 
 async function isHandAdded(db: Database | Tx, viewer: Viewer, jobListingId: string): Promise<boolean> {
-  const listings = viewerJobListings(db, viewer);
+  const listings = viewerJobListings(db, viewer, { includeHidden: true });
   const [row] = await db.select({ kind: listings.kind }).from(listings).where(eq(listings.id, jobListingId));
   return row?.kind === "hand_added";
 }
@@ -345,9 +345,10 @@ async function touch(tx: Tx, applicationId: string, now: Date) {
   await tx.update(applications).set({ updatedAt: now }).where(eq(applications.id, applicationId));
 }
 
-// The Applications page: every Application the viewer has, most recently changed first.
+// The Applications page: every Application the viewer has, most recently changed first. Hiding a
+// Job Listing doesn't hide its Application.
 export async function listApplications(db: Database, viewer: Viewer): Promise<ApplicationRow[]> {
-  const listings = viewerJobListings(db, viewer, { closedToo: true });
+  const listings = viewerJobListings(db, viewer, { includeHidden: true, closedToo: true });
   const lastNote = sql<string | null>`(
     select ${applicationNotes.body} from ${applicationNotes}
     where ${applicationNotes.applicationId} = ${applications.id}
