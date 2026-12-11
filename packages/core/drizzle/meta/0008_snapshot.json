@@ -1,5 +1,5 @@
 {
-  "id": "5622f3e9-4fc1-4fdd-b12d-f8d27004ea0f",
+  "id": "1acc886d-34e4-44aa-94bf-3492269ca0b9",
   "prevId": "7bf0b988-3346-4174-8e70-12126f4ea96f",
   "version": "7",
   "dialect": "postgresql",
@@ -807,6 +807,143 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.hidden_companies": {
+      "name": "hidden_companies",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_name": {
+          "name": "company_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "normalized_company_name": {
+          "name": "normalized_company_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "generated": {
+            "as": "coalesce(nullif(regexp_replace(btrim(regexp_replace(replace(regexp_replace(lower(normalize(\"hidden_companies\".\"company_name\"::text, NFKD)), '[\\u0300-\\u036f.''’]', '', 'g'), '&', ' and '), '[[:space:][:punct:]]+', ' ', 'g')), '( (inc|incorporated|llc|ltd|limited|corp|corporation|co|company|plc|llp|lp|gmbh))+$', ''), ''), lower(btrim(\"hidden_companies\".\"company_name\"::text)))",
+            "type": "stored"
+          }
+        },
+        "hidden_at": {
+          "name": "hidden_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "hidden_companies_user_id_users_id_fk": {
+          "name": "hidden_companies_user_id_users_id_fk",
+          "tableFrom": "hidden_companies",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "hidden_companies_user_company_unique": {
+          "name": "hidden_companies_user_company_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
+            "normalized_company_name"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.hidden_job_listings": {
+      "name": "hidden_job_listings",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "job_listing_id": {
+          "name": "job_listing_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hidden_at": {
+          "name": "hidden_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "hidden_job_listings_user_id_users_id_fk": {
+          "name": "hidden_job_listings_user_id_users_id_fk",
+          "tableFrom": "hidden_job_listings",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "hidden_job_listings_job_listing_id_job_listings_id_fk": {
+          "name": "hidden_job_listings_job_listing_id_job_listings_id_fk",
+          "tableFrom": "hidden_job_listings",
+          "tableTo": "job_listings",
+          "columnsFrom": [
+            "job_listing_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "hidden_job_listings_user_id_job_listing_id_pk": {
+          "name": "hidden_job_listings_user_id_job_listing_id_pk",
+          "columns": [
+            "user_id",
+            "job_listing_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.invites": {
       "name": "invites",
       "schema": "",
@@ -874,6 +1011,16 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "normalized_company_name": {
+          "name": "normalized_company_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "generated": {
+            "as": "coalesce(nullif(regexp_replace(btrim(regexp_replace(replace(regexp_replace(lower(normalize(\"job_listings\".\"company_name\"::text, NFKD)), '[\\u0300-\\u036f.''’]', '', 'g'), '&', ' and '), '[[:space:][:punct:]]+', ' ', 'g')), '( (inc|incorporated|llc|ltd|limited|corp|corporation|co|company|plc|llp|lp|gmbh))+$', ''), ''), lower(btrim(\"job_listings\".\"company_name\"::text)))",
+            "type": "stored"
+          }
         },
         "company_domain": {
           "name": "company_domain",
@@ -1385,20 +1532,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "parse_status": {
-          "name": "parse_status",
-          "type": "resume_parse_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'not_parsed'"
-        },
-        "parse": {
-          "name": "parse",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "is_primary": {
           "name": "is_primary",
@@ -2054,15 +2187,6 @@
         "possible",
         "stretch",
         "unlikely"
-      ]
-    },
-    "public.resume_parse_status": {
-      "name": "resume_parse_status",
-      "schema": "public",
-      "values": [
-        "not_parsed",
-        "parsed",
-        "failed"
       ]
     },
     "public.stage": {

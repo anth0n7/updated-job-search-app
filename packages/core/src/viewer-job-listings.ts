@@ -1,7 +1,8 @@
 import { MIN_FULL_DESCRIPTION_LENGTH } from "@ardua/shared";
-import { and, eq, or, sql } from "drizzle-orm";
+import type { HiddenBy } from "@ardua/shared";
+import { and, eq, exists, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
-import { jobListings, pastedDescriptions } from "./db/schema.ts";
+import { hiddenCompanies, hiddenJobListings, jobListings, pastedDescriptions } from "./db/schema.ts";
 import type { Viewer } from "./viewer.ts";
 
 // Sample Job Listings are shared by every Demo Account, so their stored dates can't be
@@ -18,8 +19,14 @@ export const SAMPLE_DATES_ANCHOR = new Date("2026-01-01T00:00:00Z");
 // - postedAt as the viewer sees it: a sample Job Listing is dated relative to the
 //   Demo Account's creation, so every Demo Account's copy looks freshly made.
 // - The full description the viewer pasted, when the Job Listing came without one.
+// - Hidden ones are left out. Only reads of one the viewer already holds, such as the job details
+//   panel or an Application, ask for them with includeHidden; hiddenBy then says what hides each.
 // Takes the database or a transaction.
-export function viewerJobListings(db: Pick<Database, "select">, viewer: Viewer) {
+export function viewerJobListings(
+  db: Pick<Database, "select">,
+  viewer: Viewer,
+  { includeHidden = false }: { includeHidden?: boolean } = {},
+) {
   const kinds = [
     eq(jobListings.kind, "fetched"),
     and(eq(jobListings.kind, "hand_added"), eq(jobListings.ownerUserId, viewer.userId)),
@@ -37,6 +44,28 @@ export function viewerJobListings(db: Pick<Database, "select">, viewer: Viewer) 
     else coalesce(${pastedDescriptions.description}, ${jobListings.description}) end`;
   const descriptionPasted = sql<boolean>`(not ${hasOwn} and ${pastedDescriptions.description} is not null)`;
 
+  const jobListingHidden = exists(
+    db
+      .select({ one: sql`1` })
+      .from(hiddenJobListings)
+      .where(
+        and(eq(hiddenJobListings.userId, viewer.userId), eq(hiddenJobListings.jobListingId, jobListings.id)),
+      ),
+  );
+  const companyHidden = exists(
+    db
+      .select({ one: sql`1` })
+      .from(hiddenCompanies)
+      .where(
+        and(
+          eq(hiddenCompanies.userId, viewer.userId),
+          eq(hiddenCompanies.normalizedCompanyName, jobListings.normalizedCompanyName),
+        ),
+      ),
+  );
+  const hiddenBy = sql<HiddenBy | null>`case when ${jobListingHidden} then 'job_listing'
+    when ${companyHidden} then 'company' end`;
+
   return db
     .select({
       id: jobListings.id,
@@ -50,12 +79,13 @@ export function viewerJobListings(db: Pick<Database, "select">, viewer: Viewer) 
       description: description.as("description"),
       descriptionPasted: descriptionPasted.as("description_pasted"),
       postedAt: postedAt.as("posted_at"),
+      hiddenBy: hiddenBy.as("hidden_by"),
     })
     .from(jobListings)
     .leftJoin(
       pastedDescriptions,
       and(eq(pastedDescriptions.jobListingId, jobListings.id), eq(pastedDescriptions.userId, viewer.userId)),
     )
-    .where(or(...kinds))
+    .where(and(or(...kinds), includeHidden ? undefined : isNull(hiddenBy)))
     .as("viewer_job_listings");
 }
