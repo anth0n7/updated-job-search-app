@@ -21,6 +21,13 @@ export {
   type AnthropicClient,
   type AnthropicClients,
 } from "./ai-gateway.ts";
+export {
+  collectMatchBatches,
+  jobListingsWaiting,
+  scoreNewestRightAway,
+  sendMatchBatches,
+} from "./scheduled-scoring.ts";
+export { letsMoreThrough } from "./profile-filter.ts";
 export { pasteDescription, scoreJobListing } from "./match-scorer.ts";
 export {
   addResumeFile,
@@ -74,6 +81,7 @@ export {
   addFact,
   deleteFact,
   editFact,
+  getPreferences,
   getProfile,
   hasProfile,
   listProfileChanges,

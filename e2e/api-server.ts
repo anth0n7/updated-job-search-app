@@ -21,6 +21,7 @@ const logger = createLogger(undefined, { codedErrorMessages: true });
 // though there were no credits, so scoring shows as paused.
 const anthropic = createFakeAnthropic();
 const client: AnthropicClient = {
+  ...anthropic.clients.real,
   createMessage: (params) => {
     const aboutResume = JSON.stringify(params.messages).includes("<resume>");
     anthropic.script(aboutResume ? { answer: NURSE_READ } : { status: 402 });

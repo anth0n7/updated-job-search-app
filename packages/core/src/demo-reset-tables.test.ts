@@ -12,6 +12,8 @@ const KEPT_ON_RESET = [
   "sessions.user_id", // the visitor stays signed in
   "accounts.user_id", // sign-in records, not demo data
   "ai_usage.user_id", // used live Matches don't refill
+  "match_batches.user_id", // Demo Accounts' Matches are never scored ahead of time
+  "match_batch_items.user_id",
   "watched_companies.added_by_user_id", // shared by every account; Demo Accounts can't add one
 ];
 

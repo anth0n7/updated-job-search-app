@@ -55,6 +55,33 @@ function fitsKeywords(listings: ViewerJobListings, keywords: string): SQL | unde
   return phrases.length > 0 ? or(...phrases) : sql`false`;
 }
 
+// Words that say a job's level or nothing, not what the job is.
+const NOT_THE_JOB =
+  /^(junior|jr|senior|sr|principal|entry|entry-level|mid|mid-level|level|i|ii|iii|iv|of|the|and|for|an?|to)\.?$/i;
+// Words that titles use for the same thing.
+const SAME_WORDS = [["developer", "engineer", "programmer"]];
+const HYPHENATED: Record<string, string> = {
+  frontend: "front-end",
+  backend: "back-end",
+  fullstack: "full-stack",
+};
+
+// Whether a Job Listing's title is close to one a User is looking for: it has every word of it, or all
+// but one of three or more. Its level doesn't matter: the Profile filters see to that.
+export function titleIsCloseTo(listings: ViewerJobListings, targetTitle: string): SQL {
+  const words = targetTitle.split(/[\s,/&()–—]+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
+  const telling = words.filter((word) => !NOT_THE_JOB.test(word));
+  const named = telling.length > 0 ? telling : words;
+  if (named.length === 0) return sql`false`;
+  const says = named.map((word) => {
+    const same = SAME_WORDS.find((group) => group.includes(word.toLowerCase())) ?? [word];
+    const patterns = same.map((w) => wordPattern(HYPHENATED[w.toLowerCase()] ?? w));
+    return sql`(coalesce(${listings.title} ~* ${bounded(patterns.join("|"))}, false))::int`;
+  });
+  const needed = named.length > 2 ? named.length - 1 : named.length;
+  return sql`(${sql.join(says, sql` + `)}) >= ${needed}`;
+}
+
 const escapeRegex = (text: string) => text.replace(/[^\p{L}\p{N}\s]/gu, "\\$&");
 
 // A whole word or phrase. "c" isn't in "c++".

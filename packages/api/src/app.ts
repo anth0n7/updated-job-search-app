@@ -8,6 +8,10 @@ import {
   copyDemoSeed,
   createLogger,
   addFoundElsewhere,
+  getPreferences,
+  jobListingsWaiting,
+  letsMoreThrough,
+  scoreNewestRightAway,
   addWatchedCompany,
   findCompanyBoards,
   listWatchedCompanies,
@@ -94,6 +98,7 @@ import {
   UNREADABLE_RESUME,
   type ParseResumeResponse,
   type ProfileChangesResponse,
+  type Resume,
   type ResumesResponse,
   setupProfileRequest,
   type FactKind,
@@ -108,6 +113,7 @@ import {
   type SavedSearch,
   type SavedSearchesResponse,
   type ScoreResponse,
+  type ScoringResponse,
   type SearchCriteria,
   type AddCompanyResponse,
   type ApplicationsResponse,
@@ -259,6 +265,8 @@ export interface AppDeps {
   resumeFiles?: ResumeFiles | null;
   // Reaches Job Sources, to re-check a Job Listing being opened; null never does.
   jobSourceFetcher?: HttpFetcher | null;
+  // Keeps the server running until this is done, after it has answered. Null skips such work.
+  runAfter?: ((work: Promise<void>) => void) | null;
   logger?: Logger;
 }
 
@@ -290,6 +298,7 @@ export function createApp({
   anthropic = null,
   resumeFiles = null,
   jobSourceFetcher = null,
+  runAfter = null,
   logger = createLogger(),
 }: AppDeps) {
   const auth = createAuth({ db, clock, secret: authSecret, google });
@@ -302,6 +311,17 @@ export function createApp({
   const json = express.json({ limit: "64kb" });
   const bigJson = express.json({ limit: "256kb" });
   api.use((req, res, next) => (BIG_REQUESTS.includes(req.path) ? bigJson : json)(req, res, next));
+
+  // What's looked for, or judged from, has changed: the newest Job Listings are scored without
+  // waiting for a batch. The answer doesn't wait for them.
+  const scoreRightAway = (viewer: Viewer) => {
+    if (viewer.kind === "demo") return;
+    runAfter?.(
+      scoreNewestRightAway({ db, ai, clock, logger }, viewer).catch((err: unknown) => {
+        logger.error("right_away_scoring_failed", err);
+      }),
+    );
+  };
 
   // Personal routes: refuses requests without a signed-in account or from an expired Demo Account.
   const requireViewer: RequestHandler = async (req, res, next) => {
@@ -475,6 +495,15 @@ export function createApp({
     res.json(await listJobsFeed(db, viewerOf(res), tab, clock.now(), criteria));
   });
 
+  api.get("/scoring", requireViewer, async (_req, res) => {
+    const viewer = viewerOf(res);
+    const body: ScoringResponse = {
+      waiting: await jobListingsWaiting(db, viewer, clock.now()),
+      standing: await ai.standing(viewer),
+    };
+    res.json(body);
+  });
+
   api.get("/job-listings/:id", requireViewer, async (req, res) => {
     // One path segment, so always a string.
     const id = String(req.params.id);
@@ -625,8 +654,12 @@ export function createApp({
     const input = parse(savedSearchInput, req.body, res);
     if (!input) return;
     const created = await createSavedSearch(db, viewerOf(res), input, clock.now());
-    if (created === "limit") res.status(422).json(DEMO_LIMIT_REFUSAL);
-    else res.status(201).json(created);
+    if (created === "limit") {
+      res.status(422).json(DEMO_LIMIT_REFUSAL);
+      return;
+    }
+    res.status(201).json(created);
+    scoreRightAway(viewerOf(res));
   });
 
   // Answers with the Saved Search, or 404 when it isn't the viewer's.
@@ -638,7 +671,9 @@ export function createApp({
   api.put("/saved-searches/:id", requireViewer, async (req, res) => {
     const input = parse(savedSearchInput, req.body, res);
     if (!input) return;
-    sendSavedSearch(res, await editSavedSearch(db, viewerOf(res), String(req.params.id), input, clock.now()));
+    const edited = await editSavedSearch(db, viewerOf(res), String(req.params.id), input, clock.now());
+    sendSavedSearch(res, edited);
+    if (edited) scoreRightAway(viewerOf(res));
   });
 
   // Opening a Saved Search: answers with how many are new since the last visit, which this one
@@ -753,8 +788,10 @@ export function createApp({
   // Resumes -------------------------------------------------------------------
 
   const sendAdded = (res: Response, result: AddResumeResult) => {
-    if (result.ok) res.status(201).json(result.resume);
-    else res.status(RESUME_REFUSALS[result.refusal].status).json(RESUME_REFUSALS[result.refusal].body);
+    if (result.ok) {
+      res.status(201).json(result.resume);
+      if (result.resume.isPrimary) scoreRightAway(viewerOf(res));
+    } else res.status(RESUME_REFUSALS[result.refusal].status).json(RESUME_REFUSALS[result.refusal].body);
   };
 
   // Demo Accounts are refused before anything they send is read.
@@ -823,11 +860,15 @@ export function createApp({
   };
 
   api.put("/resumes/:id/primary", requireViewer, async (req, res) => {
-    sendResumes(res, await choosePrimaryResume(db, viewerOf(res), String(req.params.id)));
+    const chosen = await choosePrimaryResume(db, viewerOf(res), String(req.params.id));
+    sendResumes(res, chosen);
+    if (chosen.ok) scoreRightAway(viewerOf(res));
   });
 
   api.delete("/resumes/:id", requireViewer, async (req, res) => {
     const { newPrimary } = req.query;
+    const primaryOf = (resumes: Resume[]) => resumes.find((r) => r.isPrimary)?.id;
+    const before = primaryOf(await listResumes(db, viewerOf(res)));
     const deleted = await deleteResume(
       { db, clock, files: resumeFiles },
       viewerOf(res),
@@ -835,6 +876,7 @@ export function createApp({
       typeof newPrimary === "string" ? newPrimary : null,
     );
     sendResumes(res, deleted);
+    if (deleted.ok && primaryOf(deleted.resumes) !== before) scoreRightAway(viewerOf(res));
   });
 
   // Updating the Profile from a later Resume, once: what it would change, then the ones ticked.
@@ -881,13 +923,19 @@ export function createApp({
   api.post("/profile", requireViewer, async (req, res) => {
     const input = parse(setupProfileRequest, req.body, res);
     if (!input) return;
-    sendProfile(res, await setUpProfile(db, viewerOf(res), input, clock.now()), 201);
+    const setUp = await setUpProfile(db, viewerOf(res), input, clock.now());
+    sendProfile(res, setUp, 201);
+    if (setUp.ok) scoreRightAway(viewerOf(res));
   });
 
   api.put("/profile/preferences", requireViewer, async (req, res) => {
     const input = parse(preferencesInput, req.body, res);
     if (!input) return;
-    sendProfile(res, await savePreferences(db, viewerOf(res), input, clock.now()));
+    const viewer = viewerOf(res);
+    const before = await getPreferences(db, viewer);
+    const saved = await savePreferences(db, viewer, input, clock.now());
+    sendProfile(res, saved);
+    if (saved.ok && before && letsMoreThrough(before, saved.profile.preferences)) scoreRightAway(viewer);
   });
 
   api.post("/profile/:kind", requireViewer, async (req, res) => {

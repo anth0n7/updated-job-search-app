@@ -19,6 +19,8 @@ export interface ScoredMatch {
   checklist: Checklist;
   scoredBeforeProfileChange: boolean;
   scoredAt: Date;
+  // Something it was judged from changed while it was being scored.
+  needsRescoring?: boolean;
 }
 
 // Saves a User's Match for one Job Listing, replacing any earlier one (re-scoring). A frozen
@@ -30,7 +32,7 @@ export async function saveMatch(db: Database | Tx, match: ScoredMatch): Promise<
     ...sortColumns(match.checklist),
     checklistVersion: match.checklist.version,
     fromDeletedResume: false,
-    needsRescoring: false,
+    needsRescoring: match.needsRescoring ?? false,
   };
   const { userId: _userId, jobListingId: _jobListingId, ...replace } = row;
   await db
@@ -61,8 +63,8 @@ export async function saveMatch(db: Database | Tx, match: ScoredMatch): Promise<
 }
 
 // Says a User's Matches are out of date, such as after a new Primary Resume. Each stays as it is until
-// it's scored again, which today opening its Job Listing does. Anything that makes a User's Matches
-// out of date calls this; anything that scores ahead of time can look for needsRescoring.
+// it's scored again, by opening its Job Listing or ahead of time. Anything that makes a User's Matches
+// out of date calls this.
 export async function markForRescoring(tx: Tx, userId: string): Promise<void> {
   await tx.update(matches).set({ needsRescoring: true }).where(eq(matches.userId, userId));
 }

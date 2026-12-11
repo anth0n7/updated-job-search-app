@@ -21,6 +21,7 @@ import {
   resume,
   resumesResponse,
   savedSearch,
+  scoringResponse,
   savedSearchesResponse,
   startDemoResponse,
   viewerResponse,
@@ -85,6 +86,14 @@ export async function fetchJobListings(tab: JobListingTab, search: FeedSearch | 
     if (postedWithinDays !== null) params.set("postedWithin", String(postedWithinDays));
   }
   return jobListingsResponse.parse(await request(`/api/job-listings?${params.toString()}`));
+}
+
+// Job Listings waiting to be scored. Out of date whenever the feed is.
+export function useScoring() {
+  return useQuery({
+    queryKey: ["job-listings", "feed", "scoring"],
+    queryFn: async () => scoringResponse.parse(await request("/api/scoring")),
+  });
 }
 
 export async function fetchJobDetails(id: string) {
@@ -341,8 +350,9 @@ export function useResumes() {
 
 const resumeUrl = (id: string) => `/api/resumes/${encodeURIComponent(id)}`;
 
-// A new, changed or deleted Resume can change every Match, so answers from scoring are forgotten too.
-function refetchAfterResumes(queryClient: QueryClient) {
+// What Matches are judged from has changed (a Resume, or the Profile), which can change every one. So
+// answers from scoring are forgotten too.
+function refetchMatches(queryClient: QueryClient) {
   void queryClient.resetQueries({ queryKey: ["match-score"] });
   void queryClient.invalidateQueries({ queryKey: ["job-listings"] });
   void queryClient.invalidateQueries({ queryKey: ["applications"] });
@@ -356,7 +366,7 @@ export function useResumeActions() {
         resumesResponse.parse(await request(path(input), sendJson(method))).resumes,
       onSuccess: (resumes) => {
         queryClient.setQueryData(["resumes"], resumes);
-        refetchAfterResumes(queryClient);
+        refetchMatches(queryClient);
       },
     });
   return {
@@ -387,7 +397,7 @@ export function useAddResume() {
             }),
       ),
     onSuccess: async () => {
-      refetchAfterResumes(queryClient);
+      refetchMatches(queryClient);
       await queryClient.invalidateQueries({ queryKey: ["resumes"] });
     },
   });
@@ -451,6 +461,7 @@ export function useUpdateProfileFromResume() {
       profile.parse(await request(`${resumeUrl(id)}/profile-changes`, sendJson("POST", { accept }))),
     onSuccess: (saved) => {
       queryClient.setQueryData(["profile"], saved);
+      refetchMatches(queryClient);
       return queryClient.invalidateQueries({ queryKey: ["resumes"] });
     },
   });
@@ -613,7 +624,13 @@ export function useProfileEdits() {
   const edit = (path: string, method: string, body?: unknown) =>
     request(`/api/profile${path}`, sendJson(method, body)).then((b) => profile.parse(b));
   const useEdit = <T>(fn: (input: T) => Promise<Profile>) =>
-    useMutation({ mutationFn: fn, onSuccess: (saved) => queryClient.setQueryData(["profile"], saved) });
+    useMutation({
+      mutationFn: fn,
+      onSuccess: (saved) => {
+        queryClient.setQueryData(["profile"], saved);
+        refetchMatches(queryClient);
+      },
+    });
   return {
     savePreferences: useEdit((body: PreferencesInput) => edit("/preferences", "PUT", body)),
     addFact: useEdit(({ kind, entry }: { kind: FactKind; entry: unknown }) =>

@@ -22,6 +22,7 @@ import type {
   SavedSearchesResponse,
   ScoreRefusal,
   ScoreResponse,
+  ScoringResponse,
   Stage,
   ViewerResponse,
   AddCompanyRequest,
@@ -176,6 +177,7 @@ export function createFakeApi({
   profileChanges = [],
   refuseResume,
   savedSearches = [],
+  waitingToBeScored = { waiting: 0, standing: "ok" },
   watchedCompanies = { companies: [], additionsLeft: 10 },
   foundBoards = { boards: [], problem: "not_found" },
   aiUsage = { usedMicroUsd: 0, limitMicroUsd: 1_000_000, resetsAt: "2027-01-01T00:00:00.000Z" },
@@ -212,6 +214,7 @@ export function createFakeApi({
   profileChanges?: ProfileChange[];
   refuseResume?: { status: number; error: string };
   savedSearches?: SavedSearch[];
+  waitingToBeScored?: ScoringResponse;
   watchedCompanies?: WatchedCompaniesResponse;
   // What looking for any company's board finds.
   foundBoards?: FindCompanyResponse;
@@ -348,6 +351,7 @@ export function createFakeApi({
       };
       return json({ companyName, jobListings: 12 }, 201);
     }
+    if (path === "/api/scoring") return json(waitingToBeScored);
     if (path === "/api/ai-usage") return json(aiUsage);
     if (path === "/api/resumes") return json({ resumes });
     if (path === "/api/resumes/file" || path === "/api/resumes/text") {

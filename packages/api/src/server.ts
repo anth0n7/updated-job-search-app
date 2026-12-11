@@ -24,6 +24,8 @@ createApp({
   anthropic: anthropicFromEnv(),
   resumeFiles: resumeFilesFromEnv(),
   jobSourceFetcher: fetch,
+  // This server keeps running anyway.
+  runAfter: () => {},
   logger,
 }).listen(port, () => {
   logger.info("api_listening", { port });

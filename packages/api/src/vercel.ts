@@ -6,7 +6,7 @@ import {
   resumeFilesFromEnv,
   systemClock,
 } from "@ardua/core";
-import { attachDatabasePool } from "@vercel/functions";
+import { attachDatabasePool, waitUntil } from "@vercel/functions";
 import { createApp } from "./app.ts";
 import { googleFromEnv } from "./auth.ts";
 
@@ -31,5 +31,6 @@ export default createApp({
   anthropic,
   resumeFiles,
   jobSourceFetcher: fetch,
+  runAfter: waitUntil,
   logger,
 });

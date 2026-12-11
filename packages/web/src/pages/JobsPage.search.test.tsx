@@ -109,7 +109,7 @@ describe("searching on the Jobs page", () => {
     renderAt("/jobs?keywords=welder");
 
     const card = await screen.findByRole("button", { name: /^Welder at/ });
-    expect(card.textContent).toContain("No Match yet");
+    expect(card.textContent).toContain("Not scored yet");
     expect(card.textContent).toContain("Fetched from Greenhouse");
     expect(within(card).getByRole("link", { name: "Original listing" }).getAttribute("href")).toBe(
       "https://jobs.example.test/b",

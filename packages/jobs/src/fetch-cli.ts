@@ -4,6 +4,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import {
   addRemoteSources,
   addSeedCompanies,
+  anthropicFromEnv,
   connectDatabase,
   createLogger,
   loadLocalEnv,
@@ -31,6 +32,7 @@ try {
     logger,
     runUrl,
     usaJobs: usaJobsFromEnv(),
+    anthropic: anthropicFromEnv(),
   });
   if (failure) process.exitCode = 1;
 } catch (err) {

@@ -61,6 +61,14 @@ export const jobListingsResponse = z.object({
 });
 export type JobListingsResponse = z.infer<typeof jobListingsResponse>;
 
+// GET /api/scoring: the viewer's Job Listings waiting to be scored ahead of time, and whether they
+// can be: not at their AI limit this month (capped), or while the app can't use AI (paused).
+export const scoringResponse = z.object({
+  waiting: z.number(),
+  standing: z.enum(["ok", "capped", "paused"]),
+});
+export type ScoringResponse = z.infer<typeof scoringResponse>;
+
 // One requirement as the Match tab shows it. A quote that couldn't be verified is
 // shown as "Couldn't verify" and judged unknown, whatever the AI said.
 export const matchRequirement = z.object({

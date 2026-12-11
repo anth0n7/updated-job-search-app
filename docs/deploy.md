@@ -204,7 +204,8 @@ passes its file on. `vercel.json`'s `includeFiles` ships the worker that reads P
 
 `.github/workflows/hourly.yml` runs `npm run job:hourly` at minute 23 of every hour (and on demand
 from the Actions tab). It deletes expired Demo Accounts with all their personal rows, demo IP
-counts older than 48 hours, and Resume files that couldn't be deleted when their Resume was. It acts on
+counts older than 48 hours, and Resume files that couldn't be deleted when their Resume was. Then it
+saves the Matches from finished batches, and sends more Job Listings to be scored. It acts on
 production through the repository secret `DATABASE_URL` (ardua-prod's pooled URL):
 
 ```sh
@@ -213,6 +214,9 @@ grep "^DATABASE_URL=" .env.production.local | cut -d= -f2- | tr -d '"' | gh secr
 
 Once there's a Resume file store (above), also give it the store's read-write token, copied from its page
 in Vercel: `gh secret set BLOB_READ_WRITE_TOKEN`. Without it, a run fails if files are waiting.
+
+Scoring needs production's Anthropic key as a repository secret, which the fetch run uses too:
+`gh secret set ANTHROPIC_API_KEY`. Without it, nothing is scored until a User opens it.
 
 To run it locally against the development database: `npm run job:hourly`. On a throwaway database:
 `npm run db:scratch -- npm run job:hourly`.
