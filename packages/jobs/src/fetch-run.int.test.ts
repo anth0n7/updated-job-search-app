@@ -511,6 +511,13 @@ describe("the whole run", () => {
     expect(await openTitles()).toHaveLength(3);
   });
 
+  it("fails just over a quarter: 2 of 7 boards", async () => {
+    for (const board of ["b1", "b2", "b3", "b4", "b5"]) await watch(board, [greenhouseJob(1)]);
+    await watch("bad1");
+    await watch("bad2");
+    expect((await run()).failure).toBe("2 of 7 boards failed");
+  });
+
   it("fails when a whole provider fails", async () => {
     await watch("bad1");
 

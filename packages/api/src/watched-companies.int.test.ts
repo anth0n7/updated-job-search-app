@@ -1,4 +1,3 @@
-import { COMPANIES_PER_MONTH, MAX_ACTIVE_COMPANIES } from "@ardua/shared";
 import { jobListings, jobListingSources, users, watchedCompanies } from "@ardua/core/schema";
 import {
   ashbyJob,
@@ -173,7 +172,7 @@ describe("adding a company", () => {
     const seen = await list(other.cookie).expect(200);
     expect(seen.body).toEqual({
       companies: [{ id: expect.any(String), companyName: "Acme Robotics", provider: "lever" }],
-      additionsLeft: COMPANIES_PER_MONTH,
+      additionsLeft: 10,
     });
     const search = await request(app())
       .get("/api/job-listings?keywords=engineer")
@@ -231,7 +230,7 @@ describe("adding a company", () => {
     const { body } = await add("Acme").expect(201);
     expect(body.companyName).toBe("Acme Corp");
     expect(await rows()).toMatchObject([{ companyName: "Acme Corp", addedByUserId: null }]);
-    expect((await list()).body.additionsLeft).toBe(COMPANIES_PER_MONTH);
+    expect((await list()).body.additionsLeft).toBe(10);
   });
 
   it("brings back one whose board had died", async () => {
@@ -243,12 +242,12 @@ describe("adding a company", () => {
     expect(await rows()).toMatchObject([
       { status: "active", notFoundSince: null, addedByUserId: userId, companyName: "Acme Corp" },
     ]);
-    expect((await list()).body.additionsLeft).toBe(COMPANIES_PER_MONTH - 1);
+    expect((await list()).body.additionsLeft).toBe(9);
   });
 
-  it(`stops at ${COMPANIES_PER_MONTH} a User a calendar month`, async () => {
+  it("stops at 10 a User a calendar month", async () => {
     const addedAt = new Date("2026-12-01T00:00:00Z");
-    await watch(COMPANIES_PER_MONTH - 1, { addedByUserId: userId, addedAt });
+    await watch(9, { addedByUserId: userId, addedAt });
     sources.answer("acme", { json: [leverJob("1")] });
     sources.answer("bravo", { json: [leverJob("2")] });
 
@@ -261,11 +260,11 @@ describe("adding a company", () => {
     const other = await signIn("other@example.com");
     await add("bravo", other.cookie).expect(201);
     clock.set(new Date("2027-01-01T00:00:00Z"));
-    expect((await list()).body.additionsLeft).toBe(COMPANIES_PER_MONTH);
+    expect((await list()).body.additionsLeft).toBe(10);
   });
 
-  it(`stops when ${MAX_ACTIVE_COMPANIES} are watched`, async () => {
-    await watch(MAX_ACTIVE_COMPANIES);
+  it("stops when 300 are watched", async () => {
+    await watch(300);
     sources.answer("acme", { json: [leverJob("1")] });
     expect((await add("acme").expect(422)).body.error).toContain("any more companies");
     await testDb.db

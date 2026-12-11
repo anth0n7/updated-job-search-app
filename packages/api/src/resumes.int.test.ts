@@ -13,7 +13,6 @@ import {
   type TestDatabase,
 } from "@ardua/core/testing";
 import {
-  MAX_RESUME_BYTES,
   type ParseResumeResponse,
   type Profile,
   type Resume,
@@ -178,7 +177,7 @@ describe("uploading a Resume", () => {
     const { cookie } = await newUser();
     const res = await upload(
       cookie,
-      Buffer.concat([readFixture("nurse.pdf"), Buffer.alloc(MAX_RESUME_BYTES)]),
+      Buffer.concat([readFixture("nurse.pdf"), Buffer.alloc(4 * 1024 * 1024)]),
     );
     expect(res.status).toBe(413);
     expect(res.body.error).toContain("4 MB");

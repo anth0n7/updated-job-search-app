@@ -150,7 +150,10 @@ describe("opening one that hasn't been checked for 7 days", () => {
     for (let i = 0; i < 3; i++) expect((await open(id, cookie)).description).toBe("Build things.");
     expect(sources.requests).toHaveLength(1);
 
-    clock.advance(7 * HOUR_MS);
+    clock.advance(6 * HOUR_MS);
+    await open(id, cookie);
+    expect(sources.requests).toHaveLength(1);
+    clock.advance(60_000);
     await open(id, cookie);
     expect(sources.requests).toHaveLength(2);
   });
