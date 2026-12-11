@@ -51,6 +51,10 @@ export type AiUsageResponse = z.infer<typeof aiUsageResponse>;
 export const signInErrors = ["invite_only", "account_disabled", "failed"] as const;
 export type SignInError = (typeof signInErrors)[number];
 
+// DELETE /api/account
+export const deleteAccountResponse = z.object({ deleted: z.literal(true) });
+export type DeleteAccountResponse = z.infer<typeof deleteAccountResponse>;
+
 // POST /api/sign-out
 export const signOutResponse = z.object({ signedOut: z.literal(true) });
 export type SignOutResponse = z.infer<typeof signOutResponse>;

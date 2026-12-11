@@ -6,6 +6,7 @@ import {
   fetchStatusResponse,
   howItWorksResponse,
   demoStatusResponse,
+  deleteAccountResponse,
   signOutResponse,
   jobDetails,
   hiddenCompany,
@@ -115,6 +116,15 @@ export function useSignOut() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => signOutResponse.parse(await request("/api/sign-out", { method: "POST" })),
+    onSuccess: () => queryClient.resetQueries(),
+  });
+}
+
+// Delete account: then everything is refetched as a signed-out visitor.
+export function useDeleteAccount() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => deleteAccountResponse.parse(await request("/api/account", { method: "DELETE" })),
     onSuccess: () => queryClient.resetQueries(),
   });
 }
