@@ -2,3 +2,4 @@ export { createTestDatabase, type TestDatabase } from "./database.ts";
 export { createFakeClock, type FakeClock } from "./clock.ts";
 export { createUserWithSession, type TestUser } from "./accounts.ts";
 export { createFakeAnthropic, type FakeAnthropic, type ScriptedReply } from "./anthropic.ts";
+export { createFakeJobSources, greenhouseJob, type BoardReply, type FakeJobSources } from "./job-sources.ts";

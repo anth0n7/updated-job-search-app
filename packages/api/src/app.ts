@@ -18,6 +18,8 @@ import {
   addFact,
   deleteFact,
   editFact,
+  fetchStatus,
+  howItWorksStats,
   getApplication,
   getProfile,
   hasProfile,
@@ -355,6 +357,17 @@ export function createApp({
     );
     if (pasted.ok) res.json(pasted.jobListing);
     else res.status(PASTE_REFUSALS[pasted.refusal].status).json(PASTE_REFUSALS[pasted.refusal].body);
+  });
+
+  // Public: the numbers on How it works, and whether the last fetch is too long ago. Vercel keeps an
+  // answer for a minute, so visitors can't keep the database busy.
+  const PUBLIC_FOR_A_MINUTE = "public, max-age=0, s-maxage=60";
+  api.get("/how-it-works", async (_req, res) => {
+    res.set("Cache-Control", PUBLIC_FOR_A_MINUTE).json(await howItWorksStats(db, clock.now()));
+  });
+
+  api.get("/fetch-status", async (_req, res) => {
+    res.set("Cache-Control", PUBLIC_FOR_A_MINUTE).json(await fetchStatus(db, clock.now()));
   });
 
   api.get("/ai-usage", requireViewer, async (_req, res) => {

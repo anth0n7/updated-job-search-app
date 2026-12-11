@@ -30,7 +30,7 @@ export async function saveApplication(
 ): Promise<EditResult & { created?: boolean }> {
   let created = false;
   const result = await inTransaction(db, viewer, async (tx) => {
-    const listings = viewerJobListings(tx, viewer);
+    const listings = viewerJobListings(tx, viewer, { closedToo: true });
     const [visible] = await tx
       .select({ id: listings.id })
       .from(listings)
@@ -347,7 +347,7 @@ async function touch(tx: Tx, applicationId: string, now: Date) {
 
 // The Applications page: every Application the viewer has, most recently changed first.
 export async function listApplications(db: Database, viewer: Viewer): Promise<ApplicationRow[]> {
-  const listings = viewerJobListings(db, viewer);
+  const listings = viewerJobListings(db, viewer, { closedToo: true });
   const lastNote = sql<string | null>`(
     select ${applicationNotes.body} from ${applicationNotes}
     where ${applicationNotes.applicationId} = ${applications.id}

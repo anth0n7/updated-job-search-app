@@ -1,7 +1,8 @@
-import type { JobDetails, MatchRequirement } from "@ardua/shared";
+import { providerNames, type JobDetails, type MatchRequirement } from "@ardua/shared";
 import {
   AlertTriangle,
   ArrowRightLeft,
+  ArrowUpRight,
   Ban,
   Bookmark,
   ChevronDown,
@@ -19,14 +20,14 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useJobDetails, useSaveApplication } from "@/lib/api";
 import { postedAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { ApplicationTab } from "./ApplicationTab";
 import { CompanyLogo } from "./CompanyLogo";
-import { placeLine, STAGES, WarningTags } from "./JobCard";
+import { placeLine, STAGES, warningsOf, WarningTags } from "./JobCard";
 import { SignalLabel } from "./SignalLabel";
 import { PasteDescription, UnscoredJob } from "./UnscoredJob";
 
@@ -260,7 +261,13 @@ function Details({
           <Clock className="size-3.5" />
           <time dateTime={job.postedAt}>{postedAgo(job.postedAt, now)}</time>
         </span>
-        {job.match ? <WarningTags warnings={job.match.warnings} /> : null}
+        <WarningTags warnings={warningsOf(job)} />
+        {job.sources.map((s) => (
+          <span key={s.url}>
+            From {providerNames[s.provider]}, last checked{" "}
+            <time dateTime={s.lastSeenAt}>{postedAgo(s.lastSeenAt, now)}</time>
+          </span>
+        ))}
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         {job.applicationStage ? (
@@ -272,6 +279,16 @@ function Details({
             <Bookmark /> Save
           </Button>
         )}
+        {job.sources[0] ? (
+          <a
+            href={job.sources[0].url}
+            target="_blank"
+            rel="noreferrer"
+            className={cn(buttonVariants({ variant: "outline" }), "text-foreground")}
+          >
+            Open original <ArrowUpRight />
+          </a>
+        ) : null}
       </div>
 
       <Tabs value={tab} onValueChange={(v) => onTab(v as PanelTab)} className="mt-6">

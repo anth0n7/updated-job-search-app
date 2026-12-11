@@ -15,6 +15,7 @@ function card(id: string, title: string): JobCard {
     locationText: "United States",
     workMode: "remote",
     salaryText: null,
+    checkLocation: false,
     postedAt: "2026-12-01T00:00:00.000Z",
     match: { label: "good", warnings: [], conflictQuote: null },
     applicationStage: null,
@@ -29,6 +30,7 @@ function details(c: JobCard): JobDetails {
     description: `About the ${c.title} role.`,
     descriptionPasted: false,
     handAdded: false,
+    sources: [],
     applicationId: null,
     unscored: null,
     match: {

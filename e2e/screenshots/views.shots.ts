@@ -239,3 +239,49 @@ test("Match scoring views", async ({ page }) => {
     await shoot(page, `settings-ai-usage-${theme}`);
   }
 });
+
+// Nothing has been fetched on the screenshot server, so these views supply the numbers.
+test("Fetched Job Listing views", async ({ page }) => {
+  const hoursAgo = (n: number) => new Date(Date.now() - n * 60 * 60 * 1000).toISOString();
+  await page.route("**/api/how-it-works", (route) =>
+    route.fulfill({
+      json: {
+        lastFetch: { at: hoursAgo(2), runUrl: "https://github.com/anth0n7/updated-job-search-app/actions" },
+        overdue: false,
+        activeJobListings: 3412,
+        newToday: 127,
+        matchesThisMonth: 290,
+        sources: [{ provider: "greenhouse", companies: 20, active: 3412, newToday: 127, failedBoards: 1 }],
+      },
+    }),
+  );
+  await page.goto("/how-it-works");
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    await expect(page.getByRole("row", { name: /Greenhouse/ })).toBeVisible();
+    await shoot(page, `how-it-works-${theme}`);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shoot(page, "how-it-works-phone");
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await page.route("**/api/fetch-status", (route) =>
+    route.fulfill({ json: { lastFetchedAt: hoursAgo(30), overdue: true } }),
+  );
+  await page.route(/\/api\/job-listings\/[^/?]+$/, async (route) => {
+    const response = await route.fetch();
+    const sources = [{ provider: "greenhouse", url: "https://example.com/1", lastSeenAt: hoursAgo(30) }];
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), sources, checkLocation: true },
+    });
+  });
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  await expect(page.getByText("Job Listings may be out of date")).toBeVisible();
+  await shoot(page, "fetch-overdue");
+  await page.getByRole("button", { name: "Software Developer at Granite Ridge Consulting" }).click();
+  const panel = page.getByRole("complementary", { name: "Job details" });
+  await expect(panel.getByRole("link", { name: "Open original" })).toBeVisible();
+  await shoot(page, "fetched-job-details");
+});

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { providers } from "./fetching.ts";
 import { matchLabels, requirementKinds, verdicts } from "./matches.ts";
 
 export const jobListingTabs = ["for-you", "new", "not-for-you"] as const;
@@ -27,6 +28,8 @@ export const jobCard = z.object({
   locationText: z.string().nullable(),
   workMode: z.enum(workModes).nullable(),
   salaryText: z.string().nullable(),
+  // It was fetched without saying where it is, so it may not be in the US: shown as "Check location".
+  checkLocation: z.boolean(),
   postedAt: z.iso.datetime(),
   match: z.object({
     label: z.enum(matchLabels),
@@ -84,6 +87,8 @@ export const jobDetails = jobCard.omit({ match: true }).extend({
   descriptionPasted: z.boolean(),
   // Added by the viewer through "Add a job you found elsewhere".
   handAdded: z.boolean(),
+  // Where it was found, when it was fetched: its page there, and when it was last listed.
+  sources: z.array(z.object({ provider: z.enum(providers), url: z.string(), lastSeenAt: z.iso.datetime() })),
   // The viewer's Application for this Job Listing, if they saved it.
   applicationId: z.string().nullable(),
   match: z

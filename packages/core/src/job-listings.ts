@@ -2,7 +2,7 @@ import { hasFullDescription } from "@ardua/shared";
 import type { JobCard, JobDetails, JobListingTab, JobListingsResponse } from "@ardua/shared";
 import { and, asc, desc, eq, gte, ne, not, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
-import { applications, matches } from "./db/schema.ts";
+import { applications, jobListingSources, matches } from "./db/schema.ts";
 import { outsideProfile } from "./profile-filter.ts";
 import { getPreferences } from "./profiles.ts";
 import { explainMatch, matchCardFields, matchOnCard, matchTabFields } from "./matches.ts";
@@ -57,6 +57,7 @@ export async function listJobsFeed(
       companyDomain: listings.companyDomain,
       locationText: listings.locationText,
       workMode: listings.workMode,
+      checkLocation: listings.checkLocation,
       salaryText: listings.salaryText,
       postedAt: listings.postedAt,
       match: matchCardFields,
@@ -98,7 +99,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Null when the id isn't a Job Listing this viewer may see.
 export async function getJobDetails(db: Database, viewer: Viewer, id: string): Promise<JobDetails | null> {
   if (!UUID.test(id)) return null;
-  const listings = viewerJobListings(db, viewer);
+  const listings = viewerJobListings(db, viewer, { closedToo: true });
   const [row] = await db
     .select({
       id: listings.id,
@@ -107,6 +108,7 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
       companyDomain: listings.companyDomain,
       locationText: listings.locationText,
       workMode: listings.workMode,
+      checkLocation: listings.checkLocation,
       salaryText: listings.salaryText,
       description: listings.description,
       descriptionPasted: listings.descriptionPasted,
@@ -125,10 +127,21 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
     .where(eq(listings.id, id));
   if (!row) return null;
 
+  const sources = await db
+    .select({
+      provider: jobListingSources.provider,
+      url: jobListingSources.url,
+      lastSeenAt: jobListingSources.lastSeenAt,
+    })
+    .from(jobListingSources)
+    .where(eq(jobListingSources.jobListingId, row.id))
+    .orderBy(asc(jobListingSources.firstSeenAt));
+
   const { match, postedAt, kind, ...listing } = row;
   return {
     ...listing,
     handAdded: kind === "hand_added",
+    sources: sources.map((s) => ({ ...s, lastSeenAt: s.lastSeenAt.toISOString() })),
     postedAt: postedAt.toISOString(),
     match: match ? explainMatch(match) : null,
     unscored: match ? null : await whyUnscored(db, viewer, row),

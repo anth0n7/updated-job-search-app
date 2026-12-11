@@ -7,6 +7,8 @@ import type {
   ApplicationRow,
   ApplicationsResponse,
   DemoStatusResponse,
+  FetchStatusResponse,
+  HowItWorksResponse,
   JobCard,
   JobDetails,
   JobListingsResponse,
@@ -22,6 +24,7 @@ import { vi } from "vitest";
 export interface FakeJob {
   card: JobCard;
   handAdded?: boolean;
+  sources?: JobDetails["sources"];
   // Why it has no Match. Given, it starts unscored; scoring or pasting a description clears it.
   unscored?: JobDetails["unscored"];
   // The description the viewer pasted.
@@ -54,6 +57,7 @@ export function jobCard(id: string, title: string, overrides: Partial<JobCard> =
     locationText: "United States",
     workMode: "remote",
     salaryText: null,
+    checkLocation: false,
     postedAt: "2026-12-01T00:00:00.000Z",
     match: { label: "good", warnings: [], conflictQuote: null },
     applicationStage: null,
@@ -135,6 +139,15 @@ export function createFakeApi({
   refusePaste,
   liveMatchesLeft = 5,
   aiUsage = { usedMicroUsd: 0, limitMicroUsd: 1_000_000, resetsAt: "2027-01-01T00:00:00.000Z" },
+  fetchStatus = { lastFetchedAt: null, overdue: false },
+  howItWorks = {
+    lastFetch: null,
+    overdue: false,
+    activeJobListings: 0,
+    newToday: 0,
+    matchesThisMonth: 0,
+    sources: [],
+  },
 }: {
   jobs: FakeJob[];
   applications?: FakeApplication[];
@@ -149,6 +162,8 @@ export function createFakeApi({
   refusePaste?: { status: number; error: string };
   liveMatchesLeft?: number;
   aiUsage?: AiUsageResponse;
+  fetchStatus?: FetchStatusResponse;
+  howItWorks?: HowItWorksResponse;
 }) {
   const state = { jobs: [...jobs], applications: [...applications], viewerKind, profile };
   const writes: Write[] = [];
@@ -188,6 +203,7 @@ export function createFakeApi({
       description: j.pasted ?? `About the ${j.card.title} role.`,
       descriptionPasted: j.pasted !== undefined,
       handAdded: !!j.handAdded,
+      sources: j.sources ?? [],
       applicationId: appFor(j.card.id)?.id ?? null,
       unscored,
       match: unscored
@@ -237,6 +253,8 @@ export function createFakeApi({
       };
       return json(res);
     }
+    if (path === "/api/fetch-status") return json(fetchStatus);
+    if (path === "/api/how-it-works") return json(howItWorks);
     if (path === "/api/ai-usage") return json(aiUsage);
     const scoreMatch = path.match(/^\/api\/job-listings\/([^/]+)\/score$/);
     if (scoreMatch) {

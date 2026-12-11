@@ -24,6 +24,17 @@ export function placeLine(job: Pick<JobCardData, "locationText" | "workMode">): 
   return job.locationText ?? mode;
 }
 
+// The warnings a Job Listing shows: its Match's, and "Check location" when it doesn't say where it is.
+export function warningsOf(job: {
+  checkLocation: boolean;
+  match: { warnings: WarningTag[] } | null;
+}): WarningTag[] {
+  const warnings = job.match?.warnings ?? [];
+  return job.checkLocation && !warnings.includes("Check location")
+    ? ["Check location", ...warnings]
+    : warnings;
+}
+
 // Warning tags such as Check location, on a card or in the job details panel.
 export function WarningTags({ warnings }: { warnings: WarningTag[] }) {
   return warnings.map((w) => (
@@ -125,7 +136,7 @@ export function JobCard({
               {STAGES[job.applicationStage]}
             </span>
           ) : null}
-          <WarningTags warnings={job.match.warnings} />
+          <WarningTags warnings={warningsOf(job)} />
         </div>
 
         {job.match.conflictQuote ? (

@@ -3,6 +3,8 @@ import {
   applicationDetails,
   applicationsResponse,
   deleteApplicationResponse,
+  fetchStatusResponse,
+  howItWorksResponse,
   demoStatusResponse,
   signOutResponse,
   jobDetails,
@@ -175,6 +177,22 @@ export function useAiUsage() {
   return useQuery({
     queryKey: ["ai-usage"],
     queryFn: async () => aiUsageResponse.parse(await request("/api/ai-usage")),
+  });
+}
+
+// The public numbers on How it works.
+export function useHowItWorks() {
+  return useQuery({
+    queryKey: ["how-it-works"],
+    queryFn: async () => howItWorksResponse.parse(await request("/api/how-it-works")),
+  });
+}
+
+// When Job Listings were last fetched, and whether that's too long ago.
+export function useFetchStatus() {
+  return useQuery({
+    queryKey: ["fetch-status"],
+    queryFn: async () => fetchStatusResponse.parse(await request("/api/fetch-status")),
   });
 }
 
