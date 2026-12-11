@@ -59,6 +59,10 @@ export const users = pgTable("users", {
   // $3 for the owner.
   monthlyAiLimitMicroUsd: integer("monthly_ai_limit_micro_usd").notNull().default(1_000_000),
   isOwner: boolean("is_owner").notNull().default(false),
+  // Companies looked up since companyLookupsSince, to add as Watched Companies. Each fetches whole
+  // boards, so a User may look up only so many an hour.
+  companyLookups: integer("company_lookups").notNull().default(0),
+  companyLookupsSince: timestamptz("company_lookups_since"),
   createdAt: timestamptz("created_at").notNull(),
   updatedAt: timestamptz("updated_at").notNull(),
 });

@@ -16,6 +16,7 @@ import {
   addWatchedCompany,
   findCompanyBoards,
   listWatchedCompanies,
+  LOOKUPS_PER_HOUR,
   type AddCompanyRefusal,
   addNote,
   addStageChange,
@@ -216,6 +217,10 @@ const COMPANY_REFUSALS: Record<AddCompanyRefusal, { status: number; body: { erro
     body: { error: `You can add ${COMPANIES_PER_MONTH} Watched Companies a month. Add more next month.` },
   },
   full: { status: 422, body: { error: "Ardua can't watch any more companies right now." } },
+  too_many_lookups: {
+    status: 429,
+    body: { error: `You've looked up ${LOOKUPS_PER_HOUR} companies in the last hour. Try again later.` },
+  },
   unavailable: {
     status: 503,
     body: { error: "Couldn't reach that company's Job Listings. Try again in a few minutes." },

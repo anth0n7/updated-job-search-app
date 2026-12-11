@@ -100,6 +100,7 @@ export {
   addWatchedCompany,
   findCompanyBoards,
   listWatchedCompanies,
+  LOOKUPS_PER_HOUR,
   type AddCompanyRefusal,
 } from "./fetching/add-company.ts";
 export { addSeedCompanies } from "./fetching/watched-companies.ts";

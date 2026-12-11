@@ -134,6 +134,28 @@ describe("finding a company", () => {
     const { body } = await find("jobs.lever.co/ACME").expect(200);
     expect(body.boards).toMatchObject([{ companyName: "Acme Corp", alreadyWatched: true }]);
   });
+
+  it("looks up at most 20 companies an hour for each User", async () => {
+    sources.answer("acme", { json: [leverJob("1")] });
+    for (let i = 0; i < 20; i++) await find("jobs.lever.co/acme").expect(200);
+    sources.requests.length = 0;
+
+    const refused = await find("jobs.lever.co/acme");
+    expect(refused.status).toBe(429);
+    expect(refused.body).toEqual({
+      error: "You've looked up 20 companies in the last hour. Try again later.",
+    });
+    expect(sources.requests).toEqual([]);
+
+    // Another User still can.
+    const other = await signIn("other@example.test");
+    await find("jobs.lever.co/acme", other.cookie).expect(200);
+
+    clock.advance(59 * 60 * 1000);
+    expect((await find("jobs.lever.co/acme")).status).toBe(429);
+    clock.advance(60 * 1000);
+    await find("jobs.lever.co/acme").expect(200);
+  });
 });
 
 describe("adding a company", () => {

@@ -33,11 +33,14 @@ export interface AddCompanyDeps {
   fetcher: HttpFetcher | null;
 }
 
-export type AddCompanyRefusal = "not_in_demo" | "monthly_limit" | "full" | "unavailable";
+export type AddCompanyRefusal = "not_in_demo" | "monthly_limit" | "full" | "unavailable" | "too_many_lookups";
 type Refused = { ok: false; refusal: AddCompanyRefusal };
 
 // Someone is waiting.
 const TIMEOUT_MS = 15_000;
+// A lookup by name fetches up to six whole boards.
+export const LOOKUPS_PER_HOUR = 20;
+const HOUR_MS = 60 * 60 * 1000;
 const SAMPLES = 3;
 
 export async function listWatchedCompanies(
@@ -75,6 +78,26 @@ async function whyRefused(db: Database | Tx, viewer: Viewer, now: Date): Promise
   return active >= MAX_ACTIVE_COMPANIES ? "full" : null;
 }
 
+// Counts one more lookup, unless the User has had LOOKUPS_PER_HOUR in the hour since their first.
+// In one statement, so lookups at once can't pass the limit.
+async function countLookup(db: Database, viewer: Viewer, now: Date): Promise<boolean> {
+  const hourOn = sql`${users.companyLookupsSince} > ${new Date(now.getTime() - HOUR_MS)}`;
+  const counted = await db
+    .update(users)
+    .set({
+      companyLookups: sql`case when ${hourOn} then ${users.companyLookups} + 1 else 1 end`,
+      companyLookupsSince: sql`case when ${hourOn} then ${users.companyLookupsSince} else ${now} end`,
+    })
+    .where(
+      and(
+        eq(users.id, viewer.userId),
+        sql`not (coalesce(${hourOn}, false) and ${users.companyLookups} >= ${LOOKUPS_PER_HOUR})`,
+      ),
+    )
+    .returning({ id: users.id });
+  return counted.length > 0;
+}
+
 // Capital letters don't make it a different board.
 const isBoard = ({ provider, board }: { provider: BoardProvider; board: string }) =>
   and(
@@ -92,6 +115,7 @@ export async function findCompanyBoards(
   const refusal = await whyRefused(db, viewer, clock.now());
   if (refusal) return { ok: false, refusal };
   if (!fetcher) return { ok: false, refusal: "unavailable" };
+  if (!(await countLookup(db, viewer, clock.now()))) return { ok: false, refusal: "too_many_lookups" };
   const client = createImpatientClient({ fetcher, clock }, TIMEOUT_MS);
 
   const url = linkIn(query);
