@@ -109,6 +109,7 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
       workMode: listings.workMode,
       salaryText: listings.salaryText,
       description: listings.description,
+      descriptionPasted: listings.descriptionPasted,
       postedAt: listings.postedAt,
       kind: listings.kind,
       match: matchTabFields,

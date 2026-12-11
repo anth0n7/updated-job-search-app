@@ -102,7 +102,10 @@ function ScoreThisJob({ onScore }: { onScore: () => void }) {
   );
 }
 
-function Refused({ refusal, tryAgain }: { refusal: ScoreRefusal; tryAgain?: ReactNode }) {
+// A Job Listing that's already being scored shows as Scoring instead.
+type ShownRefusal = Exclude<ScoreRefusal, "in_progress">;
+
+function Refused({ refusal, tryAgain }: { refusal: ShownRefusal; tryAgain?: ReactNode }) {
   switch (refusal) {
     case "capped":
       return (
@@ -165,7 +168,16 @@ function NotEnoughDetail({ job }: { job: JobDetails }) {
   );
 }
 
-function PasteDescription({ job, onCancel }: { job: JobDetails; onCancel: () => void }) {
+// Also how a description pasted before is replaced.
+export function PasteDescription({
+  job,
+  onCancel,
+  onSaved,
+}: {
+  job: JobDetails;
+  onCancel: () => void;
+  onSaved?: () => void;
+}) {
   const [text, setText] = useState("");
   const paste = usePasteDescription(job.id);
   const tooShort = text.trim().length < MIN_FULL_DESCRIPTION_LENGTH;
@@ -174,7 +186,7 @@ function PasteDescription({ job, onCancel }: { job: JobDetails; onCancel: () => 
       className="space-y-3 rounded-xl border border-border bg-card p-4"
       onSubmit={(e) => {
         e.preventDefault();
-        paste.mutate(text);
+        paste.mutate(text, { onSuccess: onSaved });
       }}
     >
       <Textarea

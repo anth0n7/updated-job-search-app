@@ -80,6 +80,8 @@ export const unscoredReasons = ["ready", "not_enough_detail", "outside_profile",
 // The job details panel: a Job Listing and, when it has one, the viewer's Match explained.
 export const jobDetails = jobCard.omit({ match: true }).extend({
   description: z.string().nullable(),
+  // The description is one the viewer pasted, which they may replace.
+  descriptionPasted: z.boolean(),
   // Added by the viewer through "Add a job you found elsewhere".
   handAdded: z.boolean(),
   // The viewer's Application for this Job Listing, if they saved it.
@@ -107,7 +109,15 @@ export type JobDetails = z.infer<typeof jobDetails>;
 // - paused: the app's AI limit or credits have run out ("AI scoring is paused").
 // - demo_used_up: this Demo Account's live Matches. demo_address_limit: its network's for the day.
 // - failed: the AI gave no usable answer; trying again may work.
-export const scoreRefusals = ["capped", "paused", "demo_used_up", "demo_address_limit", "failed"] as const;
+// - in_progress: another request is scoring it; asking again soon gets its Match.
+export const scoreRefusals = [
+  "capped",
+  "paused",
+  "demo_used_up",
+  "demo_address_limit",
+  "failed",
+  "in_progress",
+] as const;
 export type ScoreRefusal = (typeof scoreRefusals)[number];
 
 // POST /api/job-listings/:id/score: the Job Listing as it now stands, with its Match if it has one.

@@ -13,6 +13,7 @@ import {
   jobListings,
   matches,
   pastedDescriptions,
+  projects,
   resumes,
   users,
 } from "@ardua/core/schema";
@@ -24,7 +25,7 @@ import type {
   ScoreResponse,
   SetupProfileRequest,
 } from "@ardua/shared";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
@@ -224,6 +225,93 @@ describe("scoring a Job Listing", () => {
     expect(anthropic.calls).toHaveLength(1);
   });
 
+  // A reply that comes when the test says so.
+  function heldReply() {
+    let send!: (reply: ScriptedReply) => void;
+    anthropic.script(new Promise<ScriptedReply>((resolve) => (send = resolve)));
+    return send;
+  }
+
+  it("pays once for two requests at once, and tells the second to ask again for the Match", async () => {
+    const { cookie, userId } = await newUser();
+    const id = await fetched();
+    const send = heldReply();
+    let done = 0;
+    const both = [score(cookie, id), score(cookie, id)].map(async (scoring) => {
+      const scored = await scoring;
+      done++;
+      return scored;
+    });
+    await expect.poll(() => done).toBe(1);
+    const loser = await Promise.race(both);
+    expect(loser).toMatchObject({ refusal: "in_progress", jobListing: { unscored: { reason: "ready" } } });
+
+    send(answers());
+    const results = await Promise.all(both);
+    expect(results.filter((r) => r.jobListing.match)).toHaveLength(1);
+    expect((await score(cookie, id)).jobListing.match!.label).toBe("strong");
+    expect(anthropic.calls).toHaveLength(1);
+    expect(await ledger(userId)).toMatchObject([{ status: "settled" }]);
+  });
+
+  it("doesn't pay again while the first is asking about its quotes", async () => {
+    const { cookie } = await newUser();
+    const id = await fetched();
+    anthropic.script(answers({ requirements: [requirement({ evidenceQuote: "Made up words" })] }));
+    const send = heldReply();
+    const first = score(cookie, id);
+    await expect.poll(() => anthropic.calls.length).toBe(2);
+    expect((await score(cookie, id)).refusal).toBe("in_progress");
+    send({ answer: { quotes: [] } });
+    expect((await first).jobListing.match).not.toBeNull();
+    expect(anthropic.calls).toHaveLength(2);
+  });
+
+  it("gives the first's Match to a request that was about to score when it was saved", async () => {
+    const { cookie } = await newUser();
+    const id = await fetched();
+    const send = heldReply();
+    const first = score(cookie, id);
+    await expect.poll(() => anthropic.calls.length).toBe(1);
+
+    // The second sees no Match, then waits its turn to check the limits until the first is done.
+    let second!: Promise<ScoreResponse>;
+    await testDb.db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('ai_spending'))`);
+      second = score(cookie, id);
+      await expect
+        .poll(async () => {
+          const waiting = sql`select 1 from pg_locks l join pg_database d on d.oid = l.database
+            where d.datname = current_database() and l.locktype = 'advisory' and not l.granted`;
+          return (await testDb.db.execute(waiting)).rowCount;
+        })
+        .toBe(1);
+      send(answers());
+      expect((await first).jobListing.match).not.toBeNull();
+    });
+    expect(await second).toMatchObject({ refusal: null, jobListing: { match: { label: "strong" } } });
+    expect(anthropic.calls).toHaveLength(1);
+  });
+
+  it("scores a Job Listing again once a call that never finished is too old to be running", async () => {
+    const { cookie, userId } = await newUser();
+    const id = await fetched();
+    await spent(1, { userId, jobListingId: id, status: "reserved", actualCostMicroUsd: null });
+    expect((await score(cookie, id)).refusal).toBe("in_progress");
+    const before = new Date(clock.now().getTime() - 3 * 60_000);
+    await testDb.db.update(aiUsage).set({ at: before }).where(eq(aiUsage.userId, userId));
+    anthropic.script(answers());
+    expect((await score(cookie, id)).jobListing.match).not.toBeNull();
+  });
+
+  it("scores two Job Listings, or one for two Users, at once", async () => {
+    const [one, two] = [await newUser(), await newUser()];
+    const [id, other] = [await fetched(), await fetched()];
+    anthropic.script(answers(), answers(), answers());
+    const all = await Promise.all([score(one.cookie, id), score(one.cookie, other), score(two.cookie, id)]);
+    expect(all.every((r) => r.jobListing.match)).toBe(true);
+  });
+
   it("marks a fact found only in the Profile, and compares years itself", async () => {
     const { cookie } = await newUser();
     const id = await fetched();
@@ -347,6 +435,24 @@ describe("quotes", () => {
     expect((await feed(cookie)).jobListings.map((j) => j.id)).toContain(id);
   });
 
+  it("doesn't ask again when an unclear location has no quote", async () => {
+    const { cookie } = await newUser();
+    anthropic.script(answers({ location: "unclear", locationQuote: " " }));
+    const { match } = (await score(cookie, await fetched())).jobListing;
+    expect(match).toMatchObject({ label: "strong", warnings: ["Check location"], locationQuote: "" });
+    expect(anthropic.calls).toHaveLength(1);
+  });
+
+  it.each([
+    { location: "unclear", locationQuote: "Somewhere in Alaska" },
+    { location: "conflict", locationQuote: "" },
+  ])("still asks again about $location with the quote '$locationQuote'", async (location) => {
+    const { cookie } = await newUser();
+    anthropic.script(answers(location), { answer: { quotes: [] } });
+    await score(cookie, await fetched());
+    expect(anthropic.calls).toHaveLength(2);
+  });
+
   it("still makes the Match when the second try fails", async () => {
     const { cookie } = await newUser();
     const id = await fetched();
@@ -377,6 +483,15 @@ describe("Profile filters", () => {
     ["only distant cities", { locationText: "Denver, CO; Austin, Texas, United States" }, {}],
     ["on-site work, for remote only", { locationText: null }, { workModes: ["remote"] }],
     ["remote work, for on-site only", { workMode: "remote" }, { workModes: ["on_site"] }],
+    ["several levels, all too far", { title: "Senior/Lead Software Engineer" }, { level: "entry" }],
+    ["a level raised by another", { title: "Senior Director of Nursing" }, {}],
+    ["contract work in parentheses", { title: "Nurse (Contract)" }, {}],
+    ["contract work with its place", { title: "Nurse (Contract, Remote)" }, {}],
+    ["contract work with its length", { title: "Nurse (6-month contract)" }, {}],
+    ["an internship before its field", { title: "Intern - Marketing" }, {}],
+    ["an internship that's also a co-op", { title: "Nursing Intern/Co-op" }, {}],
+    ["Washington state, after a city", { locationText: "Seattle, Washington" }, {}],
+    ["Washington state, shortened", { locationText: "Seattle, WA" }, {}],
   ])("rule out %s without spending AI", async (_what, listing, profile) => {
     const { cookie, userId } = await newUser({ profile });
     const id = await fetched(listing);
@@ -411,6 +526,20 @@ describe("Profile filters", () => {
       { acceptablePlaces: ["Anywhere"] },
     ],
     ["hybrid, for on-site only", { workMode: "hybrid" }, { workModes: ["on_site"] }],
+    ["a range of levels from near", { title: "Junior/Senior Software Engineer" }, { level: "entry" }],
+    ["a range of levels to near", { title: "Junior/Senior Software Engineer" }, { level: "senior" }],
+    ["a range in parentheses", { title: "Developer (Entry Level to Senior)" }, { level: "entry" }],
+    ["a range from mid level", { title: "Mid/Senior Software Engineer" }, { level: "entry" }],
+    [
+      "one level of several the User asked for",
+      { title: "Senior/Lead Software Engineer" },
+      { level: "entry", targetTitles: ["Lead Software Engineer"] },
+    ],
+    ["contract law, which isn't contract work", { title: "Attorney (Contract Law)" }, {}],
+    ["an Internship & something", { title: "Internship & Volunteer Coordinator" }, {}],
+    ["an Internship/something", { title: "Internship/Co-op Program Manager" }, {}],
+    ["Washington, which may be DC", { locationText: "Washington" }, {}],
+    ["Washington, United States, which may be DC", { locationText: "Washington, United States" }, {}],
   ])("leave %s to the AI", async (_what, listing, profile) => {
     const { cookie } = await newUser({ profile });
     const id = await fetched(listing);
@@ -446,6 +575,69 @@ describe("a Job Listing without a full description", () => {
     });
   });
 
+  const CORRECTED = DESCRIPTION.replace("surgical", "children's");
+
+  it("can have a wrong one replaced, which clears that User's Match so it's scored again", async () => {
+    const { cookie } = await newUser();
+    const other = await newUser();
+    const id = await fetched({ description: "Nurse wanted." });
+    expect(await open(cookie, id)).toMatchObject({ descriptionPasted: false });
+    for (const user of [cookie, other.cookie]) {
+      await paste(user, id, DESCRIPTION).expect(200);
+      anthropic.script(answers());
+      await score(user, id);
+    }
+
+    const res = await paste(cookie, id, CORRECTED).expect(200);
+    expect(res.body).toMatchObject({
+      description: CORRECTED,
+      descriptionPasted: true,
+      match: null,
+      unscored: { reason: "ready" },
+    });
+    expect((await feed(cookie)).jobListings.map((j) => j.id)).not.toContain(id);
+    anthropic.script(answers());
+    expect((await score(cookie, id)).jobListing.match).not.toBeNull();
+    expect(JSON.stringify(anthropic.calls.at(-1)!.params)).toContain("children's ward");
+
+    expect(await open(other.cookie, id)).toMatchObject({
+      description: DESCRIPTION,
+      match: { label: "strong" },
+    });
+  });
+
+  it("can have one replaced before it's scored", async () => {
+    const { cookie } = await newUser();
+    const id = await fetched({ description: null });
+    await paste(cookie, id, DESCRIPTION).expect(200);
+    expect((await paste(cookie, id, CORRECTED).expect(200)).body.description).toBe(CORRECTED);
+  });
+
+  it("doesn't save a Match of text replaced while it was being scored", async () => {
+    const { cookie } = await newUser();
+    const id = await fetched({ description: null });
+    await paste(cookie, id, DESCRIPTION).expect(200);
+    let send!: (reply: ScriptedReply) => void;
+    anthropic.script(new Promise<ScriptedReply>((resolve) => (send = resolve)));
+    const scoring = score(cookie, id);
+    await expect.poll(() => anthropic.calls.length).toBe(1);
+    await paste(cookie, id, CORRECTED).expect(200);
+    send(answers());
+    expect(await scoring).toMatchObject({ refusal: "in_progress", jobListing: { match: null } });
+
+    anthropic.script(answers({ summary: "About the new text." }));
+    expect((await score(cookie, id)).jobListing.match!.summary).toBe("About the new text.");
+  });
+
+  it("uses a Job Listing's own full description once it has one", async () => {
+    const { cookie } = await newUser();
+    const id = await fetched({ description: null });
+    await paste(cookie, id, CORRECTED).expect(200);
+    await testDb.db.update(jobListings).set({ description: DESCRIPTION }).where(eq(jobListings.id, id));
+    expect(await open(cookie, id)).toMatchObject({ description: DESCRIPTION, descriptionPasted: false });
+    expect((await paste(cookie, id, CORRECTED)).status).toBe(409);
+  });
+
   it("refuses text too short or too long, one that has a full description, and Demo Accounts", async () => {
     const { cookie } = await newUser();
     const id = await fetched({ description: null });
@@ -459,6 +651,22 @@ describe("a Job Listing without a full description", () => {
     expect(
       await testDb.db.select().from(pastedDescriptions).where(eq(pastedDescriptions.jobListingId, id)),
     ).toEqual([]);
+  });
+});
+
+describe("long text cut short", () => {
+  // Emoji take two characters, so from one of these two starts the cut falls inside one.
+  it.each(["", "x"])("never splits an emoji (after '%s')", async (start) => {
+    const emoji = start + "🙂".repeat(10_100);
+    const { cookie, userId } = await newUser();
+    await testDb.db.update(resumes).set({ redactedText: emoji }).where(eq(resumes.userId, userId));
+    await testDb.db.insert(projects).values({ userId, name: "Long", description: emoji });
+    anthropic.script(answers({ requirements: [] }));
+    await score(cookie, await fetched({ description: emoji }));
+    // JSON spells out half an emoji as an escape.
+    const sent = JSON.stringify(anthropic.calls[0]!.params);
+    expect(sent.match(/🙂/gu)!.length).toBeGreaterThan(29_000);
+    expect(sent).not.toMatch(/\\ud[89a-f]/i);
   });
 });
 
@@ -502,7 +710,8 @@ describe("the AI usage ledger", () => {
       answer: { quotes: [] },
     });
     await score(cookie, await fetched());
-    expect((await ledger(userId)).map((r) => [r.purpose, r.status])).toEqual([
+    // The rows come back in no set order.
+    expect((await ledger(userId)).map((r) => [r.purpose, r.status]).sort()).toEqual([
       ["match", "settled"],
       ["match_retry", "settled"],
     ]);
@@ -705,6 +914,24 @@ describe("Score this job in the demo", () => {
     anthropic.script({ status: 500 });
     expect((await score(cookie, await forSam())).refusal).toBe("failed");
     expect(await liveLeft(cookie)).toBe(4);
+  });
+
+  it("uses one live Match for two requests at once, even the last one", async () => {
+    const { cookie } = await newDemo();
+    for (let i = 0; i < 4; i++) {
+      anthropic.script(reply());
+      await score(cookie, await forSam());
+    }
+    const id = await forSam();
+    let send!: (r: ScriptedReply) => void;
+    anthropic.script(new Promise<ScriptedReply>((resolve) => (send = resolve)));
+    const first = score(cookie, id);
+    await expect.poll(() => anthropic.calls.length).toBe(5);
+    expect((await score(cookie, id)).refusal).toBe("in_progress");
+    send(reply());
+    expect((await first).jobListing.match).not.toBeNull();
+    expect((await score(cookie, id)).jobListing.match).not.toBeNull();
+    expect(await liveLeft(cookie)).toBe(0);
   });
 
   it("allows 10 per client address per day, across Demo Accounts", async () => {

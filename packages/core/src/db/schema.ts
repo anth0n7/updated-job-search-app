@@ -370,7 +370,7 @@ export const applicationNotes = pgTable(
 // match_retry: asking again for quotes that weren't found, within one Match. It's its own purpose
 // so it never counts as another of a Demo Account's live Matches.
 export const aiPurpose = pgEnum("ai_purpose", ["match", "demo_live_match", "resume_parse", "match_retry"]);
-// reserved → settled (the call finished) or released (it never ran).
+// reserved → settled (the call finished, and its Match is saved) or released (it never ran).
 export const aiUsageStatus = pgEnum("ai_usage_status", ["reserved", "settled", "released"]);
 
 // The AI usage ledger: one row per AI call, written by the AI gateway. Rows outlive the

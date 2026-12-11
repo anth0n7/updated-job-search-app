@@ -24,6 +24,8 @@ export interface FakeJob {
   handAdded?: boolean;
   // Why it has no Match. Given, it starts unscored; scoring or pasting a description clears it.
   unscored?: JobDetails["unscored"];
+  // The description the viewer pasted.
+  pasted?: string;
 }
 
 export interface FakeApplication {
@@ -183,7 +185,8 @@ export function createFakeApi({
           : null;
     return {
       ...rest,
-      description: `About the ${j.card.title} role.`,
+      description: j.pasted ?? `About the ${j.card.title} role.`,
+      descriptionPasted: j.pasted !== undefined,
       handAdded: !!j.handAdded,
       applicationId: appFor(j.card.id)?.id ?? null,
       unscored,
@@ -252,6 +255,7 @@ export function createFakeApi({
       if (refusePaste) return json({ error: refusePaste.error }, refusePaste.status);
       const j = job(pasteMatch[1]!)!;
       j.unscored = { reason: "ready", detail: null };
+      j.pasted = (body as { description: string }).description;
       return json(jobDetails(j));
     }
     const jobMatch = path.match(/^\/api\/job-listings\/([^/]+)$/);

@@ -32,9 +32,10 @@ export function viewerJobListings(db: Pick<Database, "select">, viewer: Viewer) 
     else ${jobListings.postedAt} end`.mapWith(jobListings.postedAt);
 
   // The same test as hasFullDescription.
-  const description = sql<string | null>`case
-    when length(regexp_replace(${jobListings.description}, '^\\s+|\\s+$', '', 'g')) >= ${MIN_FULL_DESCRIPTION_LENGTH} then ${jobListings.description}
+  const hasOwn = sql`coalesce(length(regexp_replace(${jobListings.description}, '^\\s+|\\s+$', '', 'g')) >= ${MIN_FULL_DESCRIPTION_LENGTH}, false)`;
+  const description = sql<string | null>`case when ${hasOwn} then ${jobListings.description}
     else coalesce(${pastedDescriptions.description}, ${jobListings.description}) end`;
+  const descriptionPasted = sql<boolean>`(not ${hasOwn} and ${pastedDescriptions.description} is not null)`;
 
   return db
     .select({
@@ -47,6 +48,7 @@ export function viewerJobListings(db: Pick<Database, "select">, viewer: Viewer) 
       workMode: jobListings.workMode,
       salaryText: jobListings.salaryText,
       description: description.as("description"),
+      descriptionPasted: descriptionPasted.as("description_pasted"),
       postedAt: postedAt.as("posted_at"),
     })
     .from(jobListings)

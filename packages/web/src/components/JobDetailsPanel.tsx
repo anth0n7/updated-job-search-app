@@ -28,7 +28,7 @@ import { ApplicationTab } from "./ApplicationTab";
 import { CompanyLogo } from "./CompanyLogo";
 import { placeLine, STAGES, WarningTags } from "./JobCard";
 import { SignalLabel } from "./SignalLabel";
-import { UnscoredJob } from "./UnscoredJob";
+import { PasteDescription, UnscoredJob } from "./UnscoredJob";
 
 const KINDS: Record<MatchRequirement["kind"], string> = {
   skill: "Skill",
@@ -104,15 +104,15 @@ function RequirementRow({ r }: { r: MatchRequirement }) {
 }
 
 function MatchTab({ job }: { job: JobDetails }) {
-  const { match } = job;
-  if (!match) {
-    return (
-      <div className="space-y-6">
-        <UnscoredJob key={job.id} job={job} />
-        <Description text={job.description} />
-      </div>
-    );
-  }
+  return (
+    <div className="space-y-6">
+      {job.match ? <Match match={job.match} /> : <UnscoredJob key={job.id} job={job} />}
+      <Description key={`${job.id} description`} job={job} />
+    </div>
+  );
+}
+
+function Match({ match }: { match: NonNullable<JobDetails["match"]> }) {
   const counted = match.requirements.filter((r) => r.countsTowardLabel);
   const notCounted = match.requirements.filter((r) => !r.countsTowardLabel);
   const tiles = [
@@ -126,7 +126,7 @@ function MatchTab({ job }: { job: JobDetails }) {
     match.conflictQuote ?? (match.warnings.includes("Check location") ? match.locationQuote : null);
 
   return (
-    <div className="space-y-6">
+    <>
       <div className="rounded-xl border border-border bg-card p-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <SignalLabel label={match.label} className="text-sm" />
@@ -187,20 +187,31 @@ function MatchTab({ job }: { job: JobDetails }) {
           </ul>
         </section>
       ) : null}
-
-      <Description text={job.description} />
-    </div>
+    </>
   );
 }
 
-function Description({ text }: { text: string | null }) {
-  if (!text) return null;
+function Description({ job }: { job: JobDetails }) {
+  const [replacing, setReplacing] = useState(false);
+  if (!job.description) return null;
+  const stop = () => setReplacing(false);
   return (
     <section>
-      <h3 className="mb-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-        Description
-      </h3>
-      <p className="text-[13.5px] leading-relaxed whitespace-pre-line text-foreground/85">{text}</p>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Description</h3>
+        {job.descriptionPasted && !replacing ? (
+          <Button variant="outline" size="xs" onClick={() => setReplacing(true)}>
+            Replace description
+          </Button>
+        ) : null}
+      </div>
+      {replacing ? (
+        <PasteDescription job={job} onCancel={stop} onSaved={stop} />
+      ) : (
+        <p className="text-[13.5px] leading-relaxed whitespace-pre-line text-foreground/85">
+          {job.description}
+        </p>
+      )}
     </section>
   );
 }

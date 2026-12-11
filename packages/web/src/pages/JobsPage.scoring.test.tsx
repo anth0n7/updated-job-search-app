@@ -9,7 +9,7 @@ import { createFakeApi, jobCard, sampleProfile, type FakeJob } from "@/testing/f
 import { JobsPage } from "./JobsPage";
 import { SettingsPage } from "./PlaceholderPages";
 
-type Options = Omit<Parameters<typeof createFakeApi>[0], "jobs">;
+type Options = Omit<Parameters<typeof createFakeApi>[0], "jobs"> & Pick<FakeJob, "pasted">;
 
 function show(page: "/jobs?job=a" | "/settings") {
   const client = new QueryClient();
@@ -23,9 +23,9 @@ function show(page: "/jobs?job=a" | "/settings") {
 }
 
 // Opens the details of one unscored Job Listing.
-function openJob(unscored: FakeJob["unscored"], options: Options = {}) {
+function openJob(unscored: FakeJob["unscored"], { pasted, ...options }: Options = {}) {
   const api = createFakeApi({
-    jobs: [{ card: jobCard("a", "Ward Nurse"), unscored }],
+    jobs: [{ card: jobCard("a", "Ward Nurse"), unscored, pasted }],
     profile: sampleProfile(),
     ...options,
   });
@@ -71,6 +71,17 @@ describe("opening an unscored Job Listing", () => {
     expect(await (await panel()).findByText("Why Ward Nurse is good.")).toBeTruthy();
   });
 
+  it("keeps showing Scoring now while another request scores it, then shows the Match", async () => {
+    const { api } = openJob(READY, { viewerKind: "real", scoring: ["in_progress", "in_progress"] });
+    expect(await (await panel()).findByText("Scoring now")).toBeTruthy();
+    await vi.waitFor(() => expect(api.writes).toEqual([SCORE, SCORE]), 3000);
+    expect((await panel()).getByText("Scoring now")).toBeTruthy();
+    expect(
+      await (await panel()).findByText("Why Ward Nurse is good.", undefined, { timeout: 3000 }),
+    ).toBeTruthy();
+    expect(api.writes).toEqual([SCORE, SCORE, SCORE]);
+  });
+
   it("says which Profile filter ruled it out, without scoring", async () => {
     const { api } = openJob({ reason: "outside_profile", detail: "It's remote." }, { viewerKind: "real" });
     expect(await (await panel()).findByText("Outside your Profile")).toBeTruthy();
@@ -104,6 +115,57 @@ describe("Paste full description", () => {
       { method: "PUT", path: "/api/job-listings/a/description", body: { description: text } },
       SCORE,
     ]);
+  });
+
+  const NEW_TEXT = "We need a better nurse. ".repeat(20).trim();
+  const PASTE = { method: "PUT", path: "/api/job-listings/a/description", body: { description: NEW_TEXT } };
+  async function replaceWithNewText(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await (await panel()).findByRole("button", { name: "Replace description" }));
+    await user.click((await panel()).getByRole("textbox", { name: "Full description" }));
+    await user.paste(NEW_TEXT);
+    await user.click((await panel()).getByRole("button", { name: "Save and get a Match" }));
+  }
+
+  it("replaces a wrong pasted text that was already scored here, and scores it again", async () => {
+    const { api, user } = openJob(READY, { viewerKind: "real", pasted: "The wrong text." });
+    expect(await (await panel()).findByText("Why Ward Nurse is good.")).toBeTruthy();
+    await replaceWithNewText(user);
+    await vi.waitFor(() => expect(api.writes).toEqual([SCORE, PASTE, SCORE]));
+    expect(await (await panel()).findByText("Why Ward Nurse is good.")).toBeTruthy();
+    expect((await panel()).getByText(NEW_TEXT)).toBeTruthy();
+    expect((await panel()).queryByRole("textbox", { name: "Full description" })).toBeNull();
+  });
+
+  it("replaces one that couldn't be scored, and scores it again", async () => {
+    const { api, user } = openJob(READY, {
+      viewerKind: "real",
+      pasted: "The wrong text.",
+      scoring: ["failed"],
+    });
+    expect(await (await panel()).findByText("Couldn't get a Match")).toBeTruthy();
+    await replaceWithNewText(user);
+    expect(await (await panel()).findByText("Why Ward Nurse is good.")).toBeTruthy();
+    expect(api.writes).toEqual([SCORE, PASTE, SCORE]);
+  });
+
+  it("replaces one that's still being scored", async () => {
+    const { user } = openJob(READY, {
+      viewerKind: "real",
+      pasted: "The wrong text.",
+      scoring: ["in_progress", "in_progress"],
+    });
+    expect(await (await panel()).findByText("Scoring now")).toBeTruthy();
+    await replaceWithNewText(user);
+    expect(
+      await (await panel()).findByText("Why Ward Nurse is good.", undefined, { timeout: 4000 }),
+    ).toBeTruthy();
+    expect((await panel()).getByText(NEW_TEXT)).toBeTruthy();
+  });
+
+  it("isn't offered for a Job Listing that came with its full description", async () => {
+    openJob(READY, { viewerKind: "real" });
+    expect(await (await panel()).findByText("Why Ward Nurse is good.")).toBeTruthy();
+    expect((await panel()).queryByRole("button", { name: "Replace description" })).toBeNull();
   });
 
   it("shows why the text couldn't be saved", async () => {

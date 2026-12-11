@@ -16,14 +16,15 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { AiGateway } from "./ai-gateway.ts";
 import type { Clock } from "./clock.ts";
-import type { Database } from "./db/client.ts";
-import { pastedDescriptions, profiles, resumes } from "./db/schema.ts";
+import type { Database, Tx } from "./db/client.ts";
+import { matches, pastedDescriptions, profiles, resumes } from "./db/schema.ts";
 import { getJobDetails } from "./job-listings.ts";
 import { labelFor, settledVerdict } from "./label-rules.ts";
 import { saveMatch } from "./matches.ts";
 import { getProfile } from "./profiles.ts";
 import { quoteAppears } from "./verify-quote.ts";
 import type { Viewer } from "./viewer.ts";
+import { viewerJobListings } from "./viewer-job-listings.ts";
 
 // Scores one Job Listing for one User: code applies the Profile filters, Haiku fills in the
 // checklist, code checks its quotes, and the label rules pick the label.
@@ -31,6 +32,9 @@ import type { Viewer } from "./viewer.ts";
 // Caps on what one Match sends to the AI, beside MAX_DESCRIPTION_LENGTH for the Job Listing's own.
 const MAX_PROFILE_CHARS = 20_000;
 const MAX_RESUME_CHARS = 20_000;
+
+// Cuts text to a cap without leaving half an emoji at the end.
+const cut = (text: string, max: number) => text.slice(0, max).replace(/[\ud800-\udbff]$/, "");
 
 export interface ScoreDeps {
   db: Database;
@@ -57,35 +61,70 @@ export async function scoreJobListing(
   if (job.unscored?.reason !== "ready") return { ok: true, jobListing: job, refusal: null };
 
   const resumeText = await primaryResumeText(db, viewer);
-  const checklist = await fillChecklist(ai, viewer, job, profile, resumeText, ipHash, clock.now());
-  if (!checklist.ok) return { ok: true, jobListing: job, refusal: checklist.refusal };
-
   const isLoose = resumeText === null;
-  const settled: Checklist = {
-    ...checklist.checklist,
-    requirements: checklist.checklist.requirements.map((r) => ({
-      ...r,
-      verdict: settledVerdict(r, { isLoose }),
-    })),
+  const save = async (checklist: Checklist) => {
+    const settled: Checklist = {
+      ...checklist,
+      requirements: checklist.requirements.map((r) => ({ ...r, verdict: settledVerdict(r, { isLoose }) })),
+    };
+    const editedMeanwhile = (await profileVersion(db, viewer)) !== before;
+    await db.transaction(async (tx) => {
+      await lockPastedDescription(tx, viewer, id);
+      // Text replaced while it was being scored makes this Match one of the wrong text.
+      if (!(await describedAs(tx, viewer, job))) return;
+      await saveMatch(tx, {
+        userId: viewer.userId,
+        jobListingId: id,
+        label: labelFor(settled, { isLoose }),
+        isLoose,
+        checklist: settled,
+        scoredBeforeProfileChange: viewer.kind === "demo" && editedMeanwhile,
+        scoredAt: clock.now(),
+      });
+    });
   };
-  const editedMeanwhile = (await profileVersion(db, viewer)) !== before;
-  await saveMatch(db, {
-    userId: viewer.userId,
-    jobListingId: id,
-    label: labelFor(settled, { isLoose }),
-    isLoose,
-    checklist: settled,
-    scoredBeforeProfileChange: viewer.kind === "demo" && editedMeanwhile,
-    scoredAt: clock.now(),
-  });
-  return { ok: true, jobListing: (await getJobDetails(db, viewer, id))!, refusal: null };
+  const scored = await fillChecklist({ ai, clock }, viewer, job, profile, resumeText, ipHash, save);
+
+  // Whatever happened here, another request may have saved a Match or replaced the description.
+  const jobListing = await getJobDetails(db, viewer, id);
+  if (!jobListing) return { ok: false, refusal: "not_found" };
+  if (jobListing.unscored?.reason !== "ready") return { ok: true, jobListing, refusal: null };
+  return { ok: true, jobListing, refusal: scored.ok ? "in_progress" : scored.refusal };
+}
+
+// Whether nothing has scored this Job Listing, or replaced its description, since it was read.
+async function stillUnscored(tx: Tx, viewer: Viewer, job: JobDetails): Promise<boolean> {
+  const [match] = await tx
+    .select({ id: matches.id })
+    .from(matches)
+    .where(and(eq(matches.userId, viewer.userId), eq(matches.jobListingId, job.id)));
+  return !match && (await describedAs(tx, viewer, job));
+}
+
+async function describedAs(tx: Tx, viewer: Viewer, job: JobDetails): Promise<boolean> {
+  const listings = viewerJobListings(tx, viewer);
+  const [now] = await tx
+    .select({ description: listings.description })
+    .from(listings)
+    .where(eq(listings.id, job.id));
+  return now?.description === job.description;
+}
+
+// Makes saving a Match and replacing the pasted description take turns.
+async function lockPastedDescription(tx: Tx, viewer: Viewer, id: string) {
+  await tx
+    .select({ id: pastedDescriptions.jobListingId })
+    .from(pastedDescriptions)
+    .where(and(eq(pastedDescriptions.userId, viewer.userId), eq(pastedDescriptions.jobListingId, id)))
+    .for("update");
 }
 
 export type PasteResult =
   | { ok: true; jobListing: JobDetails }
   | { ok: false; refusal: "not_found" | "not_in_demo" | "has_description" };
 
-// "Paste full description", for a Job Listing that came without one. Only its User sees it.
+// "Paste full description", for a Job Listing that came without one. Only its User sees it. Pasting
+// again replaces the text, and clears the Match made from it.
 export async function pasteDescription(
   db: Database,
   viewer: Viewer,
@@ -97,17 +136,20 @@ export async function pasteDescription(
   if (!job) return { ok: false, refusal: "not_found" };
   // Pasted text goes to the AI, so a Demo Account could use it to ask anything.
   if (viewer.kind === "demo") return { ok: false, refusal: "not_in_demo" };
-  if (hasFullDescription(job.description)) {
+  if (hasFullDescription(job.description) && !job.descriptionPasted) {
     return { ok: false, refusal: "has_description" };
   }
   const row = { userId: viewer.userId, jobListingId: id, description, pastedAt: now };
-  await db
-    .insert(pastedDescriptions)
-    .values(row)
-    .onConflictDoUpdate({
-      target: [pastedDescriptions.userId, pastedDescriptions.jobListingId],
-      set: { description, pastedAt: now },
-    });
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(pastedDescriptions)
+      .values(row)
+      .onConflictDoUpdate({
+        target: [pastedDescriptions.userId, pastedDescriptions.jobListingId],
+        set: { description, pastedAt: now },
+      });
+    await tx.delete(matches).where(and(eq(matches.userId, viewer.userId), eq(matches.jobListingId, id)));
+  });
   return { ok: true, jobListing: (await getJobDetails(db, viewer, id))! };
 }
 
@@ -126,7 +168,7 @@ async function primaryResumeText(db: Database, viewer: Viewer): Promise<string |
     .select({ text: resumes.redactedText })
     .from(resumes)
     .where(and(eq(resumes.userId, viewer.userId), eq(resumes.isPrimary, true)));
-  return row?.text.slice(0, MAX_RESUME_CHARS) ?? null;
+  return row ? cut(row.text, MAX_RESUME_CHARS) : null;
 }
 
 // Asking the AI ----------------------------------------------------------------
@@ -183,7 +225,7 @@ function listingText(job: JobDetails): string {
     `Location label: ${job.locationText ?? "not stated"}`,
     ...(job.workMode ? [`Work mode: ${job.workMode.replace("_", "-")}`] : []),
     "",
-    (job.description ?? "").slice(0, MAX_DESCRIPTION_LENGTH),
+    cut(job.description ?? "", MAX_DESCRIPTION_LENGTH),
   ].join("\n");
 }
 
@@ -197,7 +239,7 @@ function profileLines(profile: Profile): string {
     const given = values.filter((v) => v);
     return given.length > 0 ? [`${name}: ${given.join("; ")}`] : [];
   };
-  return [
+  const lines = [
     ...line("Target titles", p.targetTitles),
     ...line("Level", [p.level]),
     ...line("Lives in", [`${p.homeCity}, ${p.homeState}`]),
@@ -225,20 +267,20 @@ function profileLines(profile: Profile): string {
     ...profile.projects.flatMap((project) =>
       line("Project", [[project.name, project.description].filter(Boolean).join(": ")]),
     ),
-  ]
-    .join("\n")
-    .slice(0, MAX_PROFILE_CHARS);
+  ];
+  return cut(lines.join("\n"), MAX_PROFILE_CHARS);
 }
 
+// Fills in the checklist and saves it, or says why not.
 async function fillChecklist(
-  ai: AiGateway,
+  { ai, clock }: Pick<ScoreDeps, "ai" | "clock">,
   viewer: Viewer,
   job: JobDetails,
   profile: Profile,
   resumeText: string | null,
   ipHash: string,
-  now: Date,
-): Promise<{ ok: true; checklist: Checklist } | { ok: false; refusal: ScoreRefusal }> {
+  save: (checklist: Checklist) => Promise<void>,
+): Promise<{ ok: true } | { ok: false; refusal: ScoreRefusal }> {
   const sources: Sources = {
     listing: listingText(job),
     profile: profileLines(profile),
@@ -247,22 +289,13 @@ async function fillChecklist(
   const question = {
     viewer,
     jobListingId: job.id,
-    instructions: instructionsFor(sources.profile, resumeText, now),
+    instructions: instructionsFor(sources.profile, resumeText, clock.now()),
   };
   const listing = { role: "user" as const, content: `<job_listing>\n${sources.listing}\n</job_listing>` };
-  const first = await ai.ask({
-    ...question,
-    purpose: viewer.kind === "demo" ? "demo_live_match" : "match",
-    ipHash,
-    messages: [listing],
-    answer: aiChecklist,
-  });
-  if (!first.ok) return first;
-
   // Quotes that weren't found get one more try. If that isn't possible, they stay unverified.
-  let filled = first.answer;
-  const missing = quotesIn(filled, sources).filter((q) => !q.found);
-  if (missing.length > 0) {
+  const checked = async (first: { answer: AiChecklist; text: string }): Promise<AiChecklist> => {
+    const missing = quotesIn(first.answer, sources).filter((q) => !q.found);
+    if (missing.length === 0) return first.answer;
     const retry = await ai.ask({
       ...question,
       purpose: "match_retry",
@@ -273,9 +306,24 @@ async function fillChecklist(
       ],
       answer: aiQuotes,
     });
-    if (retry.ok) filled = withQuotes(filled, missing, retry.answer.quotes);
-  }
-  return { ok: true, checklist: verifiedChecklist(filled, sources) };
+    return retry.ok ? withQuotes(first.answer, missing, retry.answer.quotes) : first.answer;
+  };
+  return ai.askInTurn(
+    {
+      ...question,
+      purpose: viewer.kind === "demo" ? "demo_live_match" : "match",
+      ipHash,
+      messages: [listing],
+      answer: aiChecklist,
+    },
+    {
+      stillNeeded: (tx) => stillUnscored(tx, viewer, job),
+      use: async (first) => {
+        await save(verifiedChecklist(await checked(first), sources));
+        return { ok: true as const };
+      },
+    },
+  );
 }
 
 // Checking quotes -----------------------------------------------------------------
@@ -298,10 +346,11 @@ const evidenceFound = (quote: string, sources: Sources) =>
   quoteAppears(quote, sources.resume) || quoteAppears(quote, sources.profile);
 
 // Every quote the checklist depends on. A requirement judged met or partial depends on its evidence
-// even when no quote was given.
+// even when no quote was given, and a conflict on the listing's words; an unclear location may have none.
 function quotesIn(filled: AiChecklist, sources: Sources): PlacedQuote[] {
   const quotes: PlacedQuote[] = [];
-  if (filled.location !== "ok") {
+  const noQuoteNeeded = filled.location === "unclear" && !filled.locationQuote.trim();
+  if (filled.location !== "ok" && !noQuoteNeeded) {
     const found = quoteAppears(filled.locationQuote, sources.listing);
     quotes.push({ id: "location", quote: filled.locationQuote, from: "the listing", found });
   }

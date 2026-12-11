@@ -16,6 +16,11 @@ import type { Viewer } from "./viewer.ts";
 
 const MODEL = "claude-haiku-5-5";
 const MAX_OUTPUT_TOKENS = 4_000;
+const CALL_TIMEOUT_MS = 60_000;
+
+// How long one turn (see askInTurn) can last: its call, one retry, and saving what came of them.
+// One still running after that belonged to a server that crashed.
+const TURN_MS = 2 * CALL_TIMEOUT_MS + 30_000;
 
 export const AI_LIMITS_MICRO_USD = { wholeApp: 5_000_000, allDemos: 500_000, owner: 3_000_000 } as const;
 
@@ -44,7 +49,7 @@ export function anthropicFromEnv(): AnthropicClients | null {
 
 function connect(apiKey: string): AnthropicClient {
   // No SDK retries: a reservation covers one call, and one that timed out may still be charged.
-  const client = new Anthropic({ apiKey, maxRetries: 0, timeout: 60_000 });
+  const client = new Anthropic({ apiKey, maxRetries: 0, timeout: CALL_TIMEOUT_MS });
   return { createMessage: (params) => client.messages.create(params) };
 }
 
@@ -65,8 +70,22 @@ export interface AiQuestion<T> {
 
 export type AiAnswer<T> = { ok: true; answer: T; text: string } | { ok: false; refusal: ScoreRefusal };
 
+// What a question asked in turn does, besides being asked.
+export interface Turn<T, R> {
+  // Checked under the lock, once no other turn is running: false if one already did this.
+  stillNeeded(tx: Tx): Promise<boolean>;
+  // Uses the answer, such as by saving it. The turn lasts until this is done.
+  use(answer: { answer: T; text: string }): Promise<R>;
+}
+
 export interface AiGateway {
   ask<T>(question: AiQuestion<T>): Promise<AiAnswer<T>>;
+  // As ask, but a User has one turn at a time for a purpose and Job Listing, so two requests at
+  // once don't both pay for one answer. The other is refused as in progress.
+  askInTurn<T, R>(
+    question: AiQuestion<T>,
+    turn: Turn<T, R>,
+  ): Promise<R | { ok: false; refusal: ScoreRefusal }>;
 }
 
 export interface AiGatewayDeps {
@@ -78,15 +97,45 @@ export interface AiGatewayDeps {
 }
 
 export function createAiGateway({ db, clock, clients, logger }: AiGatewayDeps): AiGateway {
-  async function ask<T>(question: AiQuestion<T>): Promise<AiAnswer<T>> {
-    if (!clients) return { ok: false, refusal: "paused" };
+  // Reserves a question's cost and gives what's needed to ask it, or says why it can't be.
+  async function begin<T>(question: AiQuestion<T>, stillNeeded?: Turn<T, unknown>["stillNeeded"]) {
+    if (!clients) return { ok: false as const, refusal: "paused" as const };
     const params = messageParams(question);
-    const reservation = await reserve(db, question, maxCost(params), clock.now());
+    const reservation = await reserve(db, question, maxCost(params), clock.now(), stillNeeded);
     if (!reservation.ok) return reservation;
+    return { ok: true as const, question, client: clients[question.viewer.kind], params, reservation };
+  }
 
+  async function ask<T>(question: AiQuestion<T>): Promise<AiAnswer<T>> {
+    const begun = await begin(question);
+    return begun.ok ? call(begun) : begun;
+  }
+
+  async function askInTurn<T, R>(question: AiQuestion<T>, turn: Turn<T, R>) {
+    const begun = await begin(question, turn.stillNeeded);
+    if (!begun.ok) return begun;
+    try {
+      const answer = await call(begun);
+      return answer.ok ? await turn.use(answer) : answer;
+    } finally {
+      await endTurn(db, begun.reservation);
+    }
+  }
+
+  async function call<T>({
+    question,
+    client,
+    params,
+    reservation,
+  }: {
+    question: AiQuestion<T>;
+    client: AnthropicClient;
+    params: Anthropic.MessageCreateParamsNonStreaming;
+    reservation: Reservation;
+  }): Promise<AiAnswer<T>> {
     let message: Anthropic.Message;
     try {
-      message = await clients[question.viewer.kind].createMessage(params);
+      message = await client.createMessage(params);
     } catch (err) {
       // An error reply means the call never ran. No reply (a timeout, a dropped connection)
       // means it may have, so its whole reservation counts as spent.
@@ -110,7 +159,7 @@ export function createAiGateway({ db, clock, clients, logger }: AiGatewayDeps): 
     }
     return { ok: true, ...parsed };
   }
-  return { ask };
+  return { ask, askInTurn };
 }
 
 function messageParams(q: AiQuestion<unknown>): Anthropic.MessageCreateParamsNonStreaming {
@@ -187,6 +236,8 @@ interface Reservation {
   maxCostMicroUsd: number;
   // The demo address count this call added, taken back if it never ran.
   ipCountId: string | null;
+  // It holds a turn, so it stays reserved until the turn ends.
+  inTurn: boolean;
 }
 
 // Checks every limit and, when the call fits under all of them, records its maximum cost. A
@@ -197,6 +248,7 @@ async function reserve(
   q: AiQuestion<unknown>,
   maxCostMicroUsd: number,
   now: Date,
+  stillNeeded?: (tx: Tx) => Promise<boolean>,
 ): Promise<Reservation | { ok: false; refusal: ScoreRefusal }> {
   const { userId, kind } = q.viewer;
   return db.transaction(async (tx) => {
@@ -205,6 +257,12 @@ async function reserve(
     const over = async (limit: number, scope?: SQL) =>
       (await spentThisMonth(tx, now, scope)) + maxCostMicroUsd > limit;
 
+    if (stillNeeded) {
+      // In this order: a turn saves its answer before it ends, so one that ended before the first
+      // check shows in the second.
+      if (await turnRunning(tx, q, now)) return refuse("in_progress");
+      if (!(await stillNeeded(tx))) return refuse("in_progress");
+    }
     const liveMatch = q.purpose === "demo_live_match";
     if (liveMatch) {
       if ((await countLiveMatches(tx, userId)) >= LIVE_MATCHES_PER_DEMO) return refuse("demo_used_up");
@@ -240,8 +298,33 @@ async function reserve(
         .returning({ id: demoIpCounts.id });
       ipCountId = added!.id;
     }
-    return { ok: true, id: row!.id, maxCostMicroUsd, ipCountId };
+    return { ok: true, id: row!.id, maxCostMicroUsd, ipCountId, inTurn: !!stillNeeded };
   });
+}
+
+async function turnRunning(tx: Tx, q: AiQuestion<unknown>, now: Date): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: aiUsage.id })
+    .from(aiUsage)
+    .where(
+      and(
+        eq(aiUsage.userId, q.viewer.userId),
+        eq(aiUsage.jobListingId, q.jobListingId),
+        eq(aiUsage.purpose, q.purpose),
+        eq(aiUsage.status, "reserved"),
+        gt(aiUsage.at, new Date(now.getTime() - TURN_MS)),
+      ),
+    )
+    .limit(1);
+  return !!row;
+}
+
+// Nothing more will be done with the call's answer. One that was released stays so.
+async function endTurn(db: Database, reservation: Reservation) {
+  await db
+    .update(aiUsage)
+    .set({ status: "settled" })
+    .where(and(eq(aiUsage.id, reservation.id), eq(aiUsage.status, "reserved")));
 }
 
 // The call ran: what it cost replaces what was reserved.
@@ -255,7 +338,7 @@ async function settle(
 ) {
   await db
     .update(aiUsage)
-    .set({ status: "settled", ...actual })
+    .set({ ...(reservation.inTurn ? {} : { status: "settled" as const }), ...actual })
     .where(eq(aiUsage.id, reservation.id));
 }
 

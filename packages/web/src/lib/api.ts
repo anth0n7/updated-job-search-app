@@ -18,6 +18,7 @@ import {
   type EditNoteRequest,
   type EditStageChangeRequest,
   type FactKind,
+  type JobDetails,
   type JobListingTab,
   type PreferencesInput,
   type Profile,
@@ -105,20 +106,36 @@ export function useJobDetails(id: string) {
   return useQuery({ queryKey: ["job-listings", "details", id], queryFn: () => fetchJobDetails(id) });
 }
 
+const SCORING_POLL_MS = 1000;
+
 // Scores an unscored Job Listing: on its own once `auto` is true, or when `refetch` is called. A
 // query, so leaving and coming back while it runs doesn't ask (and pay) twice; its answer, such as
-// "Not scored yet", is kept a few minutes rather than asked for again.
+// "Not scored yet", is kept a few minutes rather than asked for again. While another request (a second
+// tab, or one from before a reload) is scoring it, this one keeps asking until there's an answer.
 export function useScoreJobListing(id: string, auto: boolean) {
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: ["match-score", id],
     queryFn: async () => {
       const path = `/api/job-listings/${encodeURIComponent(id)}/score`;
-      const scored = scoreResponse.parse(await request(path, { method: "POST" }));
+      const ask = async () => {
+        const { jobListing, refusal } = scoreResponse.parse(await request(path, { method: "POST" }));
+        return refusal === "in_progress" ? null : { jobListing, refusal };
+      };
+      let scored = await ask();
+      while (!scored) {
+        await new Promise((resolve) => setTimeout(resolve, SCORING_POLL_MS));
+        scored = await ask();
+      }
       void queryClient.invalidateQueries({ queryKey: ["demo-status"] });
       void queryClient.invalidateQueries({ queryKey: ["ai-usage"] });
       if (!scored.refusal) {
-        queryClient.setQueryData(["job-listings", "details", id], scored.jobListing);
+        // Unless its description was replaced meanwhile, which made this Match out of date.
+        const key = ["job-listings", "details", id];
+        const shown = queryClient.getQueryData<JobDetails>(key);
+        if (!shown || shown.description === scored.jobListing.description) {
+          queryClient.setQueryData(key, scored.jobListing);
+        }
         void queryClient.invalidateQueries({ queryKey: ["job-listings"] });
         void queryClient.invalidateQueries({ queryKey: ["applications"] });
       }
@@ -132,7 +149,7 @@ export function useScoreJobListing(id: string, auto: boolean) {
   });
 }
 
-// "Paste full description", for a Job Listing that came without one.
+// "Paste full description", for a Job Listing that came without one, or to replace one pasted before.
 export function usePasteDescription(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -143,7 +160,13 @@ export function usePasteDescription(id: string) {
           sendJson("PUT", { description }),
         ),
       ),
-    onSuccess: (saved) => queryClient.setQueryData(["job-listings", "details", id], saved),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(["job-listings", "details", id], saved);
+      // Any Match of the earlier text is gone, so forget its answer and score the new text.
+      void queryClient.resetQueries({ queryKey: ["match-score", id] });
+      void queryClient.invalidateQueries({ queryKey: ["job-listings"] });
+      void queryClient.invalidateQueries({ queryKey: ["applications"] });
+    },
   });
 }
 
