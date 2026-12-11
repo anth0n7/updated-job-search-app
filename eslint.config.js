@@ -125,6 +125,21 @@ export default tseslint.config(
     },
   },
   {
+    // One Tx type, whatever a copy is called.
+    files: ["packages/**/*.{ts,tsx}", "e2e/**/*.ts"],
+    ignores: ["packages/core/src/db/client.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            ":matches(TSTypeAliasDeclaration, TSInterfaceDeclaration)[id.name='Tx'], TSIndexedAccessType > TSLiteralType > Literal[value='transaction']",
+          message: "Import Tx from packages/core/src/db/client.ts instead of defining a copy.",
+        },
+      ],
+    },
+  },
+  {
     // The gateway itself, and the fake Anthropic tests give it.
     files: ["packages/core/src/ai-gateway.ts", "packages/core/src/testing/anthropic.ts"],
     rules: { "no-restricted-imports": ["error", { patterns: [jobListingsImport] }] },

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "@/lib/theme";
 import { createFakeApi, jobCard, sampleProfile, type FakeJob } from "@/testing/fake-api";
 import { JobsPage } from "./JobsPage";
@@ -36,10 +36,6 @@ const READY = { reason: "ready", detail: null } as const;
 const panel = async () => within(await screen.findByRole("complementary", { name: "Job details" }));
 const SCORE = { method: "POST", path: "/api/job-listings/a/score", body: undefined };
 
-// jsdom has no matchMedia, which the theme reads to follow the system.
-beforeEach(() => {
-  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

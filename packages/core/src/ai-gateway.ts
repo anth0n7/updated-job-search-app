@@ -14,6 +14,10 @@ import type { Viewer } from "./viewer.ts";
 // could cost before it runs, then records what it really cost. Nothing that was said (prompt,
 // Resume text, answer) is stored or logged.
 
+// How this app calls Haiku, for code that adds a use of it: the model is MODEL, its prices are PRICES,
+// and messageParams turns thinking off. The SDK doesn't retry: a failed call is refused, and any second
+// try is a new question with its own reservation. Answers are structured output: the question's Zod
+// shape goes out as output_config.format, and an answer that stops early or doesn't fit it is refused.
 const MODEL = "claude-haiku-5-5";
 const MAX_OUTPUT_TOKENS = 4_000;
 const CALL_TIMEOUT_MS = 60_000;

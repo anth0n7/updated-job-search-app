@@ -4,7 +4,7 @@
 set -euo pipefail
 
 # Only production migrates. Previews share the development Neon project, so an
-# unmerged branch must not change it for everyone; migrate it by hand instead.
+# unmerged branch must not change it for everyone; CI migrates it after a merge.
 if [ "${VERCEL_ENV:-}" = "production" ]; then
   npm run db:migrate
 else

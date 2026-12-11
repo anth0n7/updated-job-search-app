@@ -24,9 +24,11 @@
     "db:generate": "npm run db:generate -w @ardua/core --",
     "db:migrate": "npm run db:migrate -w @ardua/core",
     "db:scratch": "tsx packages/core/src/db/scratch-cli.ts",
+    "smoke:scoring": "tsx packages/core/src/smoke-scoring-cli.ts",
     "accounts": "tsx packages/core/src/accounts-cli.ts",
     "job:hourly": "npm run hourly -w @ardua/jobs",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
+    "proof": "bash scripts/proof.sh",
     "check:env-files": "bash scripts/check-env-files.sh"
   },
   "devDependencies": {

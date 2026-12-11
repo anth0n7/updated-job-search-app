@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Types and unit tests before every push: this repo is private on GitHub Free, where CI can't block a
+# merge. They check the files in this checkout, as they are now.
+set -euo pipefail
+
+# Git gives a line per branch: <local ref> <local hash> <remote ref> <remote hash>. Deleting a branch
+# (an all-zero local hash) and the image-only pr-assets branch have no code to check.
+has_code=""
+while read -r _local_ref local_hash remote_ref _remote_hash; do
+  if [[ "$local_hash" =~ ^0+$ ]] || [ "$remote_ref" = "refs/heads/pr-assets" ]; then continue; fi
+  has_code=yes
+done
+[ -n "$has_code" ] || exit 0
+
+if [ ! -d node_modules ]; then
+  echo "pre-push: this checkout has no node_modules. Run: npm ci" >&2
+  exit 1
+fi
+npm run --silent typecheck
+npm run --silent test:unit

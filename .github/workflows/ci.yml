@@ -5,13 +5,15 @@ on:
   push:
     branches: [main]
 
-# Pull-request runs get no secrets: everything external is faked or throwaway.
+# Pull-request runs use no secrets: everything external is faked or throwaway. Only migrate-dev, which
+# runs on main alone, uses one.
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # On main, a newer push waits, so it can't cut a migration short.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   checks:
@@ -94,3 +96,37 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  # Applies merged migrations to ardua-dev (docs/adr/0003).
+  migrate-dev:
+    name: Migrate ardua-dev
+    needs: [checks, secrets, integration, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # A job's own "if" can't see secrets, so this step looks.
+      - name: Check for the ARDUA_DEV_DATABASE_URL secret
+        id: secret
+        env:
+          URL: ${{ secrets.ARDUA_DEV_DATABASE_URL }}
+        run: |
+          if [ -n "$URL" ]; then
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::ARDUA_DEV_DATABASE_URL isn't set, so ardua-dev was not migrated. See docs/deploy.md."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.secret.outputs.set == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.secret.outputs.set == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: steps.secret.outputs.set == 'true'
+      - run: npm run db:migrate
+        if: steps.secret.outputs.set == 'true'
+        env:
+          # ardua-dev's direct URL. The DATABASE_URL secret is production's: never use it here.
+          DATABASE_URL: ${{ secrets.ARDUA_DEV_DATABASE_URL }}

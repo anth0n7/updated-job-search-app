@@ -1,6 +1,6 @@
 import type { Checklist, JobCard, JobDetails, MatchLabel, MatchRequirement, WarningTag } from "@ardua/shared";
 import { sql } from "drizzle-orm";
-import type { Database } from "./db/client.ts";
+import type { Database, Tx } from "./db/client.ts";
 import { matches } from "./db/schema.ts";
 import { countsTowardLabel, judgedVerdict } from "./label-rules.ts";
 
@@ -8,8 +8,6 @@ import { countsTowardLabel, judgedVerdict } from "./label-rules.ts";
 // in the job details panel's Match tab. Code that scores a Match hands its checklist to
 // saveMatch; code that shows one selects matchCardFields or matchTabFields and passes the
 // row to matchOnCard or explainMatch.
-
-type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 export interface ScoredMatch {
   userId: string;

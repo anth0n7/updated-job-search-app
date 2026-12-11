@@ -1,5 +1,5 @@
 import { and, count, eq, gt, lt, lte, sql } from "drizzle-orm";
-import type { Database } from "./db/client.ts";
+import type { Database, Tx } from "./db/client.ts";
 import {
   applicationNotes,
   applications,
@@ -35,8 +35,6 @@ export const DEMO_CREATION_LIMITS = {
 
 // The fictional junior developer every Demo Account starts as.
 export const DEMO_USER_NAME = "Sam Rivera";
-
-type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 const HOUR_MS = 60 * 60 * 1000;
 const hoursAgo = (now: Date, h: number) => new Date(now.getTime() - h * HOUR_MS);

@@ -19,6 +19,7 @@ export default defineConfig({
           name: "web",
           include: ["packages/web/src/**/*.test.tsx"],
           environment: "jsdom",
+          setupFiles: ["packages/web/src/testing/setup.ts"],
         },
       },
       {

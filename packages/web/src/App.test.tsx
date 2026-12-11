@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { routes } from "./routes";
 import { ThemeProvider } from "@/lib/theme";
@@ -25,11 +25,6 @@ const googleForm = (within: HTMLElement | Document = document) => {
   const button = [...within.querySelectorAll("button")].find((b) => b.textContent === "Sign in with Google");
   return button?.closest("form") ?? null;
 };
-
-// jsdom has no matchMedia, which the theme reads to follow the system.
-beforeEach(() => {
-  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-});
 
 afterEach(() => {
   cleanup();

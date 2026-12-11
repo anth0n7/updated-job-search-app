@@ -38,8 +38,15 @@ one in a later deploy. That way the code that's live during a migration still wo
 | Tests (CI and local)  | a throwaway database per test file, dropped afterwards    |
 
 Previews share `ardua-dev` and do not migrate it, so an unmerged branch can't change it for everyone.
-After merging a migration, apply it to `ardua-dev` by hand: `DATABASE_URL=<ardua-dev URL> npm run db:migrate`.
-Never point a preview at production.
+After a merge, CI's `migrate-dev` job applies new migrations to `ardua-dev`. Never point a preview at
+production.
+
+`migrate-dev` needs the repository secret `ARDUA_DEV_DATABASE_URL`: ardua-dev's **direct** URL. Without
+it, the job does nothing and passes. Set it from a checkout whose `.env` points at `ardua-dev`:
+
+```sh
+grep "^DATABASE_URL_UNPOOLED=" .env | cut -d= -f2- | tr -d '"' | gh secret set ARDUA_DEV_DATABASE_URL
+```
 
 ## One-time setup (CLI)
 
@@ -237,10 +244,16 @@ generated SQL, and commit it.
 
 ## Checks
 
+`npm run proof` runs every check below except `smoke:scoring`, carries on past a failure, and exits
+non-zero if any failed. Its raw output is `proof/<commit hash>.log` in the checkout that ran it
+(`git worktree list` finds the others), which says if the working tree was dirty. Read that log
+before running the checks again on the same commit. The pre-push hook runs the types and unit tests.
+
 ```sh
 npm run lint && npm run format:check && npm run typecheck
 npm run test:unit
 npm run test:int     # needs Postgres; TEST_DATABASE_URL defaults to postgres://localhost:5432/postgres
 npm run test:e2e     # builds, then runs Playwright against a throwaway database
+npm run smoke:scoring  # one real Match, for under a cent; every test fakes Anthropic. Run it only when the owner asks
 npm run screenshots  # saves the main views to screenshots/ (docs/agents/pr-screenshots.md)
 ```
