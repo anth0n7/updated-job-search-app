@@ -54,7 +54,7 @@ export async function deleteOldFetchRuns(db: Database, now: Date): Promise<void>
 }
 
 // The last run that got Job Listings from anywhere.
-async function lastFetch(db: Database) {
+export async function lastFetch(db: Database) {
   const gotSomething = db
     .select({ id: fetchRunSources.id })
     .from(fetchRunSources)

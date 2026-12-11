@@ -17,6 +17,7 @@ function card(id: string, title: string): JobCard {
     salaryText: null,
     checkLocation: false,
     postedAt: "2026-12-01T00:00:00.000Z",
+    source: null,
     match: { label: "good", warnings: [], conflictQuote: null },
     applicationStage: null,
   };
@@ -90,6 +91,7 @@ function stubApi() {
       };
       return json(body);
     }
+    if (path === "/api/saved-searches") return json({ savedSearches: [], lastCheckedAt: null });
     if (path.startsWith("/api/job-listings?")) {
       const body: JobListingsResponse = {
         jobListings: CARDS,

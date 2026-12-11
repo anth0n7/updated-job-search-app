@@ -146,7 +146,7 @@ describe("a saved Match, as the User sees it", () => {
     await matched(viewer, "Fine", {});
 
     const notForYou = await feed(viewer, "not-for-you");
-    expect(notForYou.jobListings.map((c) => [c.title, c.match.conflictQuote])).toEqual([
+    expect(notForYou.jobListings.map((c) => [c.title, c.match!.conflictQuote])).toEqual([
       ["Conflict", "On-site in Denver, 5 days a week"],
     ]);
     expect((await titles(viewer)).sort()).toEqual(["Fine", "Unclear location"]);
@@ -163,7 +163,7 @@ describe("a saved Match, as the User sees it", () => {
       stale: await matched(viewer, "Stale", { scoredBeforeProfileChange: true }),
       fine: await matched(viewer, "Fine", {}),
     };
-    const cards = Object.fromEntries((await feed(viewer)).jobListings.map((c) => [c.id, c.match.warnings]));
+    const cards = Object.fromEntries((await feed(viewer)).jobListings.map((c) => [c.id, c.match!.warnings]));
     const expected = {
       location: ["Check location"],
       contradictory: ["Check this"],
@@ -220,7 +220,7 @@ describe("a saved Match, as the User sees it", () => {
     });
 
     const forYou = await feed(viewer);
-    expect(forYou.jobListings.map((c) => [c.title, c.match.label])).toEqual([["Rescored", "strong"]]);
+    expect(forYou.jobListings.map((c) => [c.title, c.match!.label])).toEqual([["Rescored", "strong"]]);
     expect(forYou.counts["not-for-you"]).toBe(0);
   });
 });

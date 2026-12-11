@@ -79,7 +79,7 @@ type MatchCardRow = {
   contradictory: boolean;
 };
 
-export function matchOnCard(m: MatchCardRow): JobCard["match"] {
+export function matchOnCard(m: MatchCardRow): NonNullable<JobCard["match"]> {
   return {
     label: m.label,
     warnings: warningTags(m),

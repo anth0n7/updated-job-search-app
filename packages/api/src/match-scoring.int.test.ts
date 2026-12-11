@@ -407,7 +407,7 @@ describe("scoring a Job Listing", () => {
     await score(cookie, id);
 
     const card = (await feed(cookie, "not-for-you")).jobListings.find((j) => j.id === id);
-    expect(card!.match.conflictQuote).toBe("three twelve-hour shifts a week");
+    expect(card!.match!.conflictQuote).toBe("three twelve-hour shifts a week");
     expect((await feed(cookie)).jobListings.map((j) => j.id)).not.toContain(id);
   });
 
@@ -1042,7 +1042,7 @@ describe("Score this job in the demo", () => {
     expect((await open(cookie, late)).match!.warnings).toEqual([]);
     expect(JSON.stringify(anthropic.calls[1]!.params)).toContain("Svelte");
     const cards = (await feed(cookie)).jobListings;
-    expect(cards.filter((c) => c.id !== late).every((c) => c.match.warnings.includes(STALE))).toBe(true);
+    expect(cards.filter((c) => c.id !== late).every((c) => c.match!.warnings.includes(STALE))).toBe(true);
   });
 
   it("marks a Match whose Profile was edited while it was being scored", async () => {

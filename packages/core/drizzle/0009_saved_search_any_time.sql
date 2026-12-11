@@ -1,0 +1,1 @@
+ALTER TABLE "saved_searches" ALTER COLUMN "posted_within_days" DROP NOT NULL;

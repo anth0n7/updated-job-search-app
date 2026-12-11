@@ -92,6 +92,31 @@ describe("a fetched Job Listing in the app", () => {
     expect(feed.body.jobListings).toMatchObject([{ id, checkLocation: true }]);
   });
 
+  it("says on its card which Job Source it's from, when it was last there, and the original", async () => {
+    await watch("acme");
+    sources.answer("acme", { json: { jobs: [greenhouseJob(1), greenhouseJob(2)] } });
+    await fetchNow();
+    clock.advance(6 * HOUR_MS);
+    await fetchNow();
+    const { id, cookie } = await userWithMatch("Engineer 1");
+
+    const source = {
+      name: "Greenhouse",
+      url: "https://boards.greenhouse.io/acme/jobs/1",
+      fetchedAt: clock.now().toISOString(),
+    };
+    expect((await get("/api/job-listings", cookie)).body.jobListings).toMatchObject([{ id, source }]);
+    // And when a search finds it without a Match.
+    const found = await get("/api/job-listings?keywords=engineer", cookie);
+    expect(found.body.jobListings).toContainEqual(
+      expect.objectContaining({
+        title: "Engineer 2",
+        match: null,
+        source: { ...source, url: "https://boards.greenhouse.io/acme/jobs/2" },
+      }),
+    );
+  });
+
   it.each(["Remote", "Austin, TX"])("doesn't say to check the location %j", async (name) => {
     await watch("acme");
     sources.answer("acme", { json: { jobs: [greenhouseJob(1, { location: { name } })] } });

@@ -1,11 +1,12 @@
-import { hasFullDescription } from "@ardua/shared";
-import type { JobCard, JobDetails, JobListingTab, JobListingsResponse } from "@ardua/shared";
-import { and, asc, desc, eq, gte, ne, not, sql, type SQL } from "drizzle-orm";
+import { hasFullDescription, providerNames } from "@ardua/shared";
+import type { JobCard, JobDetails, JobListingTab, JobListingsResponse, SearchCriteria } from "@ardua/shared";
+import { and, asc, desc, eq, gte, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
 import { applications, jobListingSources, matches } from "./db/schema.ts";
 import { outsideProfile } from "./profile-filter.ts";
 import { getPreferences } from "./profiles.ts";
 import { explainMatch, matchCardFields, matchOnCard, matchTabFields } from "./matches.ts";
+import { fitsSearch } from "./search.ts";
 import type { Viewer } from "./viewer.ts";
 import { viewerJobListings } from "./viewer-job-listings.ts";
 
@@ -20,25 +21,34 @@ const countWhere = (condition: SQL) => sql<number>`count(*) filter (where ${cond
 //   before related ones, then fewest missed must-haves, then newest.
 // - New: posted in the last 3 days, newest first.
 // - Probably not for you: the checklist found a conflict with the Profile.
+// Given search criteria, the tabs hold the Job Listings that fit them instead, Matched or not:
+// ones without a Match are under For you, after the ranked ones.
 export async function listJobsFeed(
   db: Database,
   viewer: Viewer,
   tab: JobListingTab,
   now: Date,
+  criteria: SearchCriteria | null = null,
 ): Promise<JobListingsResponse> {
   const listings = viewerJobListings(db, viewer);
   const newSince = new Date(now.getTime() - NEW_WITHIN_MS);
   const isNew = gte(listings.postedAt, newSince);
-  // A hand-added Job Listing is already the viewer's own find: it's on the Applications page.
-  const scope = and(eq(matches.userId, viewer.userId), ne(listings.kind, "hand_added"))!;
+  const ownMatch = and(eq(matches.jobListingId, listings.id), eq(matches.userId, viewer.userId));
+  const scope = criteria
+    ? fitsSearch(listings, criteria, now)
+    : // A hand-added Job Listing is already the viewer's own find: it's on the Applications page.
+      and(isNotNull(matches.id), ne(listings.kind, "hand_added"))!;
+  // False without a Match.
+  const hasConflict = sql`${matches.hasConflict} is true`;
+  const noConflict = sql`${matches.hasConflict} is not true`;
 
   const tabFilter: Record<JobListingTab, SQL> = {
-    "for-you": not(matches.hasConflict),
-    new: and(not(matches.hasConflict), isNew)!,
-    "not-for-you": eq(matches.hasConflict, true),
+    "for-you": noConflict,
+    new: and(noConflict, isNew)!,
+    "not-for-you": hasConflict,
   };
   const order: Record<JobListingTab, SQL[]> = {
-    // match_label is a Postgres enum declared best-first, so it sorts by rank.
+    // match_label is a Postgres enum declared best-first, so it sorts by rank. No Match sorts last.
     "for-you": [
       asc(matches.label),
       desc(matches.isTargetRole),
@@ -60,11 +70,13 @@ export async function listJobsFeed(
       checkLocation: listings.checkLocation,
       salaryText: listings.salaryText,
       postedAt: listings.postedAt,
+      kind: listings.kind,
+      arrivedAt: listings.arrivedAt,
       match: matchCardFields,
       applicationStage: applications.stage,
     })
-    .from(matches)
-    .innerJoin(listings, eq(listings.id, matches.jobListingId))
+    .from(listings)
+    .leftJoin(matches, ownMatch)
     .leftJoin(
       applications,
       and(eq(applications.jobListingId, listings.id), eq(applications.userId, viewer.userId)),
@@ -73,23 +85,67 @@ export async function listJobsFeed(
     .orderBy(...order[tab])
     .limit(FEED_LIMIT);
 
+  const sources = await sourcesOf(
+    db,
+    rows.filter((row) => row.kind === "fetched").map((row) => row.id),
+  );
+
   const [counts] = await db
     .select({
       forYou: countWhere(tabFilter["for-you"]),
       new: countWhere(tabFilter.new),
       notForYou: countWhere(tabFilter["not-for-you"]),
     })
-    .from(matches)
-    .innerJoin(listings, eq(listings.id, matches.jobListingId))
+    .from(listings)
+    .leftJoin(matches, ownMatch)
     .where(scope);
 
   return {
-    jobListings: rows.map(({ postedAt, match, ...card }): JobCard => ({
+    jobListings: rows.map(({ postedAt, kind, arrivedAt, match, ...card }): JobCard => ({
       ...card,
       postedAt: postedAt.toISOString(),
-      match: matchOnCard(match),
+      source: sourceOf({ kind, arrivedAt }, sources.get(card.id)),
+      match: match ? matchOnCard(match) : null,
     })),
     counts: { "for-you": counts!.forYou, new: counts!.new, "not-for-you": counts!.notForYou },
+  };
+}
+
+type JobSourceOf = Pick<typeof jobListingSources.$inferSelect, "provider" | "url" | "lastSeenAt">;
+
+// Every Job Source each of these Job Listings was found on, by Job Listing id. Ones it's still on
+// come first, then the one that found it first.
+async function sourcesOf(db: Database, jobListingIds: string[]): Promise<Map<string, JobSourceOf[]>> {
+  const found = new Map<string, JobSourceOf[]>();
+  if (jobListingIds.length === 0) return found;
+  const rows = await db
+    .select({
+      jobListingId: jobListingSources.jobListingId,
+      provider: jobListingSources.provider,
+      url: jobListingSources.url,
+      lastSeenAt: jobListingSources.lastSeenAt,
+    })
+    .from(jobListingSources)
+    .where(inArray(jobListingSources.jobListingId, jobListingIds))
+    .orderBy(sql`${jobListingSources.closedAt} is not null`, asc(jobListingSources.firstSeenAt));
+  for (const { jobListingId, ...source } of rows) {
+    found.set(jobListingId, [...(found.get(jobListingId) ?? []), source]);
+  }
+  return found;
+}
+
+// Where a fetched Job Listing came from, for its card. Without a record of its Job Source, only
+// when it arrived.
+function sourceOf(
+  listing: { kind: string; arrivedAt: Date },
+  [source]: JobSourceOf[] = [],
+): JobCard["source"] {
+  if (listing.kind !== "fetched") return null;
+  if (!source) return { fetchedAt: listing.arrivedAt.toISOString(), name: null, url: null };
+  return {
+    fetchedAt: source.lastSeenAt.toISOString(),
+    name: providerNames[source.provider],
+    url: source.url,
   };
 }
 
@@ -114,6 +170,7 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
       description: listings.description,
       descriptionPasted: listings.descriptionPasted,
       postedAt: listings.postedAt,
+      arrivedAt: listings.arrivedAt,
       kind: listings.kind,
       hiddenBy: listings.hiddenBy,
       match: matchTabFields,
@@ -129,19 +186,11 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
     .where(eq(listings.id, id));
   if (!row) return null;
 
-  const sources = await db
-    .select({
-      provider: jobListingSources.provider,
-      url: jobListingSources.url,
-      lastSeenAt: jobListingSources.lastSeenAt,
-    })
-    .from(jobListingSources)
-    .where(eq(jobListingSources.jobListingId, row.id))
-    .orderBy(asc(jobListingSources.firstSeenAt));
-
-  const { match, postedAt, kind, ...listing } = row;
+  const sources = (await sourcesOf(db, [id])).get(row.id) ?? [];
+  const { match, postedAt, arrivedAt, kind, ...listing } = row;
   return {
     ...listing,
+    source: sourceOf({ kind, arrivedAt }, sources),
     handAdded: kind === "hand_added",
     sources: sources.map((s) => ({ ...s, lastSeenAt: s.lastSeenAt.toISOString() })),
     postedAt: postedAt.toISOString(),

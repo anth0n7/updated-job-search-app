@@ -6,6 +6,7 @@ import { HowItWorksPage } from "@/pages/HowItWorksPage";
 import { SettingsPage } from "@/pages/PlaceholderPages";
 import { PrivacyPage } from "@/pages/PrivacyPage";
 import { ProfilePage } from "@/pages/ProfilePage";
+import { SavedSearchesPage } from "@/pages/SavedSearchesPage";
 
 // Every page. The Shell shows a signed-out visitor the landing page instead (or How it works, or Privacy).
 export const routes: RouteObject[] = [
@@ -14,6 +15,7 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <Navigate to="/jobs" replace /> },
       { path: "jobs", element: <JobsPage /> },
+      { path: "jobs/saved-searches", element: <SavedSearchesPage /> },
       { path: "applications", element: <ApplicationsPage /> },
       { path: "profile", element: <ProfilePage /> },
       { path: "how-it-works", element: <HowItWorksPage /> },

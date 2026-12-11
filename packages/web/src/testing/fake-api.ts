@@ -15,6 +15,8 @@ import type {
   JobDetails,
   JobListingsResponse,
   Profile,
+  SavedSearch,
+  SavedSearchesResponse,
   ScoreRefusal,
   ScoreResponse,
   Stage,
@@ -63,6 +65,7 @@ export function jobCard(id: string, title: string, overrides: Partial<JobCard> =
     salaryText: null,
     checkLocation: false,
     postedAt: "2026-12-01T00:00:00.000Z",
+    source: null,
     match: { label: "good", warnings: [], conflictQuote: null },
     applicationStage: null,
     ...overrides,
@@ -143,6 +146,7 @@ export function createFakeApi({
   refusePaste,
   refuseHiding = false,
   liveMatchesLeft = 5,
+  savedSearches = [],
   aiUsage = { usedMicroUsd: 0, limitMicroUsd: 1_000_000, resetsAt: "2027-01-01T00:00:00.000Z" },
   fetchStatus = { lastFetchedAt: null, overdue: false },
   howItWorks = {
@@ -168,11 +172,18 @@ export function createFakeApi({
   // Hiding or unhiding a Job Listing fails.
   refuseHiding?: boolean;
   liveMatchesLeft?: number;
+  savedSearches?: SavedSearch[];
   aiUsage?: AiUsageResponse;
   fetchStatus?: FetchStatusResponse;
   howItWorks?: HowItWorksResponse;
 }) {
-  const state = { jobs: [...jobs], applications: [...applications], viewerKind, profile };
+  const state = {
+    jobs: [...jobs],
+    applications: [...applications],
+    viewerKind,
+    profile,
+    savedSearches: [...savedSearches],
+  };
   const writes: Write[] = [];
   let nextId = 1;
   const newId = (prefix: string) => `${prefix}${nextId++}`;
@@ -217,9 +228,9 @@ export function createFakeApi({
       match: unscored
         ? null
         : {
-            ...match,
+            ...match!,
             isLoose: false,
-            summary: `Why ${j.card.title} is ${match.label}.`,
+            summary: `Why ${j.card.title} is ${match!.label}.`,
             locationQuote: "Remote (US)",
             counts: { met: 0, partial: 0, notMet: 0, unknown: 0 },
             requirements: [],
@@ -258,7 +269,15 @@ export function createFakeApi({
     }
     if (path.startsWith("/api/profile")) return handleProfile(method, path, body);
     if (path.startsWith("/api/job-listings?")) {
-      const cards = state.jobs.filter((j) => !j.handAdded && !hiddenBy(j)).map(card);
+      const params = new URLSearchParams(path.split("?")[1]);
+      const savedId = params.get("savedSearch");
+      const saved = state.savedSearches.find((s) => s.id === savedId);
+      if (savedId && !saved) return notFound();
+      // A search finds titles that contain its keywords; its other criteria are ignored here.
+      const keywords = (saved?.keywords ?? params.get("keywords") ?? "").toLowerCase();
+      const cards = state.jobs
+        .filter((j) => !j.handAdded && !hiddenBy(j) && j.card.title.toLowerCase().includes(keywords))
+        .map(card);
       const res: JobListingsResponse = {
         jobListings: cards,
         counts: { "for-you": cards.length, new: 0, "not-for-you": 0 },
@@ -267,6 +286,7 @@ export function createFakeApi({
     }
     if (path === "/api/fetch-status") return json(fetchStatus);
     if (path === "/api/how-it-works") return json(howItWorks);
+    if (path.startsWith("/api/saved-searches")) return handleSavedSearches(method, path, body);
     if (path === "/api/ai-usage") return json(aiUsage);
     if (path === "/api/hidden") {
       const res: HiddenResponse = {
@@ -337,7 +357,7 @@ export function createFakeApi({
             locationText: j.card.locationText,
             handAdded: !!j.handAdded,
           },
-          matchLabel: j.handAdded ? null : j.card.match.label,
+          matchLabel: j.handAdded ? null : (j.card.match?.label ?? null),
           lastNote: notes.at(-1)?.body ?? null,
         };
       });
@@ -398,6 +418,36 @@ export function createFakeApi({
     if (method === "PATCH") Object.assign(entry, input);
     syncStage(a);
     return json(details(a));
+  }
+
+  function handleSavedSearches(method: string, path: string, body: unknown): Response {
+    const [, id, view] = path.match(/^\/api\/saved-searches(?:\/([^/]+))?(\/view)?$/) ?? [];
+    if (!id && method === "GET") {
+      const res: SavedSearchesResponse = {
+        savedSearches: state.savedSearches,
+        lastCheckedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      };
+      return json(res);
+    }
+    const input = body as Omit<SavedSearch, "id" | "newCount">;
+    if (!id) {
+      const made: SavedSearch = { ...input, id: newId("search"), newCount: 0 };
+      state.savedSearches.push(made);
+      return json(made, 201);
+    }
+    const index = state.savedSearches.findIndex((s) => s.id === id);
+    const current = state.savedSearches[index];
+    if (!current) return notFound();
+    if (view) {
+      state.savedSearches[index] = { ...current, newCount: 0 };
+      return json(current);
+    }
+    if (method === "DELETE") {
+      state.savedSearches.splice(index, 1);
+      return json({ deleted: true });
+    }
+    state.savedSearches[index] = { ...current, ...input };
+    return json(state.savedSearches[index]);
   }
 
   // The Profile, kept simply: entries are stored as sent, and the years are left as they were.
