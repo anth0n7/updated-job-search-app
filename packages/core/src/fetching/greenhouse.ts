@@ -2,6 +2,7 @@ import { z } from "zod";
 import { parseWithOffices } from "../locations/parse-location.ts";
 import { checkFormat, type JobSource, type SourceListing } from "./job-source.ts";
 import { htmlToText, salaryIn } from "./listing-text.ts";
+import type { SourceClient } from "./source-client.ts";
 
 // Greenhouse's public Job Board API. One request gives a whole board, descriptions included.
 // https://developers.greenhouse.io/job-board.html
@@ -35,6 +36,15 @@ export const greenhouse: JobSource = {
     return { listings: jobs.map(toListing), etag: reply.etag };
   },
 };
+
+// What the company calls itself on its board.
+export async function greenhouseCompanyName(client: SourceClient, board: string): Promise<string | null> {
+  const reply = await client.getJson(
+    `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}`,
+  );
+  if (reply === "not_modified") return null;
+  return checkFormat(z.object({ name: z.string() }), reply.body).name.trim() || null;
+}
 
 function toListing(job: GreenhouseJob): SourceListing {
   const locationText = job.location?.name?.trim() || null;

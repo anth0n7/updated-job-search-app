@@ -21,6 +21,7 @@ const BOARD_IN_URL = /\/(?:boards|v0\/postings|job-board)\/([^/?]+)|\/(remotive|
 
 // Stands in for Greenhouse, Lever and Ashby, and for Remotive and RemoteOK, whose boards are "remotive"
 // and "remoteok". A board with no answer set is "not found".
+// Greenhouse's name for the company on board "acme" is "acme name".
 export function createFakeJobSources(): FakeJobSources {
   const answers = new Map<string, BoardReply[]>();
   let now = 0;
@@ -30,7 +31,7 @@ export function createFakeJobSources(): FakeJobSources {
     answer: (board, ...replies) => void answers.set(board, replies),
     async fetcher(url, { headers }) {
       const [, companyBoard, feed] = BOARD_IN_URL.exec(url)!;
-      const board = (companyBoard ?? feed)!;
+      const board = (companyBoard ?? feed)! + (/\/v1\/boards\/[^/?]+$/.test(url) ? " name" : "");
       fake.requests.push({ board, headers });
       fake.mostAtOnce = Math.max(fake.mostAtOnce, ++now);
       await new Promise((resolve) => setTimeout(resolve, 1));

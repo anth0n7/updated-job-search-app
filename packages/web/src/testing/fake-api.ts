@@ -24,6 +24,9 @@ import type {
   ScoreResponse,
   Stage,
   ViewerResponse,
+  AddCompanyRequest,
+  FindCompanyResponse,
+  WatchedCompaniesResponse,
 } from "@ardua/shared";
 import { factKinds } from "@ardua/shared";
 import { vi } from "vitest";
@@ -173,6 +176,8 @@ export function createFakeApi({
   profileChanges = [],
   refuseResume,
   savedSearches = [],
+  watchedCompanies = { companies: [], additionsLeft: 10 },
+  foundBoards = { boards: [], problem: "not_found" },
   aiUsage = { usedMicroUsd: 0, limitMicroUsd: 1_000_000, resetsAt: "2027-01-01T00:00:00.000Z" },
   fetchStatus = { lastFetchedAt: null, overdue: false },
   howItWorks = {
@@ -207,6 +212,9 @@ export function createFakeApi({
   profileChanges?: ProfileChange[];
   refuseResume?: { status: number; error: string };
   savedSearches?: SavedSearch[];
+  watchedCompanies?: WatchedCompaniesResponse;
+  // What looking for any company's board finds.
+  foundBoards?: FindCompanyResponse;
   aiUsage?: AiUsageResponse;
   fetchStatus?: FetchStatusResponse;
   howItWorks?: HowItWorksResponse;
@@ -329,6 +337,17 @@ export function createFakeApi({
     if (path === "/api/fetch-status") return json(fetchStatus);
     if (path === "/api/how-it-works") return json(howItWorks);
     if (path.startsWith("/api/saved-searches")) return handleSavedSearches(method, path, body);
+    if (path === "/api/watched-companies" && method === "GET") return json(watchedCompanies);
+    if (path === "/api/watched-companies/find") return json(foundBoards);
+    if (path === "/api/watched-companies") {
+      const { companyName, provider } = body as AddCompanyRequest;
+      const { companies, additionsLeft } = watchedCompanies;
+      watchedCompanies = {
+        companies: [...companies, { id: newId("company"), companyName, provider }],
+        additionsLeft: additionsLeft - 1,
+      };
+      return json({ companyName, jobListings: 12 }, 201);
+    }
     if (path === "/api/ai-usage") return json(aiUsage);
     if (path === "/api/resumes") return json({ resumes });
     if (path === "/api/resumes/file" || path === "/api/resumes/text") {

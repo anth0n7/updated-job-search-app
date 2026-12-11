@@ -300,7 +300,9 @@ export const watchedCompanies = pgTable(
     status: text("status", { enum: ["active", "inactive"] })
       .notNull()
       .default("active"),
+    // The User who added it, and when they did, or last brought it back. Both null in the seed list.
     addedByUserId: text("added_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    addedAt: timestamptz("added_at"),
     // The last fetch that worked, and its ETag, sent next time to ask "has anything changed?".
     lastFetchedAt: timestamptz("last_fetched_at"),
     etag: text("etag"),

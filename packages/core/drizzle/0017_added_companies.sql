@@ -1,0 +1,1 @@
+ALTER TABLE "watched_companies" ADD COLUMN "added_at" timestamp with time zone;

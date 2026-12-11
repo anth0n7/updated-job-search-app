@@ -1,14 +1,14 @@
 import { hasCriteria, jobListingTabs, type JobListingTab } from "@ardua/shared";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Briefcase, RotateCw, SearchX } from "lucide-react";
+import { AlertTriangle, Briefcase, Building2, RotateCw, SearchX } from "lucide-react";
 import { useCallback, useMemo } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useHiding } from "@/components/Hiding";
 import { JobCard } from "@/components/JobCard";
 import { JobDetailsPanel } from "@/components/JobDetailsPanel";
 import { EmptyState, Page } from "@/components/Page";
 import { SavedSearchesLink, SavedSearchStrip, SearchBar, SearchResultsStrip } from "@/components/Search";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ApiError, fetchJobListings, useSaveApplication, useViewer, type FeedSearch } from "@/lib/api";
 import { criteriaFromParams, criteriaToParams } from "@/lib/search";
 import { cn } from "@/lib/utils";
@@ -141,7 +141,16 @@ function Feed() {
             </button>
           ))}
         </div>
-        <SavedSearchesLink />
+        <div className="flex gap-1.5">
+          <Link
+            to="/jobs/companies"
+            aria-label="Watched Companies"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mb-1.5")}
+          >
+            <Building2 /> <span className="hidden lg:inline">Watched Companies</span>
+          </Link>
+          <SavedSearchesLink />
+        </div>
       </div>
 
       {savedSearchId ? <SavedSearchStrip key={savedSearchId} id={savedSearchId} onClose={showAll} /> : null}

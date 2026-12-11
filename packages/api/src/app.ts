@@ -8,6 +8,10 @@ import {
   copyDemoSeed,
   createLogger,
   addFoundElsewhere,
+  addWatchedCompany,
+  findCompanyBoards,
+  listWatchedCompanies,
+  type AddCompanyRefusal,
   addNote,
   addStageChange,
   deleteAccount,
@@ -67,6 +71,9 @@ import {
 } from "@ardua/core";
 import {
   acceptChangesRequest,
+  addCompanyRequest,
+  findCompanyRequest,
+  COMPANIES_PER_MONTH,
   addElsewhereRequest,
   addNoteRequest,
   addStageChangeRequest,
@@ -102,7 +109,10 @@ import {
   type SavedSearchesResponse,
   type ScoreResponse,
   type SearchCriteria,
+  type AddCompanyResponse,
   type ApplicationsResponse,
+  type FindCompanyResponse,
+  type WatchedCompaniesResponse,
   type DeleteApplicationResponse,
   type DemoStatusResponse,
   type SignInError,
@@ -185,6 +195,19 @@ const APPLICATION_NOT_FOUND = { error: "Application not found" };
 const JOB_LISTING_NOT_FOUND = { error: "Job Listing not found" };
 
 const SAVED_SEARCH_NOT_FOUND = { error: "Saved Search not found" };
+
+const COMPANY_REFUSALS: Record<AddCompanyRefusal, { status: number; body: { error: string } }> = {
+  not_in_demo: { status: 403, body: { error: "Demo Accounts can't add Watched Companies" } },
+  monthly_limit: {
+    status: 422,
+    body: { error: `You can add ${COMPANIES_PER_MONTH} Watched Companies a month. Add more next month.` },
+  },
+  full: { status: 422, body: { error: "Ardua can't watch any more companies right now." } },
+  unavailable: {
+    status: 503,
+    body: { error: "Couldn't reach that company's Job Listings. Try again in a few minutes." },
+  },
+};
 
 const PASTE_REFUSALS = {
   not_found: { status: 404, body: JOB_LISTING_NOT_FOUND },
@@ -547,6 +570,44 @@ export function createApp({
     const usage = await aiUsageThisMonth(db, viewerOf(res).userId, clock.now());
     const body: AiUsageResponse = { ...usage, resetsAt: usage.resetsAt.toISOString() };
     res.json(body);
+  });
+
+  // Watched Companies ---------------------------------------------------------
+
+  const companyDeps = { db, clock, fetcher: jobSourceFetcher };
+  const refuseCompany = (res: Response, refusal: AddCompanyRefusal) => {
+    res.status(COMPANY_REFUSALS[refusal].status).json(COMPANY_REFUSALS[refusal].body);
+  };
+
+  api.get("/watched-companies", requireViewer, async (_req, res) => {
+    const body: WatchedCompaniesResponse = await listWatchedCompanies(db, viewerOf(res), clock.now());
+    res.json(body);
+  });
+
+  // What a company's name or link leads to, to confirm before adding. Finding nothing is an ordinary
+  // answer.
+  api.post("/watched-companies/find", requireViewer, async (req, res) => {
+    const input = parse(findCompanyRequest, req.body, res);
+    if (!input) return;
+    const found = await findCompanyBoards(companyDeps, viewerOf(res), input.query);
+    if (!found.ok) {
+      refuseCompany(res, found.refusal);
+      return;
+    }
+    const body: FindCompanyResponse = { boards: found.boards, problem: found.problem };
+    res.json(body);
+  });
+
+  api.post("/watched-companies", requireViewer, async (req, res) => {
+    const input = parse(addCompanyRequest, req.body, res);
+    if (!input) return;
+    const added = await addWatchedCompany(companyDeps, viewerOf(res), input);
+    if (!added.ok) {
+      refuseCompany(res, added.refusal);
+      return;
+    }
+    const body: AddCompanyResponse = { companyName: added.companyName, jobListings: added.jobListings };
+    res.status(201).json(body);
   });
 
   // Saved Searches ------------------------------------------------------------

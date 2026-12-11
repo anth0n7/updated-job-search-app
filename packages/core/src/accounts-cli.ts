@@ -7,14 +7,17 @@
 //   npm run accounts -- disable <email>     end the account's sessions and block sign-in
 //   npm run accounts -- enable <email>      let a disabled account sign in again
 //   npm run accounts -- ai-limit <email> <dollars>   set the account's monthly AI limit
+//   npm run accounts -- companies           list Watched Companies Users added
+//   npm run accounts -- remove-company <provider>/<board>   stop watching one, for everyone
 //   npm run accounts -- owner <email>       make it the owner's, with the owner's AI limit
 import { addInvite, listInvites, removeInvite, setAiLimit, setDisabled } from "./accounts.ts";
 import { AI_LIMITS_MICRO_USD } from "./ai-gateway.ts";
+import { listAddedCompanies, removeWatchedCompany } from "./fetching/add-company.ts";
 import { connectDatabase } from "./db/client.ts";
 import { loadLocalEnv, requireEnv } from "./env.ts";
 
 const USAGE =
-  "Usage: npm run accounts -- invite|uninvite|disable|enable|owner <email>, or: ai-limit <email> <dollars>, or: invites";
+  "Usage: npm run accounts -- invite|uninvite|disable|enable|owner <email>, or: ai-limit <email> <dollars>, or: remove-company <provider>/<board>, or: invites, or: companies";
 
 loadLocalEnv();
 const [command, email, amount] = process.argv.slice(2);
@@ -25,6 +28,12 @@ async function main(): Promise<string | null> {
   if (command === "invites") {
     for (const i of await listInvites(db)) {
       console.log(`${i.email}  ${i.usedAt ? `used ${i.usedAt.toISOString().slice(0, 10)}` : "not used"}`);
+    }
+    return null;
+  }
+  if (command === "companies") {
+    for (const c of await listAddedCompanies(db)) {
+      console.log(`${c.provider}/${c.board}  ${c.companyName}  added by ${c.addedBy ?? "a deleted account"}`);
     }
     return null;
   }
@@ -47,6 +56,12 @@ async function main(): Promise<string | null> {
       }
       console.log(`${email} is an owner, with the owner's AI limit`);
       return null;
+    case "remove-company": {
+      const closed = await removeWatchedCompany(db, email, new Date());
+      if (closed === null) return `${email} isn't a Watched Company`;
+      console.log(`No longer watching ${email}: ${closed} Job Listings closed`);
+      return null;
+    }
     case "ai-limit": {
       const limit = Math.round(Number(amount || NaN) * 1_000_000);
       const most = AI_LIMITS_MICRO_USD.wholeApp;
