@@ -1,3 +1,4 @@
+import { createLogger } from "@ardua/core";
 import { aiUsage, jobListings, matches, users } from "@ardua/core/schema";
 import {
   createFakeAnthropic,
@@ -12,7 +13,7 @@ import { eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
-import { sessionCookieFor, startDemo, TEST_AUTH_SECRET, testLogger } from "./testing.ts";
+import { sessionCookieFor, startDemo, TEST_AUTH_SECRET } from "./testing.ts";
 
 // Scoring the newest Job Listings without waiting for a batch, when what a User looks for or is
 // judged from changes; and how many are waiting.
@@ -35,6 +36,7 @@ let anthropic: FakeAnthropic;
 let after: Promise<void>[];
 let cookie: string;
 let userId: string;
+let logs: string[];
 // Better Auth checks session expiry against the real time, so the fake clock starts now.
 const clock = createFakeClock(new Date());
 
@@ -49,6 +51,7 @@ beforeEach(async () => {
   clock.set(new Date());
   anthropic = createFakeAnthropic();
   after = [];
+  logs = [];
   const user = await createUserWithSession(testDb.db, clock);
   userId = user.userId;
   cookie = sessionCookieFor(user.sessionToken);
@@ -61,8 +64,10 @@ const app = (clients: FakeAnthropic["clients"] | null = anthropic.clients) =>
     authSecret: TEST_AUTH_SECRET,
     anthropic: clients,
     runAfter: (work) => void after.push(work),
-    logger: testLogger,
+    logger: createLogger((line) => logs.push(line), { codedErrorMessages: true }),
   });
+const logged = (event: string) =>
+  logs.map((line) => JSON.parse(line) as Record<string, unknown>).filter((l) => l.event === event);
 
 // Makes a request, and waits for what the server does after answering. Every call to the AI gets an
 // answer. Returns the response, and how many Job Listings were asked about.
@@ -192,6 +197,19 @@ describe("scoring right away", () => {
     expect((await scoring()).waiting).toBe(1);
     await testDb.db.update(users).set({ monthlyAiLimitMicroUsd: 1_000_000 });
     expect((await send("post", "/saved-searches", SEARCH)).asked).toBe(3);
+  });
+
+  it("leaves reworded Job Listings to the batch, so newer reworded ones don't hold up unscored ones", async () => {
+    await fetched("Registered Nurse", 21);
+    expect((await setUp()).asked).toBe(20);
+    // The 20 newest were scored over a week ago, and their wording has changed since.
+    const weekAgo = new Date(clock.now().getTime() - 8 * 24 * 60 * 60 * 1000);
+    await testDb.db.update(matches).set({ scoredAt: weekAgo });
+    await testDb.db.update(jobListings).set({ wordingChangedAt: clock.now() });
+    logs = [];
+    expect((await send("post", "/saved-searches", SEARCH)).asked).toBe(1);
+    expect(await scoredTitles()).toContain("Registered Nurse 1");
+    expect(logged("scored_right_away")).toMatchObject([{ asked: 1, scored: 1 }]);
   });
 
   it("isn't for Demo Accounts", async () => {

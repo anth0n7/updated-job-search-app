@@ -27,7 +27,7 @@ import {
   type FakeJobSources,
   type TestDatabase,
 } from "@ardua/core/testing";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { runFetchJob } from "./fetch-run.ts";
 import { runHourlyJob } from "./hourly.ts";
@@ -474,6 +474,35 @@ describe("a batch that doesn't go to plan", () => {
     expect(askedIn()).toEqual(["Registered Nurse"]);
   });
 
+  it("costs nothing when it breaks before it's sent, and is sent next time", async () => {
+    await fetched("Registered Nurse A", { postedAt: new Date(clock.now().getTime() + 2) });
+    await fetched("Registered Nurse B", { postedAt: new Date(clock.now().getTime() + 1) });
+    const last = await fetched("Registered Nurse C");
+    // The database fails while the batch is being put together, at its last Job Listing.
+    await testDb.db.execute(
+      sql.raw(`create function fail_batch_item() returns trigger language plpgsql as $$
+        begin
+          if new.job_listing_id = '${last}' then raise exception 'connection lost'; end if;
+          return new;
+        end $$;
+        create trigger fail_batch_item before insert on match_batch_items
+          for each row execute function fail_batch_item();`),
+    );
+    try {
+      await fetchRun();
+    } finally {
+      await testDb.db.execute(sql.raw("drop function fail_batch_item() cascade"));
+    }
+    expect(anthropic.batches).toEqual([]);
+
+    clock.advance(HOUR_MS);
+    await hourly();
+    // What was set aside for it is given back, not counted as spent.
+    const statuses = (await ledger()).map((row) => row.status);
+    expect(statuses.slice(0, 3)).toEqual(["released", "released", "released"]);
+    expect(askedIn()).toEqual(["Registered Nurse A", "Registered Nurse B", "Registered Nurse C"]);
+  });
+
   it("is forgotten, with what it was about sent again, when a crash left it unsent", async () => {
     const id = await fetched("Registered Nurse");
     await spent(1_000);
@@ -493,5 +522,29 @@ describe("a batch that doesn't go to plan", () => {
     clock.advance(HOUR_MS);
     await hourly();
     expect(askedIn()).toEqual(["Registered Nurse"]);
+    // It never reached Anthropic, so it cost nothing.
+    expect((await ledger())[0]).toMatchObject({ id: usage!.id, status: "released" });
+  });
+
+  it("counts as spent when a crash left it unsaved after Anthropic took it", async () => {
+    const id = await fetched("Registered Nurse");
+    await spent(1_000);
+    const [usage] = await testDb.db
+      .update(aiUsage)
+      .set({ status: "reserved", anthropicId: "msgbatch_lost" })
+      .returning();
+    const at = clock.now();
+    const [batch] = await testDb.db.insert(matchBatches).values({ userId, sentAt: at }).returning();
+    await testDb.db.insert(matchBatchItems).values({
+      batchId: batch!.id,
+      userId,
+      jobListingId: id,
+      usageId: usage!.id,
+      questionHash: "x",
+      at,
+    });
+    clock.advance(HOUR_MS);
+    await hourly();
+    expect((await ledger())[0]).toMatchObject({ id: usage!.id, status: "settled" });
   });
 });

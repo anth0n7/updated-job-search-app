@@ -3,7 +3,15 @@ import { and, asc, desc, eq, gt, gte, isNotNull, isNull, lte, notExists, or, sql
 import type { AiGateway } from "./ai-gateway.ts";
 import type { Clock } from "./clock.ts";
 import type { Database } from "./db/client.ts";
-import { applications, matchBatches, matchBatchItems, matches, savedSearches, users } from "./db/schema.ts";
+import {
+  aiUsage,
+  applications,
+  matchBatches,
+  matchBatchItems,
+  matches,
+  savedSearches,
+  users,
+} from "./db/schema.ts";
 import { getJobToScore, NEW_WITHIN_MS } from "./job-listings.ts";
 import type { Logger } from "./log.ts";
 import {
@@ -59,7 +67,7 @@ async function scoringQueue(
   now: Date,
   // Leaves out the ones already in a batch, or posted before a time.
   { skipSent = false, postedSince }: { skipSent?: boolean; postedSince?: Date } = {},
-): Promise<{ id: string; isUnscored: boolean }[]> {
+): Promise<{ id: string; isUnscored: boolean; needsRescoring: boolean }[]> {
   const prefs = await getPreferences(db, viewer);
   if (!prefs || viewer.kind === "demo") return [];
   const searches = await db.select().from(savedSearches).where(eq(savedSearches.userId, viewer.userId));
@@ -101,6 +109,7 @@ async function scoringQueue(
       locationText: listings.locationText,
       workMode: listings.workMode,
       isUnscored: sql<boolean>`${matches.id} is null`,
+      needsRescoring: sql<boolean>`coalesce(${matches.needsRescoring}, false)`,
     })
     .from(listings)
     .leftJoin(matches, and(eq(matches.jobListingId, listings.id), eq(matches.userId, viewer.userId)))
@@ -155,15 +164,18 @@ const asViewer = (user: typeof users.$inferSelect): Viewer => ({
 export async function scoreNewestRightAway(deps: ScheduledScoringDeps, viewer: Viewer): Promise<void> {
   // One already in a batch may have been asked about the User as they were.
   const queue = await scoringQueue(deps.db, viewer, deps.clock.now());
+  // The scorer leaves a reworded one alone; it waits for a batch.
+  const scorable = queue.filter((listing) => listing.isUnscored || listing.needsRescoring);
   await scoreRightAway(
     deps,
     viewer,
-    queue.slice(0, RIGHT_AWAY).map((listing) => listing.id),
+    scorable.slice(0, RIGHT_AWAY).map((listing) => listing.id),
   );
 }
 
 async function scoreRightAway({ logger, ...deps }: ScheduledScoringDeps, viewer: Viewer, ids: string[]) {
   const queue = [...ids];
+  let asked = 0;
   let scored = 0;
   const work = async () => {
     for (let id = queue.shift(); id; id = queue.shift()) {
@@ -171,11 +183,13 @@ async function scoreRightAway({ logger, ...deps }: ScheduledScoringDeps, viewer:
       const refusal = result.ok ? result.refusal : null;
       // So would the rest be.
       if (refusal === "capped" || refusal === "paused") queue.length = 0;
-      else if (!refusal) scored++;
+      // Already being scored, or scored meanwhile: the AI wasn't asked.
+      else if (refusal !== "in_progress") asked++;
+      if (!refusal) scored++;
     }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, work));
-  logger.info("scored_right_away", { asked: ids.length, scored });
+  logger.info("scored_right_away", { asked, scored });
 }
 
 // Sending batches ------------------------------------------------------------------
@@ -204,30 +218,39 @@ async function sendBatchFor({ db, clock, ai, logger }: ScheduledScoringDeps, vie
 
   const [batch] = await db.insert(matchBatches).values({ userId: viewer.userId, sentAt: now }).returning();
   const batchId = batch!.id;
+  const isBatch = eq(matchBatches.id, batchId);
   const questions: {
     id: string;
     usageId: string;
     question: MatchQuestion["question"] & { purpose: "match" };
   }[] = [];
-  for (const { id: jobListingId } of queue.slice(0, room)) {
-    const found = await getJobToScore(db, viewer, jobListingId);
-    if (!found || !hasFullDescription(found.job.description)) continue;
-    const { question: asked, hash: questionHash } = matchQuestion(person, found.job, now);
-    const question = { ...asked, purpose: "match" as const };
-    const reserved = await ai.reserveForBatch(question);
-    if (!reserved.ok) break;
-    const { usageId } = reserved;
-    const [item] = await db
-      .insert(matchBatchItems)
-      .values({ batchId, userId: viewer.userId, jobListingId, usageId, questionHash, at: now })
-      .onConflictDoNothing()
-      .returning();
-    // Another run has just sent it.
-    if (!item) await ai.giveUp([usageId], { mayHaveRun: false });
-    else questions.push({ id: item.id, usageId, question });
+  const reservedIds: string[] = [];
+  try {
+    for (const { id: jobListingId } of queue.slice(0, room)) {
+      const found = await getJobToScore(db, viewer, jobListingId);
+      if (!found || !hasFullDescription(found.job.description)) continue;
+      const { question: asked, hash: questionHash } = matchQuestion(person, found.job, now);
+      const question = { ...asked, purpose: "match" as const };
+      const reserved = await ai.reserveForBatch(question);
+      if (!reserved.ok) break;
+      const { usageId } = reserved;
+      reservedIds.push(usageId);
+      const [item] = await db
+        .insert(matchBatchItems)
+        .values({ batchId, userId: viewer.userId, jobListingId, usageId, questionHash, at: now })
+        .onConflictDoNothing()
+        .returning();
+      // Another run has just sent it.
+      if (!item) await ai.giveUp([usageId], { mayHaveRun: false });
+      else questions.push({ id: item.id, usageId, question });
+    }
+  } catch (err) {
+    // Nothing was sent, so nothing was spent.
+    await ai.giveUp(reservedIds, { mayHaveRun: false });
+    await db.delete(matchBatches).where(isBatch);
+    throw err;
   }
 
-  const isBatch = eq(matchBatches.id, batchId);
   const sent = questions.length > 0 ? await ai.sendBatch(questions) : null;
   if (!sent?.ok) {
     await db.delete(matchBatches).where(isBatch);
@@ -259,7 +282,8 @@ async function collectBatch(deps: ScheduledScoringDeps, batch: Batch, viewer: Vi
   const age = clock.now().getTime() - batch.sentAt.getTime();
   const { anthropicId } = batch;
   if (!anthropicId) {
-    if (age >= SENDING_MS) await giveUpOn(deps, batch);
+    // Unless it reached Anthropic just before the crash, it cost nothing.
+    if (age >= SENDING_MS) await giveUpOn(deps, batch, { mayHaveRun: await reachedAnthropic(deps, batch) });
     return;
   }
   try {
@@ -268,7 +292,7 @@ async function collectBatch(deps: ScheduledScoringDeps, batch: Batch, viewer: Vi
       return;
     }
   } catch (err) {
-    if (age >= LOST_BATCH_MS) await giveUpOn(deps, batch);
+    if (age >= LOST_BATCH_MS) await giveUpOn(deps, batch, { mayHaveRun: true });
     logger.error("match_batch_not_collected", err);
     return;
   }
@@ -293,12 +317,27 @@ async function collectBatch(deps: ScheduledScoringDeps, batch: Batch, viewer: Vi
 const pendingIn = (batch: Batch) =>
   and(eq(matchBatchItems.batchId, batch.id), eq(matchBatchItems.status, "pending"));
 
+// Whether Anthropic took a batch whose id wasn't saved.
+async function reachedAnthropic({ db }: ScheduledScoringDeps, batch: Batch): Promise<boolean> {
+  const [sent] = await db
+    .select({ id: aiUsage.id })
+    .from(matchBatchItems)
+    .innerJoin(aiUsage, eq(aiUsage.id, matchBatchItems.usageId))
+    .where(and(eq(matchBatchItems.batchId, batch.id), isNotNull(aiUsage.anthropicId)))
+    .limit(1);
+  return !!sent;
+}
+
 // A batch nobody can say became of. Its Job Listings go back in the queue.
-async function giveUpOn({ db, clock, ai }: ScheduledScoringDeps, batch: Batch): Promise<void> {
+async function giveUpOn(
+  { db, clock, ai }: ScheduledScoringDeps,
+  batch: Batch,
+  { mayHaveRun }: { mayHaveRun: boolean },
+): Promise<void> {
   const left = await db.select().from(matchBatchItems).where(pendingIn(batch));
   await ai.giveUp(
     left.map((item) => item.usageId),
-    { mayHaveRun: true },
+    { mayHaveRun },
   );
   await db.update(matchBatchItems).set({ status: "asked_again" }).where(pendingIn(batch));
   await db.update(matchBatches).set({ collectedAt: clock.now() }).where(eq(matchBatches.id, batch.id));
