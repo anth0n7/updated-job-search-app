@@ -242,5 +242,6 @@ npm run lint && npm run format:check && npm run typecheck
 npm run test:unit
 npm run test:int     # needs Postgres; TEST_DATABASE_URL defaults to postgres://localhost:5432/postgres
 npm run test:e2e     # builds, then runs Playwright against a throwaway database
+npm run smoke:scoring  # one real Match, for under a cent; every test fakes Anthropic. Run it only when the owner asks
 npm run screenshots  # saves the main views to screenshots/ (docs/agents/pr-screenshots.md)
 ```
