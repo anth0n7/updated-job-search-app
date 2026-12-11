@@ -1,4 +1,5 @@
 export * from "./accounts.ts";
+export * from "./hiding.ts";
 export * from "./job-listings.ts";
 export * from "./searches.ts";
 export * from "./matches.ts";

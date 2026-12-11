@@ -131,6 +131,32 @@ test("Applications views", async ({ page }) => {
   await shoot(page, "applications-phone");
 });
 
+test("Hiding views", async ({ page }) => {
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  const feed = page.getByRole("tabpanel", { name: "For you" });
+  const card = feed.getByRole("button", { name: "Junior Mobile Developer at Bluegill Apps" });
+  const notice = page.getByRole("status").filter({ hasText: "hidden" });
+  await card.hover();
+  await card.getByRole("button", { name: "Hide" }).click();
+  await expect(notice).toContainText("Junior Mobile Developer hidden");
+  await expect(card).toBeHidden();
+  await shoot(page, "hide-notice");
+  await shootElement(notice, "hide-notice-close-up");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shoot(page, "hide-notice-phone");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await notice.getByRole("button", { name: "Hide all jobs from Bluegill Apps?" }).click();
+  await expect(notice).toContainText("Bluegill Apps hidden");
+
+  await page.goto("/settings");
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    await expect(page.getByRole("region", { name: "Hidden" })).toContainText("Bluegill Apps");
+    await shoot(page, `settings-hidden-${theme}`);
+  }
+});
+
 test("Profile views", async ({ page }) => {
   await page.goto("/jobs");
   await page.getByRole("button", { name: "Try the demo" }).click();

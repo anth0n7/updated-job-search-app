@@ -21,6 +21,11 @@ import {
   getApplication,
   getProfile,
   hasProfile,
+  hideCompany,
+  hideJobListing,
+  listHidden,
+  unhideCompany,
+  unhideJobListing,
   savePreferences,
   setUpProfile,
   type ProfileResult,
@@ -52,12 +57,15 @@ import {
   factInputs,
   factKinds,
   hasCriteria,
+  hideCompanyRequest,
   jobListingsQuery,
   savedSearchInput,
   pasteDescriptionRequest,
   preferencesInput,
   setupProfileRequest,
   type FactKind,
+  type HiddenResponse,
+  type HidingResponse,
   type ParsedFact,
   type ProfileResponse,
   saveApplicationRequest,
@@ -378,6 +386,43 @@ export function createApp({
     );
     if (pasted.ok) res.json(pasted.jobListing);
     else res.status(PASTE_REFUSALS[pasted.refusal].status).json(PASTE_REFUSALS[pasted.refusal].body);
+  });
+
+  // Hiding --------------------------------------------------------------------
+
+  // Answers after hiding or undoing it, or 404 when there was nothing the viewer could do it to.
+  const sendHiding = (res: Response, done: boolean, hidden: boolean) => {
+    if (!done) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    const body: HidingResponse = { hidden };
+    res.json(body);
+  };
+
+  api.put("/job-listings/:id/hidden", requireViewer, async (req, res) => {
+    sendHiding(res, await hideJobListing(db, viewerOf(res), String(req.params.id), clock.now()), true);
+  });
+
+  api.delete("/job-listings/:id/hidden", requireViewer, async (req, res) => {
+    sendHiding(res, await unhideJobListing(db, viewerOf(res), String(req.params.id)), false);
+  });
+
+  api.get("/hidden", requireViewer, async (_req, res) => {
+    const body: HiddenResponse = await listHidden(db, viewerOf(res));
+    res.json(body);
+  });
+
+  api.post("/hidden-companies", requireViewer, async (req, res) => {
+    const input = parse(hideCompanyRequest, req.body, res);
+    if (!input) return;
+    const company = await hideCompany(db, viewerOf(res), input.jobListingId, clock.now());
+    if (company) res.status(201).json(company);
+    else res.status(404).json(JOB_LISTING_NOT_FOUND);
+  });
+
+  api.delete("/hidden-companies/:id", requireViewer, async (req, res) => {
+    sendHiding(res, await unhideCompany(db, viewerOf(res), String(req.params.id)), false);
   });
 
   api.get("/ai-usage", requireViewer, async (_req, res) => {

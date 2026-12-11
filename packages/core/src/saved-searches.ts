@@ -70,7 +70,7 @@ export async function listSavedSearches(
 // A Saved Search looks through every fetch. Fetches aren't recorded yet (#23), so this is when
 // the latest fetched Job Listing arrived.
 async function lastCheckedAt(db: Database, viewer: Viewer): Promise<Date | null> {
-  const listings = viewerJobListings(db, viewer);
+  const listings = viewerJobListings(db, viewer, { includeHidden: true });
   const [latest] = await db
     .select({ at: listings.arrivedAt })
     .from(listings)

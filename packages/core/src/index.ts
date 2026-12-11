@@ -22,6 +22,8 @@ export {
   type AnthropicClients,
 } from "./ai-gateway.ts";
 export { pasteDescription, scoreJobListing } from "./match-scorer.ts";
+export { normalizedCompanyName } from "./company-name.ts";
+export { hideCompany, hideJobListing, listHidden, unhideCompany, unhideJobListing } from "./hiding.ts";
 export { getJobDetails, listJobsFeed } from "./job-listings.ts";
 export { fitsSearch, keywordPhrases } from "./search.ts";
 export {

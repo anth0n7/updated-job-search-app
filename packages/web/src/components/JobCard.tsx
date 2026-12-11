@@ -6,6 +6,7 @@ import {
   BookmarkCheck,
   Clock,
   CloudDownload,
+  EyeOff,
   MapPin,
   Wallet,
 } from "lucide-react";
@@ -76,14 +77,15 @@ export function SourceNote({ source, now }: { source: JobCardData["source"]; now
   );
 }
 
-// A job card. Clicking it (or Enter or Space) opens the job details panel. Save (shown on
-// hover or focus on wide screens, always on phones) saves it as an Application.
+// A job card. Clicking it (or Enter or Space) opens the job details panel. Save and Hide
+// show on hover or focus on wide screens, always on phones.
 export function JobCard({
   job,
   now,
   selected,
   onOpen,
   onSave,
+  onHide,
   saving = false,
 }: {
   job: JobCardData;
@@ -91,6 +93,7 @@ export function JobCard({
   selected: boolean;
   onOpen: () => void;
   onSave: () => void;
+  onHide: () => void;
   saving?: boolean;
 }) {
   const place = placeLine(job);
@@ -120,24 +123,28 @@ export function JobCard({
             <h3 className="truncate text-[15px] font-semibold tracking-tight">{job.title}</h3>
             <div className="truncate text-sm text-muted-foreground">{job.companyName}</div>
           </div>
-          {job.applicationStage ? null : (
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Save"
-              title="Save as an Application"
-              disabled={saving}
-              className="-my-1 opacity-100 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 md:opacity-0"
-              // The card opens the panel on click and on Enter or Space; saving shouldn't.
-              onClick={(e) => {
-                e.stopPropagation();
-                onSave();
-              }}
-              onKeyDown={(e) => e.stopPropagation()}
-            >
-              <Bookmark />
+          <div
+            className="-my-1 flex opacity-100 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 md:opacity-0"
+            // The card opens the panel on click and on Enter or Space; these buttons shouldn't.
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            {job.applicationStage ? null : (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Save"
+                title="Save as an Application"
+                disabled={saving}
+                onClick={onSave}
+              >
+                <Bookmark />
+              </Button>
+            )}
+            <Button size="icon-sm" variant="ghost" aria-label="Hide" title="Hide" onClick={onHide}>
+              <EyeOff />
             </Button>
-          )}
+          </div>
           {job.match ? (
             <SignalLabel label={job.match.label} className="shrink-0 pt-0.5" />
           ) : (

@@ -71,6 +71,7 @@ export default tseslint.config(
             "Add a job you found elsewhere",
             "Job title",
             "Score this job",
+            "Hide all jobs from",
           ],
         },
       ],

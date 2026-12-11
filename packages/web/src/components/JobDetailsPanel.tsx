@@ -11,6 +11,7 @@ import {
   CircleHelp,
   CircleX,
   Clock,
+  EyeOff,
   FileText,
   MapPin,
   RotateCw,
@@ -26,6 +27,7 @@ import { postedAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { ApplicationTab } from "./ApplicationTab";
 import { CompanyLogo } from "./CompanyLogo";
+import { HiddenBanner, type HideTarget } from "./Hiding";
 import { placeLine, SourceNote, STAGES, WarningTags } from "./JobCard";
 import { SignalLabel } from "./SignalLabel";
 import { PasteDescription, UnscoredJob } from "./UnscoredJob";
@@ -223,12 +225,14 @@ function Details({
   now,
   tab,
   onTab,
+  onHide,
   onDeleted,
 }: {
   job: JobDetails;
   now: Date;
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
+  onHide: (job: HideTarget) => void;
   onDeleted: () => void;
 }) {
   const save = useSaveApplication();
@@ -273,7 +277,13 @@ function Details({
             <Bookmark /> Save
           </Button>
         )}
+        {job.hiddenBy ? null : (
+          <Button variant="ghost" onClick={() => onHide(job)}>
+            <EyeOff /> Hide
+          </Button>
+        )}
       </div>
+      {job.hiddenBy ? <HiddenBanner job={job} /> : null}
 
       <Tabs value={tab} onValueChange={(v) => onTab(v as PanelTab)} className="mt-6">
         <TabsList variant="line" className="w-full justify-start gap-4 border-b border-border px-0">
@@ -315,6 +325,7 @@ export function JobDetailsPanel({
   jobIds,
   onOpen,
   onClose,
+  onHide,
   initialTab = "match",
 }: {
   jobId: string;
@@ -322,6 +333,8 @@ export function JobDetailsPanel({
   jobIds: string[];
   onOpen: (id: string) => void;
   onClose: () => void;
+  // From useHiding, on the page the panel is beside.
+  onHide: (job: HideTarget) => void;
   initialTab?: PanelTab;
 }) {
   const query = useJobDetails(jobId);
@@ -391,7 +404,14 @@ export function JobDetailsPanel({
           </Button>
         </div>
       ) : (
-        <Details job={query.data} now={new Date()} tab={tab} onTab={setTab} onDeleted={onClose} />
+        <Details
+          job={query.data}
+          now={new Date()}
+          tab={tab}
+          onTab={setTab}
+          onHide={onHide}
+          onDeleted={onClose}
+        />
       )}
     </aside>
   );

@@ -6,6 +6,9 @@ import {
   demoStatusResponse,
   signOutResponse,
   jobDetails,
+  hiddenCompany,
+  hiddenResponse,
+  hidingResponse,
   scoreResponse,
   jobListingsResponse,
   profile,
@@ -344,6 +347,41 @@ export function useSaveSavedSearch() {
 
 export function useDeleteSavedSearch() {
   return useSavedSearchMutation((id: string) => request(savedSearchUrl(id), sendJson("DELETE")));
+}
+
+// Hiding ----------------------------------------------------------------------
+
+export function useHidden() {
+  return useQuery({
+    queryKey: ["hidden"],
+    queryFn: async () => hiddenResponse.parse(await request("/api/hidden")),
+  });
+}
+
+// Hiding or undoing it changes the lists of Job Listings, the open one, and Settings.
+export function useHidingActions() {
+  const queryClient = useQueryClient();
+  const useAction = <T>(mutationFn: (id: string) => Promise<T>) =>
+    useMutation({
+      mutationFn,
+      // Not waited for, so the notice with Undo shows at once.
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: ["job-listings"] });
+        void queryClient.invalidateQueries({ queryKey: ["hidden"] });
+      },
+    });
+  const hidden = (path: string, method: string) =>
+    request(path, sendJson(method)).then((b) => hidingResponse.parse(b));
+  const jobListing = (id: string) => `/api/job-listings/${encodeURIComponent(id)}/hidden`;
+  return {
+    hideJobListing: useAction((id) => hidden(jobListing(id), "PUT")),
+    unhideJobListing: useAction((id) => hidden(jobListing(id), "DELETE")),
+    // Given one of the company's Job Listings.
+    hideCompany: useAction(async (jobListingId) =>
+      hiddenCompany.parse(await request("/api/hidden-companies", sendJson("POST", { jobListingId }))),
+    ),
+    unhideCompany: useAction((id) => hidden(`/api/hidden-companies/${encodeURIComponent(id)}`, "DELETE")),
+  };
 }
 
 // Profile ---------------------------------------------------------------------

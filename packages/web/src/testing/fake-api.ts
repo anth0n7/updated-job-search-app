@@ -7,6 +7,8 @@ import type {
   ApplicationRow,
   ApplicationsResponse,
   DemoStatusResponse,
+  HiddenCompany,
+  HiddenResponse,
   JobCard,
   JobDetails,
   JobListingsResponse,
@@ -26,6 +28,8 @@ export interface FakeJob {
   handAdded?: boolean;
   // Why it has no Match. Given, it starts unscored; scoring or pasting a description clears it.
   unscored?: JobDetails["unscored"];
+  // What hides it.
+  hiddenBy?: JobDetails["hiddenBy"];
   // The description the viewer pasted.
   pasted?: string;
 }
@@ -136,6 +140,7 @@ export function createFakeApi({
   refuseProfileEdits,
   scoring = [],
   refusePaste,
+  refuseHiding = false,
   liveMatchesLeft = 5,
   savedSearches = [],
   aiUsage = { usedMicroUsd: 0, limitMicroUsd: 1_000_000, resetsAt: "2027-01-01T00:00:00.000Z" },
@@ -151,6 +156,8 @@ export function createFakeApi({
   // What each request to score does, in order: a refusal, a server error, or (by default) a Match.
   scoring?: (ScoreRefusal | "error" | "match")[];
   refusePaste?: { status: number; error: string };
+  // Hiding or unhiding a Job Listing fails.
+  refuseHiding?: boolean;
   liveMatchesLeft?: number;
   savedSearches?: SavedSearch[];
   aiUsage?: AiUsageResponse;
@@ -197,6 +204,7 @@ export function createFakeApi({
     return {
       ...rest,
       description: j.pasted ?? `About the ${j.card.title} role.`,
+      hiddenBy: hiddenBy(j),
       descriptionPasted: j.pasted !== undefined,
       handAdded: !!j.handAdded,
       applicationId: appFor(j.card.id)?.id ?? null,
@@ -213,6 +221,10 @@ export function createFakeApi({
           },
     };
   };
+
+  const companies: HiddenCompany[] = [];
+  const hiddenBy = (j: FakeJob): JobDetails["hiddenBy"] =>
+    j.hiddenBy ?? (companies.some((c) => c.companyName === j.card.companyName) ? "company" : null);
 
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   const notFound = () => json({ error: "Not found" }, 404);
@@ -248,7 +260,7 @@ export function createFakeApi({
       // A search finds titles that contain its keywords; its other criteria are ignored here.
       const keywords = (saved?.keywords ?? params.get("keywords") ?? "").toLowerCase();
       const cards = state.jobs
-        .filter((j) => !j.handAdded && j.card.title.toLowerCase().includes(keywords))
+        .filter((j) => !j.handAdded && !hiddenBy(j) && j.card.title.toLowerCase().includes(keywords))
         .map(card);
       const res: JobListingsResponse = {
         jobListings: cards,
@@ -258,6 +270,33 @@ export function createFakeApi({
     }
     if (path.startsWith("/api/saved-searches")) return handleSavedSearches(method, path, body);
     if (path === "/api/ai-usage") return json(aiUsage);
+    if (path === "/api/hidden") {
+      const res: HiddenResponse = {
+        companies,
+        jobListings: state.jobs
+          .filter((j) => j.hiddenBy === "job_listing")
+          .map(({ card: { id, title, companyName } }) => ({ id, title, companyName })),
+      };
+      return json(res);
+    }
+    const hideMatch = path.match(/^\/api\/job-listings\/([^/]+)\/hidden$/);
+    if (hideMatch) {
+      if (refuseHiding) return json({ error: "Something went wrong" }, 500);
+      job(hideMatch[1]!)!.hiddenBy = method === "PUT" ? "job_listing" : null;
+      return json({ hidden: method === "PUT" });
+    }
+    if (path === "/api/hidden-companies") {
+      const { companyName } = job((body as { jobListingId: string }).jobListingId)!.card;
+      const company = { id: newId("company"), companyName };
+      companies.push(company);
+      return json(company, 201);
+    }
+    const companyMatch = path.match(/^\/api\/hidden-companies\/([^/]+)$/);
+    if (companyMatch) {
+      const index = companies.findIndex((c) => c.id === companyMatch[1]);
+      companies.splice(index, 1);
+      return json({ hidden: false });
+    }
     const scoreMatch = path.match(/^\/api\/job-listings\/([^/]+)\/score$/);
     if (scoreMatch) {
       const outcome = scoring.shift() ?? "match";

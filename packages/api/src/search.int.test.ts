@@ -195,6 +195,15 @@ describe("searching Job Listings", () => {
     expect(await titles(blair.cookie, { keywords: "developer" })).toEqual([]);
   });
 
+  it("leaves out a Job Listing the viewer hid", async () => {
+    const { cookie } = await signIn();
+    await fetched("Welder");
+    const [welder] = (await feed(cookie, { keywords: "welder" })).jobListings;
+    await request(app()).put(`/api/job-listings/${welder!.id}/hidden`).set("Cookie", cookie);
+
+    expect(await titles(cookie, { keywords: "welder" })).toEqual([]);
+  });
+
   it("rejects criteria that are too long or unknown with 400", async () => {
     const { cookie } = await signIn();
     for (const query of [{ keywords: "x".repeat(201) }, { workMode: "moon" }, { postedWithin: "0" }]) {
