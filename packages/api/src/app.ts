@@ -30,6 +30,12 @@ import {
   setUpProfile,
   type ProfileResult,
   getJobDetails,
+  createSavedSearch,
+  deleteSavedSearch,
+  editSavedSearch,
+  listSavedSearches,
+  savedSearchCriteria,
+  viewSavedSearch,
   listJobsFeed,
   listApplications,
   liveMatchesLeft,
@@ -57,8 +63,10 @@ import {
   editStageChangeRequest,
   factInputs,
   factKinds,
+  hasCriteria,
   hideCompanyRequest,
   jobListingsQuery,
+  savedSearchInput,
   pasteDescriptionRequest,
   preferencesInput,
   MAX_RESUME_BYTES,
@@ -77,7 +85,10 @@ import {
   updateApplicationRequest,
   LIVE_MATCHES_PER_DEMO,
   type AiUsageResponse,
+  type SavedSearch,
+  type SavedSearchesResponse,
   type ScoreResponse,
+  type SearchCriteria,
   type ApplicationsResponse,
   type DeleteApplicationResponse,
   type DemoStatusResponse,
@@ -142,6 +153,8 @@ const BIG_REQUESTS = ["/resumes/text", "/profile"];
 const APPLICATION_NOT_FOUND = { error: "Application not found" };
 
 const JOB_LISTING_NOT_FOUND = { error: "Job Listing not found" };
+
+const SAVED_SEARCH_NOT_FOUND = { error: "Saved Search not found" };
 
 const PASTE_REFUSALS = {
   not_found: { status: 404, body: JOB_LISTING_NOT_FOUND },
@@ -376,7 +389,17 @@ export function createApp({
       res.status(400).json({ error: "Invalid query", issues: query.error.issues });
       return;
     }
-    res.json(await listJobsFeed(db, viewerOf(res), query.data.tab, clock.now()));
+    const { tab, savedSearch, keywords, place, workMode, postedWithin } = query.data;
+    const given = { keywords, places: place, workModes: workMode, postedWithinDays: postedWithin ?? null };
+    let criteria: SearchCriteria | null = hasCriteria(given) ? given : null;
+    if (savedSearch !== undefined) {
+      criteria = await savedSearchCriteria(db, viewerOf(res), savedSearch);
+      if (!criteria) {
+        res.status(404).json(SAVED_SEARCH_NOT_FOUND);
+        return;
+      }
+    }
+    res.json(await listJobsFeed(db, viewerOf(res), tab, clock.now(), criteria));
   });
 
   api.get("/job-listings/:id", requireViewer, async (req, res) => {
@@ -458,6 +481,49 @@ export function createApp({
     const usage = await aiUsageThisMonth(db, viewerOf(res).userId, clock.now());
     const body: AiUsageResponse = { ...usage, resetsAt: usage.resetsAt.toISOString() };
     res.json(body);
+  });
+
+  // Saved Searches ------------------------------------------------------------
+
+  api.get("/saved-searches", requireViewer, async (_req, res) => {
+    const { savedSearches, lastCheckedAt } = await listSavedSearches(db, viewerOf(res), clock.now());
+    const body: SavedSearchesResponse = {
+      savedSearches,
+      lastCheckedAt: lastCheckedAt?.toISOString() ?? null,
+    };
+    res.json(body);
+  });
+
+  api.post("/saved-searches", requireViewer, async (req, res) => {
+    const input = parse(savedSearchInput, req.body, res);
+    if (!input) return;
+    const created = await createSavedSearch(db, viewerOf(res), input, clock.now());
+    if (created === "limit") res.status(422).json(DEMO_LIMIT_REFUSAL);
+    else res.status(201).json(created);
+  });
+
+  // Answers with the Saved Search, or 404 when it isn't the viewer's.
+  const sendSavedSearch = (res: Response, savedSearch: SavedSearch | null) => {
+    if (savedSearch) res.json(savedSearch);
+    else res.status(404).json(SAVED_SEARCH_NOT_FOUND);
+  };
+
+  api.put("/saved-searches/:id", requireViewer, async (req, res) => {
+    const input = parse(savedSearchInput, req.body, res);
+    if (!input) return;
+    sendSavedSearch(res, await editSavedSearch(db, viewerOf(res), String(req.params.id), input, clock.now()));
+  });
+
+  // Opening a Saved Search: answers with how many are new since the last visit, which this one
+  // now is.
+  api.post("/saved-searches/:id/view", requireViewer, async (req, res) => {
+    sendSavedSearch(res, await viewSavedSearch(db, viewerOf(res), String(req.params.id), clock.now()));
+  });
+
+  api.delete("/saved-searches/:id", requireViewer, async (req, res) => {
+    const deleted = await deleteSavedSearch(db, viewerOf(res), String(req.params.id));
+    if (deleted) res.json({ deleted: true });
+    else res.status(404).json(SAVED_SEARCH_NOT_FOUND);
   });
 
   // Applications --------------------------------------------------------------

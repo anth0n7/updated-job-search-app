@@ -1,5 +1,5 @@
 {
-  "id": "02cd4c10-ea42-4921-bcb1-2c597a0a978a",
+  "id": "d656da0b-4efb-4da1-907a-d9197366aae4",
   "prevId": "1acc886d-34e4-44aa-94bf-3492269ca0b9",
   "version": "7",
   "dialect": "postgresql",
@@ -1533,20 +1533,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "parse_status": {
-          "name": "parse_status",
-          "type": "resume_parse_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'not_parsed'"
-        },
-        "parse": {
-          "name": "parse",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "is_primary": {
           "name": "is_primary",
           "type": "boolean",
@@ -1666,7 +1652,7 @@
           "name": "posted_within_days",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "last_viewed_at": {
           "name": "last_viewed_at",
@@ -2201,15 +2187,6 @@
         "possible",
         "stretch",
         "unlikely"
-      ]
-    },
-    "public.resume_parse_status": {
-      "name": "resume_parse_status",
-      "schema": "public",
-      "values": [
-        "not_parsed",
-        "parsed",
-        "failed"
       ]
     },
     "public.stage": {

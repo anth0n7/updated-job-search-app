@@ -1,0 +1,148 @@
+import type { SearchCriteria } from "@ardua/shared";
+import { and, gte, inArray, or, sql, type SQL } from "drizzle-orm";
+import { stateNames } from "./us-states.ts";
+import type { ViewerJobListings } from "./viewer-job-listings.ts";
+
+// What a search finds. One rule for the search bar, Saved Searches, and everything else that
+// asks whether a Job Listing fits one.
+
+// The condition for a Job Listing to fit the criteria, for a query over viewerJobListings.
+// Every criterion given must hold.
+export function fitsSearch(listings: ViewerJobListings, criteria: SearchCriteria, now: Date): SQL {
+  const { keywords, places, workModes, postedWithinDays } = criteria;
+  return (
+    and(
+      postedWithinDays === null
+        ? undefined
+        : gte(listings.postedAt, new Date(now.getTime() - postedWithinDays * 24 * 60 * 60 * 1000)),
+      fitsWorkModes(listings, workModes),
+      fitsPlaces(listings, places),
+      // Last, as it reads whole descriptions.
+      fitsKeywords(listings, keywords),
+    ) ?? sql`true`
+  );
+}
+
+// Keywords ---------------------------------------------------------------------
+
+// The phrases a search's keywords name, each a list of words: commas mean "or".
+export function keywordPhrases(keywords: string): string[][] {
+  return keywords
+    .split(",")
+    .map((phrase) => phrase.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)))
+    .filter((words) => words.length > 0);
+}
+
+// A phrase fits when the Job Listing says it outright, or has all of its words with at least one
+// in the title or company: a description alone can hold any few words far apart.
+function fitsKeywords(listings: ViewerJobListings, keywords: string): SQL | undefined {
+  if (keywords.trim() === "") return undefined;
+  const heading = sql`concat_ws(' | ', ${listings.title}, ${listings.companyName})`;
+  const everything = sql`concat_ws(' | ', ${listings.title}, ${listings.companyName}, ${listings.description})`;
+  const phrases = keywordPhrases(keywords).map((words) => {
+    const patterns = words.map(wordPattern);
+    const saysOutright = sql`${everything} ~* ${bounded(patterns.join("[^[:alnum:]]+"))}`;
+    if (patterns.length === 1) return saysOutright;
+    return or(
+      saysOutright,
+      and(
+        or(...patterns.map((p) => sql`${heading} ~* ${bounded(p)}`)),
+        ...patterns.map((p) => sql`${everything} ~* ${bounded(p)}`),
+      ),
+    );
+  });
+  // Only punctuation: nothing says that.
+  return phrases.length > 0 ? or(...phrases) : sql`false`;
+}
+
+const escapeRegex = (text: string) => text.replace(/[^\p{L}\p{N}\s]/gu, "\\$&");
+
+// A whole word or phrase. "c" isn't in "c++".
+const bounded = (pattern: string) => `(^|[^[:alnum:]])(${pattern})($|[^[:alnum:]+#])`;
+
+// One word, singular or plural, with a hyphen as a hyphen, a space, or nothing:
+// "full-stack" finds "full stack" and "fullstack".
+function wordPattern(word: string): string {
+  const trimmed = word.replace(/^["'“”()]+|["'“”()]+$/g, "");
+  const singular = /[^s]s$/i.test(trimmed) && trimmed.length > 3 ? trimmed.slice(0, -1) : trimmed;
+  const parts = singular.split("-").filter(Boolean).map(escapeRegex);
+  return `${parts.join("[-[:space:]]?")}(s|es)?`;
+}
+
+// Work modes -------------------------------------------------------------------
+
+// Says it's remote, in its work mode or its location text.
+const isRemote = (listings: ViewerJobListings) =>
+  sql`(coalesce(${listings.workMode} = 'remote', false) or coalesce(${listings.locationText} ~* '\\yremote\\y', false))`;
+
+// A Job Listing that states no work mode could be hybrid or on-site, unless its location says remote.
+function fitsWorkModes(listings: ViewerJobListings, modes: SearchCriteria["workModes"]): SQL | undefined {
+  if (modes.length === 0) return undefined;
+  const unstated = sql`${listings.workMode} is null`;
+  const remote = isRemote(listings);
+  return or(
+    inArray(listings.workMode, modes),
+    modes.includes("remote") ? and(unstated, remote) : undefined,
+    modes.some((mode) => mode !== "remote") ? and(unstated, sql`not ${remote}`) : undefined,
+  );
+}
+
+// Places -----------------------------------------------------------------------
+
+function fitsPlaces(listings: ViewerJobListings, places: string[]): SQL | undefined {
+  const conditions = places.map((place) => fitsPlace(listings, place));
+  // Any one place is enough, so one that allows anywhere allows everything.
+  if (conditions.includes(undefined)) return undefined;
+  return or(...conditions);
+}
+
+const COUNTRY = "(us|usa|u\\.s\\.a?\\.?|united states)";
+
+// Undefined when the place is anywhere: every Job Listing kept is in the US or remote.
+function fitsPlace(listings: ViewerJobListings, place: string): SQL | undefined {
+  if (/\bremote\b/i.test(place)) return isRemote(listings);
+  const named = place
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part && !new RegExp(`^${COUNTRY}$`, "i").test(part))
+    .join(" ");
+  if (named === "" || /^anywhere$/i.test(named)) return undefined;
+
+  const location = listings.locationText;
+  const asTyped = sql`${location} ~* ${bounded(spaced(named))}`;
+  const { city, state } = cityAndState(named);
+  if (!state) return asTyped;
+  const name = stateNames[state];
+  if (!city) {
+    // Virginia isn't West Virginia, and Washington isn't Washington, DC.
+    const notAnother = `(?<!west )${spaced(name)}(?!,?\\s*d\\.?c)`;
+    // Two capital letters: "or" and "in" are words.
+    return sql`(${location} ~* ${bounded(notAnother)} or ${location} ~ ${bounded(state)})`;
+  }
+  // The city, then its state; or the city with no state after it, which could be this one.
+  const itsState = `[,\\s]+(${state}|${spaced(name)})($|[^[:alnum:]])`;
+  const noState = `(,?\\s*${COUNTRY})?\\s*($|[;|/•()–-]|\\s(or|and)\\s)`;
+  return sql`(${asTyped} or ${location} ~* ${`(^|[^[:alnum:]])${spaced(city)}(${itsState}|${noState})`})`;
+}
+
+const spaced = (text: string) =>
+  text
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .join("[^[:alnum:]]+");
+
+// "Columbus OH" and "columbus ohio" name a city and its state; "Ohio" a state; "Bay Area" neither.
+function cityAndState(named: string): { city: string | null; state: keyof typeof stateNames | null } {
+  const states = Object.entries(stateNames) as [keyof typeof stateNames, string][];
+  const lower = named.toLowerCase();
+  const alone = states.find(([code, name]) => code === named || name.toLowerCase() === lower);
+  if (alone) return { city: null, state: alone[0] };
+  // Longest name first, so "Charleston West Virginia" isn't a Charleston West in Virginia.
+  const byLength = [...states].sort(([, a], [, b]) => b.length - a.length);
+  for (const [code, name] of byLength) {
+    for (const ending of [` ${name.toLowerCase()}`, ` ${code.toLowerCase()}`]) {
+      if (lower.endsWith(ending)) return { city: named.slice(0, -ending.length), state: code };
+    }
+  }
+  return { city: null, state: null };
+}
