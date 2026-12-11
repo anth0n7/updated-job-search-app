@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
+import { useId, type ReactNode } from "react";
 
 export function Page({
   title,
@@ -46,5 +47,32 @@ export function EmptyState({
       <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">{children}</p>
       {action ? <div className="mt-5">{action}</div> : null}
     </div>
+  );
+}
+
+// A titled card on a page.
+export function Section({
+  icon: Icon,
+  title,
+  action,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="rounded-xl border border-border bg-card">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/70 px-4 py-3">
+        <Icon className="size-4 text-muted-foreground" />
+        <h2 id={id} className="flex-1 text-[13.5px] font-semibold">
+          {title}
+        </h2>
+        {action}
+      </div>
+      <div className="px-4 py-3">{children}</div>
+    </section>
   );
 }

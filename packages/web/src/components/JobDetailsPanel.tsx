@@ -31,7 +31,7 @@ import { CompanyLogo } from "./CompanyLogo";
 import { HiddenBanner, type HideTarget } from "./Hiding";
 import { placeLine, STAGES, warningsOf, WarningTags } from "./JobCard";
 import { SignalLabel } from "./SignalLabel";
-import { PasteDescription, UnscoredJob } from "./UnscoredJob";
+import { PasteDescription, Rescoring, UnscoredJob } from "./UnscoredJob";
 
 const KINDS: Record<MatchRequirement["kind"], string> = {
   skill: "Skill",
@@ -109,6 +109,7 @@ function RequirementRow({ r }: { r: MatchRequirement }) {
 function MatchTab({ job }: { job: JobDetails }) {
   return (
     <div className="space-y-6">
+      {job.match?.outOfDate ? <Rescoring key={`${job.id} rescoring`} job={job} /> : null}
       {job.match ? <Match match={job.match} /> : <UnscoredJob key={job.id} job={job} />}
       <Description key={`${job.id} description`} job={job} />
     </div>
@@ -157,8 +158,10 @@ function Match({ match }: { match: NonNullable<JobDetails["match"]> }) {
         ) : null}
         <p className="mt-3 text-xs text-muted-foreground">
           {match.isLoose
-            ? "A Loose Match, judged from your Profile alone. Add a Resume for a full Match."
-            : "Judged against your Primary Resume and your Profile."}{" "}
+            ? `A Loose Match, judged from your Profile alone.${match.outOfDate ? "" : " Add a Resume for a full Match."}`
+            : match.outOfDate
+              ? "Judged against your Resume and Profile as they were."
+              : "Judged against your Primary Resume and your Profile."}{" "}
           The counts cover must-haves only.
         </p>
       </div>

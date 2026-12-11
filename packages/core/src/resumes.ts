@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   MAX_RESUME_BYTES,
   MAX_RESUME_CHARS,
+  MAX_RESUMES,
   RESUME_PARSES_PER_DAY,
   type ParseRefusal,
   type ParseResumeResponse,
@@ -9,10 +10,14 @@ import {
   type ResumeParse,
 } from "@ardua/shared";
 import { and, count, desc, eq, gt, ne } from "drizzle-orm";
+import { lockAccount } from "./accounts.ts";
 import type { AiGateway } from "./ai-gateway.ts";
 import type { Clock } from "./clock.ts";
 import type { Database, Tx } from "./db/client.ts";
-import { aiUsage, resumes, users } from "./db/schema.ts";
+import { aiUsage, resumes } from "./db/schema.ts";
+import { deleteQueuedFiles, discardFile, queueFileDeletions } from "./file-deletions.ts";
+import { matchesLoseResume } from "./matches.ts";
+import { setPrimaryResume } from "./primary-resume.ts";
 import { extractText, plainText, type ResumeFileType } from "./extract-text.ts";
 import { redactContactDetails } from "./redact.ts";
 import type { ResumeFiles } from "./resume-files.ts";
@@ -33,10 +38,17 @@ const CONTENT_TYPES: Record<ResumeFileType, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 };
 
-// Why a Resume wasn't taken in. unreadable: almost no text, or it wouldn't open. no_storage: this
-// deployment has nowhere to keep files.
+// Why a Resume wasn't taken in. unreadable: almost no text, or it wouldn't open. too_many: MAX_RESUMES.
+// no_storage: this deployment has nowhere to keep files.
 export type AddResumeRefusal =
-  "not_in_demo" | "too_big" | "wrong_type" | "unreadable" | "too_short" | "too_long" | "no_storage";
+  | "not_in_demo"
+  | "too_big"
+  | "wrong_type"
+  | "unreadable"
+  | "too_short"
+  | "too_long"
+  | "too_many"
+  | "no_storage";
 export type AddResumeResult = { ok: true; resume: Resume } | { ok: false; refusal: AddResumeRefusal };
 
 export interface ResumeDeps {
@@ -62,19 +74,20 @@ export async function addResumeFile(
   if (extracted.text.length > MAX_RESUME_CHARS) return refuse("too_long");
   if (!files) return refuse("no_storage");
 
+  if ((await countResumes(db, viewer)) >= MAX_RESUMES) return refuse("too_many");
+
   const id = randomUUID();
   const blobPath = `resumes/${viewer.userId}/${id}.${extracted.type}`;
   const fileType = CONTENT_TYPES[extracted.type];
   await files.put(blobPath, bytes, fileType);
   try {
     const row = { id, fileName: tidyName(fileName), fileType, sizeBytes: bytes.length, blobPath };
-    return {
-      ok: true,
-      resume: await insertResume(db, viewer, { ...row, text: extracted.text }, clock.now()),
-    };
+    const added = await insertResume(db, viewer, { ...row, text: extracted.text }, clock.now());
+    if (!added.ok) await discardFile({ db, clock, files }, blobPath);
+    return added;
   } catch (err) {
     // Without its row, nothing would ever find the file again.
-    await files.delete(blobPath).catch(() => {});
+    await discardFile({ db, clock, files }, blobPath).catch(() => {});
     throw err;
   }
 }
@@ -97,7 +110,7 @@ export async function addResumeText(
     blobPath: null,
     text,
   };
-  return { ok: true, resume: await insertResume(db, viewer, row, clock.now()) };
+  return insertResume(db, viewer, row, clock.now());
 }
 
 // A file's name without any folders or characters that could break a page or a header.
@@ -111,21 +124,23 @@ type NewResume = Pick<typeof resumes.$inferInsert, "fileName" | "fileType" | "si
   text: string;
 };
 
-// A User's first Resume becomes the Primary Resume. Holding the account row makes two uploads at once
-// take turns.
+async function countResumes(db: Database | Tx, viewer: Viewer): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(resumes).where(eq(resumes.userId, viewer.userId));
+  return row!.n;
+}
+
+// A User's first Resume becomes the Primary Resume.
 async function insertResume(
   db: Database,
   viewer: Viewer,
   { text, ...file }: NewResume,
   now: Date,
-): Promise<Resume> {
+): Promise<AddResumeResult> {
   const redactedText = redactContactDetails(text, viewer.name);
   return db.transaction(async (tx) => {
-    await tx.select({ id: users.id }).from(users).where(eq(users.id, viewer.userId)).for("update");
-    const [primary] = await tx
-      .select({ id: resumes.id })
-      .from(resumes)
-      .where(and(eq(resumes.userId, viewer.userId), eq(resumes.isPrimary, true)));
+    await lockAccount(tx, viewer.userId);
+    const others = await countResumes(tx, viewer);
+    if (others >= MAX_RESUMES) return { ok: false, refusal: "too_many" };
     const [row] = await tx
       .insert(resumes)
       .values({
@@ -133,11 +148,11 @@ async function insertResume(
         userId: viewer.userId,
         extractedText: text,
         redactedText,
-        isPrimary: !primary,
         createdAt: now,
       })
       .returning();
-    return asResume(row!);
+    if (others === 0) await setPrimaryResume(tx, viewer.userId, row!.id);
+    return { ok: true, resume: asResume({ ...row!, isPrimary: others === 0 }) };
   });
 }
 
@@ -147,6 +162,7 @@ function asResume(row: typeof resumes.$inferSelect): Resume {
     fileName: row.fileName,
     isPrimary: row.isPrimary,
     createdAt: row.createdAt.toISOString(),
+    profileUpdatedAt: row.profileUpdatedAt?.toISOString() ?? null,
     redactedText: row.redactedText,
   };
 }
@@ -163,10 +179,64 @@ export async function listResumes(db: Database, viewer: Viewer): Promise<Resume[
 
 const ownResume = (viewer: Viewer, id: string) => and(eq(resumes.id, id), eq(resumes.userId, viewer.userId));
 
-async function findResume(db: Database, viewer: Viewer, id: string) {
+async function findResume(db: Database | Tx, viewer: Viewer, id: string) {
   if (!UUID.test(id)) return null;
   const [row] = await db.select().from(resumes).where(ownResume(viewer, id));
   return row ?? null;
+}
+
+// Why a Resume wasn't made Primary or deleted. choose_primary: it's the Primary Resume and there are
+// others, so a new one must be chosen first.
+export type ResumeEditRefusal = "not_in_demo" | "not_found" | "choose_primary";
+export type ResumeEditResult = { ok: true; resumes: Resume[] } | { ok: false; refusal: ResumeEditRefusal };
+
+// Chooses the Primary Resume, which every Match is then scored against.
+export async function choosePrimaryResume(
+  db: Database,
+  viewer: Viewer,
+  id: string,
+): Promise<ResumeEditResult> {
+  if (viewer.kind === "demo") return { ok: false, refusal: "not_in_demo" };
+  const found = await db.transaction(async (tx) => {
+    await lockAccount(tx, viewer.userId);
+    if (!(await findResume(tx, viewer, id))) return false;
+    await setPrimaryResume(tx, viewer.userId, id);
+    return true;
+  });
+  if (!found) return { ok: false, refusal: "not_found" };
+  return { ok: true, resumes: await listResumes(db, viewer) };
+}
+
+// Deletes a Resume and its file. Profile facts and Applications only lose their link to it; what
+// becomes of its Matches is matchesLoseResume.
+export async function deleteResume(
+  { db, clock, files }: ResumeDeps,
+  viewer: Viewer,
+  id: string,
+  newPrimary: string | null,
+): Promise<ResumeEditResult> {
+  if (viewer.kind === "demo") return { ok: false, refusal: "not_in_demo" };
+  const { refusal, blobPath } = await db.transaction(async (tx) => {
+    const refuse = (refusal: ResumeEditRefusal) => ({ refusal, blobPath: null });
+    await lockAccount(tx, viewer.userId);
+    const resume = await findResume(tx, viewer, id);
+    if (!resume) return refuse("not_found");
+    const isOnly = (await countResumes(tx, viewer)) === 1;
+    const next =
+      resume.isPrimary && !isOnly && newPrimary !== id
+        ? await findResume(tx, viewer, newPrimary ?? "")
+        : null;
+    if (resume.isPrimary && !isOnly && !next) return refuse("choose_primary");
+
+    await matchesLoseResume(tx, viewer.userId, { id, isPrimary: resume.isPrimary, isOnly });
+    await tx.delete(resumes).where(ownResume(viewer, id));
+    if (next) await setPrimaryResume(tx, viewer.userId, next.id);
+    if (resume.blobPath) await queueFileDeletions(tx, [resume.blobPath], clock.now());
+    return { refusal: null, blobPath: resume.blobPath };
+  });
+  if (refusal) return { ok: false, refusal };
+  if (blobPath) await deleteQueuedFiles({ db, files }, [blobPath]);
+  return { ok: true, resumes: await listResumes(db, viewer) };
 }
 
 // The file as it was uploaded. Null if the Resume isn't the viewer's or has no file.

@@ -92,6 +92,13 @@
       "when": 1796984390629,
       "tag": "0012_usajobs",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797005314502,
+      "tag": "0013_resume_management",
+      "breakpoints": true
     }
   ]
 }

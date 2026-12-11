@@ -231,6 +231,13 @@ export const resumes = pgTable(
   ],
 );
 
+// Files in Blob storage with nothing left pointing at them. Each stays here until it's deleted: the
+// hourly job tries again. No link to an account, so deleting one leaves its files queued.
+export const fileDeletions = pgTable("file_deletions", {
+  path: text("path").primaryKey(),
+  queuedAt: timestamptz("queued_at").notNull(),
+});
+
 // ---------------------------------------------------------------------------
 // Jobs
 // ---------------------------------------------------------------------------
@@ -448,6 +455,12 @@ export const matches = pgTable(
       .references(() => jobListings.id, { onDelete: "cascade" }),
     label: matchLabel("label").notNull(),
     isLoose: boolean("is_loose").notNull().default(false),
+    // The Resume it was judged from. Null for a Loose Match, once that Resume is deleted
+    // (fromDeletedResume), and for a Match older than this column.
+    resumeId: uuid("resume_id").references(() => resumes.id, { onDelete: "set null" }),
+    fromDeletedResume: boolean("from_deleted_resume").notNull().default(false),
+    // Something it was judged from has changed, so it's to be scored again (markForRescoring).
+    needsRescoring: boolean("needs_rescoring").notNull().default(false),
     // Sort columns, derived from the checklist when the Match is written.
     isTargetRole: boolean("is_target_role").notNull(),
     missedMustHaves: integer("missed_must_haves").notNull(),

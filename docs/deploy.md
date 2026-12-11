@@ -201,13 +201,16 @@ passes its file on. `vercel.json`'s `includeFiles` ships the worker that reads P
 ## Hourly job
 
 `.github/workflows/hourly.yml` runs `npm run job:hourly` at minute 23 of every hour (and on demand
-from the Actions tab). It deletes expired Demo Accounts with all their personal rows, and demo IP
-counts older than 48 hours. It acts on production through the repository secret `DATABASE_URL`
-(ardua-prod's pooled URL):
+from the Actions tab). It deletes expired Demo Accounts with all their personal rows, demo IP
+counts older than 48 hours, and Resume files that couldn't be deleted when their Resume was. It acts on
+production through the repository secret `DATABASE_URL` (ardua-prod's pooled URL):
 
 ```sh
 grep "^DATABASE_URL=" .env.production.local | cut -d= -f2- | tr -d '"' | gh secret set DATABASE_URL
 ```
+
+Once there's a Resume file store (above), also give it the store's read-write token, copied from its page
+in Vercel: `gh secret set BLOB_READ_WRITE_TOKEN`. Without it, a run fails if files are waiting.
 
 To run it locally against the development database: `npm run job:hourly`. On a throwaway database:
 `npm run db:scratch -- npm run job:hourly`.

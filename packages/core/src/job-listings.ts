@@ -155,6 +155,16 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 // Null when the id isn't a Job Listing this viewer may see. A hidden one still opens, to undo it
 // or from its Application.
 export async function getJobDetails(db: Database, viewer: Viewer, id: string): Promise<JobDetails | null> {
+  return (await getJobToScore(db, viewer, id))?.job ?? null;
+}
+
+// The same, and whether it's ready to be scored: it has no Match or one that's out of date, and
+// nothing stands in the way.
+export async function getJobToScore(
+  db: Database,
+  viewer: Viewer,
+  id: string,
+): Promise<{ job: JobDetails; ready: boolean } | null> {
   if (!UUID.test(id)) return null;
   const listings = viewerJobListings(db, viewer, { includeHidden: true, closedToo: true });
   const [row] = await db
@@ -188,14 +198,18 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
 
   const sources = (await sourcesOf(db, [id])).get(row.id) ?? [];
   const { match, postedAt, arrivedAt, kind, ...listing } = row;
+  const toScore = !match || match.needsRescoring ? await whyUnscored(db, viewer, row) : null;
   return {
-    ...listing,
-    source: sourceOf({ kind, arrivedAt }, sources),
-    handAdded: kind === "hand_added",
-    sources: sources.map((s) => ({ ...s, lastSeenAt: s.lastSeenAt.toISOString() })),
-    postedAt: postedAt.toISOString(),
-    match: match ? explainMatch(match) : null,
-    unscored: match ? null : await whyUnscored(db, viewer, row),
+    job: {
+      ...listing,
+      source: sourceOf({ kind, arrivedAt }, sources),
+      handAdded: kind === "hand_added",
+      sources: sources.map((s) => ({ ...s, lastSeenAt: s.lastSeenAt.toISOString() })),
+      postedAt: postedAt.toISOString(),
+      match: match ? explainMatch(match) : null,
+      unscored: match ? null : toScore,
+    },
+    ready: toScore?.reason === "ready",
   };
 }
 
