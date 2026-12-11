@@ -10,6 +10,8 @@ import {
   jobListingsResponse,
   profile,
   profileResponse,
+  savedSearch,
+  savedSearchesResponse,
   startDemoResponse,
   viewerResponse,
   type AddElsewhereRequest,
@@ -22,6 +24,8 @@ import {
   type JobListingTab,
   type PreferencesInput,
   type Profile,
+  type SavedSearchInput,
+  type SearchCriteria,
   type SetupProfileRequest,
   type UpdateApplicationRequest,
 } from "@ardua/shared";
@@ -51,8 +55,20 @@ export async function fetchSession() {
   return viewerResponse.parse(await request("/api/session"));
 }
 
-export async function fetchJobListings(tab: JobListingTab) {
-  return jobListingsResponse.parse(await request(`/api/job-listings?tab=${tab}`));
+// What narrows the Jobs feed: one of the viewer's Saved Searches, or criteria from the search bar.
+export type FeedSearch = { savedSearchId: string } | { criteria: SearchCriteria };
+
+export async function fetchJobListings(tab: JobListingTab, search: FeedSearch | null = null) {
+  const params = new URLSearchParams({ tab });
+  if (search && "savedSearchId" in search) params.set("savedSearch", search.savedSearchId);
+  if (search && "criteria" in search) {
+    const { keywords, places, workModes, postedWithinDays } = search.criteria;
+    if (keywords) params.set("keywords", keywords);
+    for (const place of places) params.append("place", place);
+    for (const mode of workModes) params.append("workMode", mode);
+    if (postedWithinDays !== null) params.set("postedWithin", String(postedWithinDays));
+  }
+  return jobListingsResponse.parse(await request(`/api/job-listings?${params.toString()}`));
 }
 
 export async function fetchJobDetails(id: string) {
@@ -270,6 +286,64 @@ export function useApplicationEdits(id: string) {
     ),
     deleteNote: useApplicationMutation((noteId: string) => edit(`/notes/${noteId}`, "DELETE")),
   };
+}
+
+// Saved Searches -------------------------------------------------------------
+
+const savedSearchUrl = (id: string) => `/api/saved-searches/${encodeURIComponent(id)}`;
+
+export function useSavedSearches() {
+  return useQuery({
+    queryKey: ["saved-searches"],
+    queryFn: async () => savedSearchesResponse.parse(await request("/api/saved-searches")),
+  });
+}
+
+// Opens a Saved Search, which marks it seen: how many Job Listings were new since the last visit.
+// A query, so the double mount in development opens it once; nothing but opening it again refetches.
+export function useOpenSavedSearch(id: string) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: ["saved-search-opened", id],
+    queryFn: async () => {
+      const opened = savedSearch.parse(await request(`${savedSearchUrl(id)}/view`, sendJson("POST")));
+      void queryClient.invalidateQueries({ queryKey: ["saved-searches"] });
+      return opened;
+    },
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+function useSavedSearchMutation<T, R>(mutationFn: (input: T) => Promise<R>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["saved-searches"] }),
+        queryClient.invalidateQueries({ queryKey: ["job-listings", "feed"] }),
+      ]);
+    },
+  });
+}
+
+// Creates a Saved Search, or edits the one with this id.
+export function useSaveSavedSearch() {
+  return useSavedSearchMutation(async ({ id, ...input }: SavedSearchInput & { id?: string }) =>
+    savedSearch.parse(
+      id
+        ? await request(savedSearchUrl(id), sendJson("PUT", input))
+        : await request("/api/saved-searches", sendJson("POST", input)),
+    ),
+  );
+}
+
+export function useDeleteSavedSearch() {
+  return useSavedSearchMutation((id: string) => request(savedSearchUrl(id), sendJson("DELETE")));
 }
 
 // Profile ---------------------------------------------------------------------

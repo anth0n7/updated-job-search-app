@@ -156,6 +156,7 @@ export const DEMO_ROW_LIMITS = {
   handAddedJobListings: 20,
   notesPerApplication: 30,
   stageChangesPerApplication: 30,
+  savedSearches: 20,
 } as const;
 
 // Thrown inside a transaction to roll it back with a refusal.

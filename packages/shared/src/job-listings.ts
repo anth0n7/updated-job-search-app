@@ -5,11 +5,6 @@ export const jobListingTabs = ["for-you", "new", "not-for-you"] as const;
 
 export type JobListingTab = (typeof jobListingTabs)[number];
 
-export const jobListingsQuery = z.object({
-  tab: z.enum(jobListingTabs).default("for-you"),
-});
-export type JobListingsQuery = z.infer<typeof jobListingsQuery>;
-
 export const workModes = ["remote", "hybrid", "on_site"] as const;
 
 export const stages = ["saved", "applied", "interviewing", "offer", "rejected", "withdrawn"] as const;
@@ -28,12 +23,24 @@ export const jobCard = z.object({
   workMode: z.enum(workModes).nullable(),
   salaryText: z.string().nullable(),
   postedAt: z.iso.datetime(),
-  match: z.object({
-    label: z.enum(matchLabels),
-    warnings: z.array(z.enum(warningTags)),
-    // Why it's in Probably not for you: the listing's own words.
-    conflictQuote: z.string().nullable(),
-  }),
+  // Where a fetched Job Listing came from; null for sample and hand-added ones.
+  source: z
+    .object({
+      fetchedAt: z.iso.datetime(),
+      // The Job Source's name and its own page for the Job Listing, when known.
+      name: z.string().nullable(),
+      url: z.string().nullable(),
+    })
+    .nullable(),
+  // Null for a search result without a Match yet. Without a search, every card has one.
+  match: z
+    .object({
+      label: z.enum(matchLabels),
+      warnings: z.array(z.enum(warningTags)),
+      // Why it's in Probably not for you: the listing's own words.
+      conflictQuote: z.string().nullable(),
+    })
+    .nullable(),
   applicationStage: z.enum(stages).nullable(),
 });
 export type JobCard = z.infer<typeof jobCard>;

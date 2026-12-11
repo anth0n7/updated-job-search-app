@@ -1,13 +1,15 @@
-import { jobListingTabs, type JobListingTab } from "@ardua/shared";
+import { hasCriteria, jobListingTabs, type JobListingTab } from "@ardua/shared";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Briefcase, RotateCw } from "lucide-react";
-import { useCallback } from "react";
+import { AlertTriangle, Briefcase, RotateCw, SearchX } from "lucide-react";
+import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router";
 import { JobCard } from "@/components/JobCard";
 import { JobDetailsPanel } from "@/components/JobDetailsPanel";
 import { EmptyState, Page } from "@/components/Page";
+import { SavedSearchesLink, SavedSearchStrip, SearchBar, SearchResultsStrip } from "@/components/Search";
 import { Button } from "@/components/ui/button";
-import { fetchJobListings, useSaveApplication, useViewer } from "@/lib/api";
+import { ApiError, fetchJobListings, useSaveApplication, useViewer, type FeedSearch } from "@/lib/api";
+import { criteriaFromParams, criteriaToParams } from "@/lib/search";
 import { cn } from "@/lib/utils";
 
 const TAB_NAMES: Record<JobListingTab, string> = {
@@ -28,13 +30,15 @@ const EMPTY_TAB: Record<JobListingTab, { title: string; body: string }> = {
   },
 };
 
-// The feed tab and the open Job Listing live in the address (?tab=new&job=<id>),
-// so a reload or a shared link reopens the same view.
+// The feed tab, the open Job Listing, and the search live in the address (?tab=new&job=<id>,
+// ?keywords=nurse, or ?search=<a Saved Search's id>), so a reload reopens the same view.
 function useFeedParams() {
   const [params, setParams] = useSearchParams();
   const raw = params.get("tab");
   const tab = jobListingTabs.find((t) => t === raw) ?? "for-you";
   const openJobId = params.get("job");
+  const savedSearchId = params.get("search");
+  const criteria = useMemo(() => criteriaFromParams(params), [params]);
 
   const update = useCallback(
     (changes: { tab?: JobListingTab; job?: string | null }) =>
@@ -59,45 +63,84 @@ function useFeedParams() {
   const setTab = useCallback((t: JobListingTab) => update({ tab: t, job: null }), [update]);
   const openJob = useCallback((id: string) => update({ job: id }), [update]);
   const closeJob = useCallback(() => update({ job: null }), [update]);
-  return { tab, setTab, openJobId, openJob, closeJob };
+  // A search, or leaving one, starts a new visit to the feed: For you, with no panel open.
+  const setSearch = useCallback(
+    (search: FeedSearch | null) => {
+      if (search && "criteria" in search) setParams(criteriaToParams(search.criteria));
+      else setParams(search ? { search: search.savedSearchId } : {});
+    },
+    [setParams],
+  );
+  const search: FeedSearch | null = savedSearchId
+    ? { savedSearchId }
+    : hasCriteria(criteria)
+      ? { criteria }
+      : null;
+  return { tab, setTab, openJobId, openJob, closeJob, search, setSearch };
 }
 
 function Feed() {
-  const { tab, setTab, openJobId, openJob, closeJob } = useFeedParams();
-  const query = useQuery({ queryKey: ["job-listings", tab], queryFn: () => fetchJobListings(tab) });
+  const { tab, setTab, openJobId, openJob, closeJob, search, setSearch } = useFeedParams();
+  const query = useQuery({
+    queryKey: ["job-listings", "feed", tab, search],
+    queryFn: () => fetchJobListings(tab, search),
+  });
+  const criteria = search && "criteria" in search ? search.criteria : null;
+  const savedSearchId = search && "savedSearchId" in search ? search.savedSearchId : null;
+  const showAll = () => setSearch(null);
+  const savedSearchGone = !!savedSearchId && query.error instanceof ApiError && query.error.status === 404;
   const save = useSaveApplication();
   const now = new Date();
 
   return (
     <>
-      <div
-        role="tablist"
-        aria-label="Jobs feed"
-        className="mb-4 flex gap-5 overflow-x-auto border-b border-border"
-      >
-        {jobListingTabs.map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={cn(
-              "-mb-px flex shrink-0 items-center gap-1.5 border-b-2 pt-1 pb-2.5 text-[13px] font-medium transition-colors",
-              tab === t
-                ? "border-primary text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {TAB_NAMES[t]}
-            {query.data ? (
-              <span className="rounded-full bg-muted px-1.5 text-[11px] text-muted-foreground tabular-nums">
-                {query.data.counts[t]}
-              </span>
-            ) : null}
-          </button>
-        ))}
+      <SearchBar
+        // Starts over with the address: Back, or leaving a search, changes what it shows.
+        key={JSON.stringify(criteria)}
+        criteria={criteria}
+        onSearch={(c) => setSearch(hasCriteria(c) ? { criteria: c } : null)}
+      />
+      {criteria && query.data ? (
+        <SearchResultsStrip
+          criteria={criteria}
+          found={query.data.counts["for-you"] + query.data.counts["not-for-you"]}
+          onSaved={(id) => setSearch({ savedSearchId: id })}
+          onClose={showAll}
+        />
+      ) : null}
+      <div className="mb-4 flex items-end gap-3 border-b border-border">
+        <div
+          role="tablist"
+          aria-label="Jobs feed"
+          className="-mb-px flex min-w-0 flex-1 gap-5 overflow-x-auto"
+        >
+          {jobListingTabs.map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => setTab(t)}
+              className={cn(
+                "flex shrink-0 items-center gap-1.5 border-b-2 pt-1 pb-2.5 text-[13px] font-medium transition-colors",
+                tab === t
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {TAB_NAMES[t]}
+              {query.data ? (
+                <span className="rounded-full bg-muted px-1.5 text-[11px] text-muted-foreground tabular-nums">
+                  {query.data.counts[t]}
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+        <SavedSearchesLink />
       </div>
+
+      {savedSearchId ? <SavedSearchStrip key={savedSearchId} id={savedSearchId} onClose={showAll} /> : null}
 
       <div role="tabpanel" aria-label={TAB_NAMES[tab]}>
         {query.isPending ? (
@@ -106,6 +149,18 @@ function Feed() {
               <div key={i} className="h-[104px] animate-pulse rounded-xl bg-muted/60" />
             ))}
           </div>
+        ) : savedSearchGone ? (
+          <EmptyState
+            icon={<SearchX />}
+            title="This Saved Search is gone"
+            action={
+              <Button variant="outline" onClick={showAll}>
+                Back to Jobs
+              </Button>
+            }
+          >
+            It was deleted, or it isn't yours.
+          </EmptyState>
         ) : query.isError ? (
           <EmptyState
             icon={<AlertTriangle />}
@@ -119,9 +174,15 @@ function Feed() {
             Something went wrong reaching Ardua. Check your connection and try again.
           </EmptyState>
         ) : query.data.jobListings.length === 0 ? (
-          <EmptyState icon={<Briefcase />} title={EMPTY_TAB[tab].title}>
-            {EMPTY_TAB[tab].body}
-          </EmptyState>
+          search && tab === "for-you" ? (
+            <EmptyState icon={<SearchX />} title="No Job Listings found">
+              Try fewer keywords, or more places and work modes.
+            </EmptyState>
+          ) : (
+            <EmptyState icon={<Briefcase />} title={EMPTY_TAB[tab].title}>
+              {EMPTY_TAB[tab].body}
+            </EmptyState>
+          )
         ) : (
           <>
             {tab === "not-for-you" ? (

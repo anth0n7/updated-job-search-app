@@ -55,7 +55,8 @@ export const EXPERIENCE_KINDS: Record<ExperienceKind, string> = {
   project: "Project",
 };
 
-const selectClass = "h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm dark:bg-input/30";
+export const selectClass =
+  "h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm dark:bg-input/30";
 
 // Preferences ------------------------------------------------------------------
 
@@ -131,7 +132,7 @@ export function missingPreferences(d: PreferencesDraft): string[] {
 }
 
 // A list of short texts, typed one at a time (Enter or leaving the box adds it).
-function ListInput({
+export function ListInput({
   label,
   values,
   onChange,
@@ -195,7 +196,7 @@ function ListInput({
 }
 
 // Buttons that each switch one choice on or off.
-function Toggles<T extends string>({
+export function Toggles<T extends string>({
   options,
   labels,
   selected,
@@ -235,7 +236,15 @@ function Toggles<T extends string>({
   );
 }
 
-function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+export function Field({
+  label,
+  children,
+  className,
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <div className={cn("space-y-1.5", className)}>
       <span className="text-xs text-muted-foreground">{label}</span>

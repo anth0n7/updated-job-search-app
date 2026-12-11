@@ -210,7 +210,7 @@ describe("Score this job in the demo", () => {
 
 it("shows a conflict's reason and words on its card", async () => {
   const card = jobCard("a", "Ward Nurse");
-  card.match = { ...card.match, conflictQuote: "in our Dayton office" };
+  card.match = { ...card.match!, conflictQuote: "in our Dayton office" };
   createFakeApi({ jobs: [{ card }], profile: sampleProfile() });
   show("/jobs?job=a");
   expect((await screen.findByText("Location conflict:")).parentElement!.textContent).toBe(

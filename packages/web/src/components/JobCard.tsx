@@ -1,5 +1,14 @@
 import type { JobCard as JobCardData, Stage, WarningTag } from "@ardua/shared";
-import { AlertTriangle, Ban, Bookmark, BookmarkCheck, Clock, MapPin, Wallet } from "lucide-react";
+import {
+  AlertTriangle,
+  Ban,
+  Bookmark,
+  BookmarkCheck,
+  Clock,
+  CloudDownload,
+  MapPin,
+  Wallet,
+} from "lucide-react";
 import { postedAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { CompanyLogo } from "./CompanyLogo";
@@ -35,6 +44,36 @@ export function WarningTags({ warnings }: { warnings: WarningTag[] }) {
       {w}
     </span>
   ));
+}
+
+// When a fetched Job Listing was fetched, where from, and its original page, as far as known.
+export function SourceNote({ source, now }: { source: JobCardData["source"]; now: Date }) {
+  if (!source) return null;
+  const ago = postedAgo(source.fetchedAt, now).replace("Just now", "just now");
+  return (
+    <>
+      <span className="inline-flex items-center gap-1.5">
+        <CloudDownload className="size-3.5" />
+        <span>
+          Fetched {source.name ? `from ${source.name} ` : ""}
+          <time dateTime={source.fetchedAt}>{ago}</time>
+        </span>
+      </span>
+      {source.url ? (
+        <a
+          href={source.url}
+          target="_blank"
+          rel="noreferrer"
+          className="underline decoration-dotted underline-offset-2 hover:text-foreground"
+          // Inside a card, which opens the panel on click and on Enter or Space.
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          Original listing
+        </a>
+      ) : null}
+    </>
+  );
 }
 
 // A job card. Clicking it (or Enter or Space) opens the job details panel. Save (shown on
@@ -99,7 +138,11 @@ export function JobCard({
               <Bookmark />
             </Button>
           )}
-          <SignalLabel label={job.match.label} className="shrink-0 pt-0.5" />
+          {job.match ? (
+            <SignalLabel label={job.match.label} className="shrink-0 pt-0.5" />
+          ) : (
+            <span className="shrink-0 pt-0.5 text-[13px] text-muted-foreground">No Match yet</span>
+          )}
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-muted-foreground">
@@ -125,10 +168,11 @@ export function JobCard({
               {STAGES[job.applicationStage]}
             </span>
           ) : null}
-          <WarningTags warnings={job.match.warnings} />
+          <SourceNote source={job.source} now={now} />
+          {job.match ? <WarningTags warnings={job.match.warnings} /> : null}
         </div>
 
-        {job.match.conflictQuote ? (
+        {job.match?.conflictQuote ? (
           <p className="mt-3 flex gap-2 text-[13px] text-muted-foreground">
             <Ban className="mt-0.5 size-3.5 shrink-0" />
             <span>
