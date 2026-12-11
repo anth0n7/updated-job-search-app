@@ -40,6 +40,10 @@ export interface FakeJob {
   outOfDate?: boolean;
   // The description the viewer pasted.
   pasted?: string;
+  originalUrl?: string;
+  // When it closed, and when its wording changed after an Application froze it.
+  closedAt?: string;
+  listingChangedAt?: string;
 }
 
 export interface FakeApplication {
@@ -251,6 +255,9 @@ export function createFakeApi({
       descriptionPasted: j.pasted !== undefined,
       handAdded: !!j.handAdded,
       sources: j.sources ?? [],
+      originalUrl: j.originalUrl ?? j.sources?.[0]?.url ?? null,
+      closedAt: j.closedAt ?? null,
+      listingChangedAt: j.listingChangedAt ?? null,
       applicationId: appFor(j.card.id)?.id ?? null,
       unscored,
       match: unscored
@@ -411,6 +418,8 @@ export function createFakeApi({
             companyDomain: null,
             locationText: j.card.locationText,
             handAdded: !!j.handAdded,
+            closedAt: j.closedAt ?? null,
+            listingChangedAt: j.listingChangedAt ?? null,
           },
           matchLabel: j.handAdded ? null : (j.card.match?.label ?? null),
           lastNote: notes.at(-1)?.body ?? null,

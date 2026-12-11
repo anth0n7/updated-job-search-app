@@ -104,6 +104,9 @@ export const applicationRow = z.object({
     companyDomain: z.string().nullable(),
     locationText: z.string().nullable(),
     handAdded: z.boolean(),
+    // As in the job details panel.
+    closedAt: z.iso.datetime().nullable(),
+    listingChangedAt: z.iso.datetime().nullable(),
   }),
   matchLabel: z.enum(matchLabels).nullable(),
   // The newest note, shown under the title.

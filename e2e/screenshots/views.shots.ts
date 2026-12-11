@@ -131,6 +131,40 @@ test("Applications views", async ({ page }) => {
   await shoot(page, "applications-phone");
 });
 
+// Nothing closes or changes on the screenshot server, so these views say it did.
+test("Closed and changed Job Listing views", async ({ page }) => {
+  const marks = { closedAt: "2026-12-05T12:00:00.000Z", listingChangedAt: "2026-12-03T12:00:00.000Z" };
+  await page.route(/\/api\/job-listings\/[^/?]+$/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), ...marks } });
+  });
+  await page.route("**/api/applications", async (route) => {
+    const response = await route.fetch();
+    const found = await response.json();
+    for (const a of found.applications) if (a.stage === "applied") Object.assign(a.jobListing, marks);
+    await route.fulfill({ response, json: found });
+  });
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  await expect(page.getByRole("tabpanel", { name: "For you" }).getByRole("listitem").first()).toBeVisible();
+  await page.goto("/applications");
+  const row = page.getByRole("region", { name: "Applied" }).getByRole("listitem").first();
+  const panel = page.getByRole("complementary", { name: "Job details" });
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    await expect(row).toContainText("No longer listed");
+    await shoot(page, `applications-closed-${theme}`);
+    await row.getByRole("button").click();
+    await expect(panel).toContainText("The listing changed on");
+    await shoot(page, `application-closed-${theme}`);
+    await page.keyboard.press("Escape");
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await row.getByRole("button").click();
+  await expect(panel).toContainText("The listing changed on");
+  await shoot(page, "application-closed-phone");
+});
+
 test("Hiding views", async ({ page }) => {
   await page.goto("/jobs");
   await page.getByRole("button", { name: "Try the demo" }).click();
@@ -419,10 +453,11 @@ test("Fetched Job Listing views", async ({ page }) => {
   );
   await page.route(/\/api\/job-listings\/[^/?]+$/, async (route) => {
     const response = await route.fetch();
-    const sources = [{ provider: "greenhouse", url: "https://example.com/1", lastSeenAt: hoursAgo(30) }];
+    const originalUrl = "https://example.com/1";
+    const sources = [{ provider: "greenhouse", url: originalUrl, lastSeenAt: hoursAgo(30) }];
     await route.fulfill({
       response,
-      json: { ...(await response.json()), sources, checkLocation: true },
+      json: { ...(await response.json()), sources, originalUrl, checkLocation: true },
     });
   });
   await page.goto("/jobs");

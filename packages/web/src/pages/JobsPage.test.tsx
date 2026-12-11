@@ -33,6 +33,9 @@ function details(c: JobCard): JobDetails {
     hiddenBy: null,
     handAdded: false,
     sources: [],
+    originalUrl: null,
+    closedAt: null,
+    listingChangedAt: null,
     applicationId: null,
     unscored: null,
     match: {

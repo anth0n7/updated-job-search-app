@@ -21,13 +21,13 @@ import type { Clock } from "./clock.ts";
 import type { Database, Tx } from "./db/client.ts";
 import { matches, pastedDescriptions, profiles, resumes } from "./db/schema.ts";
 import { experienceYears } from "./experience-years.ts";
+import { descriptionFor, pasteIntoCopy } from "./frozen-applications.ts";
 import { getJobDetails, getJobToScore } from "./job-listings.ts";
 import { labelFor, settledVerdict, statesYears } from "./label-rules.ts";
 import { saveMatch } from "./matches.ts";
 import { getProfile } from "./profiles.ts";
 import { quoteAppears } from "./verify-quote.ts";
 import type { Viewer } from "./viewer.ts";
-import { viewerJobListings } from "./viewer-job-listings.ts";
 
 // Scores one Job Listing for one User: code applies the Profile filters, Haiku fills in the
 // checklist, code checks its quotes, and the label rules pick the label.
@@ -117,12 +117,7 @@ async function stillUnscored(tx: Tx, viewer: Viewer, job: JobDetails): Promise<b
 }
 
 async function describedAs(tx: Tx, viewer: Viewer, job: JobDetails): Promise<boolean> {
-  const listings = viewerJobListings(tx, viewer, { includeHidden: true, closedToo: true });
-  const [now] = await tx
-    .select({ description: listings.description })
-    .from(listings)
-    .where(eq(listings.id, job.id));
-  return now?.description === job.description;
+  return (await descriptionFor(tx, viewer, job.id)) === job.description;
 }
 
 // Makes saving a Match and replacing the pasted description take turns.
@@ -163,6 +158,7 @@ export async function pasteDescription(
         target: [pastedDescriptions.userId, pastedDescriptions.jobListingId],
         set: { description, pastedAt: now },
       });
+    await pasteIntoCopy(tx, viewer, id, description);
     await tx.delete(matches).where(and(eq(matches.userId, viewer.userId), eq(matches.jobListingId, id)));
   });
   return { ok: true, jobListing: (await getJobDetails(db, viewer, id))! };
