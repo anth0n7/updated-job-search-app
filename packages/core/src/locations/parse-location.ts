@@ -112,7 +112,19 @@ function readSegment(segment: string): Segment {
   const split = namesIn(rest.replace(/-/g, ","));
   const score = (names: Name[]) => names.reduce((n, name) => n + (isUnknown(name) ? -1 : 2), 0);
   const names = score(split) > score(whole) && whole.some(isUnknown) ? split : whole;
-  return { names, mode: named.length === 1 ? named[0]! : null };
+  return { names: namesWithGeorgia(names), mode: named.length === 1 ? named[0]! : null };
+}
+
+// "Georgia" is the state, unless beside a city that's only in the country.
+function namesWithGeorgia(names: Name[]): Name[] {
+  return names.map((name, i) => {
+    if (fold(name.text) !== "georgia") return name;
+    const near = [names[i - 1], names[i + 1]].flatMap((n) => (n?.city ? [n.city.homes] : []));
+    const inCountry = near.some(
+      (homes) => homes.some((home) => home.country === "GE") && !homes.some((home) => home.state === "GA"),
+    );
+    return inCountry ? { text: name.text, country: "GE" } : name;
+  });
 }
 
 const PIECES = /[,:()[\]–—]|\s-\s|^-|-$/;

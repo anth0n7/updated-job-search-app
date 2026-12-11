@@ -307,6 +307,8 @@ export const watchedCompanies = pgTable(
     // Since when every fetch has found no Job Listings, or no board.
     emptySince: timestamptz("empty_since"),
     notFoundSince: timestamptz("not_found_since"),
+    // Its last fetch had more Job Listings than the app keeps from one board.
+    cutOff: boolean("cut_off").notNull().default(false),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
   },
   (t) => [unique("watched_companies_provider_board_unique").on(t.provider, t.board)],

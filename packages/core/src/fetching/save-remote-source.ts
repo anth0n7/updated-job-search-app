@@ -2,16 +2,17 @@ import type { RemoteProvider } from "@ardua/shared";
 import { eq } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
 import { remoteSources } from "../db/schema.ts";
-import { isUsOrRemote } from "../locations/parse-location.ts";
+import { closeSources, takeTurnsSaving } from "./closing.ts";
 import type { SourceListing } from "./job-source.ts";
 import {
   addListings,
-  closeSources,
   countMisses,
   knownOnBoard,
   markSeen,
   saveEdits,
+  usOrRemote,
   type BoardCounts,
+  type Known,
 } from "./save-board.ts";
 
 // Saves one fetch of Remotive or RemoteOK, all of it or none of it. They list only their newest Job
@@ -27,35 +28,26 @@ export function saveRemoteSource(
   now: Date,
 ): Promise<BoardCounts> {
   return db.transaction(async (tx) => {
-    // Held, so two fetches take turns.
-    await tx.select().from(remoteSources).where(eq(remoteSources.provider, provider)).for("update");
+    await takeTurnsSaving(tx);
     const from = { provider, board: provider, companyName: "", companyDomain: null };
-    const known = await knownOnBoard(tx, from);
+    let known = await knownOnBoard(tx, from);
     const open = known.filter((k) => k.source.closedAt === null);
     const counts = { found: 0, new: 0, changed: 0 };
     let missing = open.filter((k) => k.source.misses > 0);
 
     if (fetched) {
-      const kept = new Map(
-        fetched.filter((l) => isUsOrRemote(l.location)).map((listing) => [listing.externalId, listing]),
-      );
-      const knownIds = new Set(known.map((k) => k.source.externalId));
-      const added = [...kept.values()].filter((l) => !knownIds.has(l.externalId));
-      await addListings(tx, from, added, now);
-      for (const k of known) {
-        const listing = kept.get(k.source.externalId);
-        if (listing && (await saveEdits(tx, from, k, listing, now))) counts.changed++;
-      }
-      await markSeen(
-        tx,
-        known.filter((k) => kept.has(k.source.externalId)),
-        now,
-      );
-      missing = open.filter((k) => !kept.has(k.source.externalId));
+      const kept = usOrRemote(fetched);
+      const added = await addListings(tx, from, known, kept, now);
+      if (added.joinedExisting) known = await knownOnBoard(tx, from);
+      counts.changed = await saveEdits(tx, from, known, kept, now);
+      const seen = new Set(kept.map((l) => l.externalId));
+      const isSeen = (k: Known) => seen.has(k.source.externalId);
+      await markSeen(tx, known.filter(isSeen), now);
+      missing = open.filter((k) => !isSeen(k));
       await countMisses(tx, missing, 1);
       await tx.update(remoteSources).set({ lastFetchedAt: now }).where(eq(remoteSources.provider, provider));
-      counts.found = kept.size;
-      counts.new = added.length;
+      counts.found = kept.length;
+      counts.new = added.newListings;
     }
 
     const old = missing.filter((k) => now.getTime() - k.listing.postedAt.getTime() >= OPEN_FOR_MS);

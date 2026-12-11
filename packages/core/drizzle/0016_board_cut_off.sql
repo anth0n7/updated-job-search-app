@@ -1,0 +1,1 @@
+ALTER TABLE "watched_companies" ADD COLUMN "cut_off" boolean DEFAULT false NOT NULL;

@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { JobSource, SourceListing } from "./job-source.ts";
+import { checkFormat, type JobSource, type SourceListing } from "./job-source.ts";
 import { htmlToText, salaryIn } from "./listing-text.ts";
-import { inFormat, placed } from "./remote-listing.ts";
+import { placed } from "./remote-listing.ts";
 
 // RemoteOK's public API: its newest Job Listings, about 100, descriptions included, in one request.
 // It asks to be credited (see remoteProviders). https://remoteok.com/api
@@ -26,7 +26,7 @@ export const remoteok: JobSource = {
   async fetchBoard(client, _board, etag) {
     const reply = await client.getJson("https://remoteok.com/api", { etag });
     if (reply === "not_modified") return reply;
-    const [, ...jobs] = inFormat(answerFormat, reply.body);
+    const [, ...jobs] = checkFormat(answerFormat, reply.body);
     return { listings: jobs.map(toListing), etag: reply.etag };
   },
 };

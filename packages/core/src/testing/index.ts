@@ -7,6 +7,8 @@ export { createFakeAnthropic, type FakeAnthropic, type ScriptedReply } from "./a
 export {
   createFakeJobSources,
   greenhouseJob,
+  leverJob,
+  ashbyJob,
   remoteokJob,
   remotiveJob,
   type BoardReply,

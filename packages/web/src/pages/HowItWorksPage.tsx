@@ -1,4 +1,5 @@
 import {
+  MAX_BOARD_LISTINGS,
   needsCredit,
   providerNames,
   remoteProviders,
@@ -62,7 +63,7 @@ export function HowItWorksPage() {
         ))}
       </ol>
 
-      {query.data ? <Sources sources={query.data.sources} /> : null}
+      {query.data ? <Sources sources={query.data.sources} cutOff={query.data.cutOffCompanies} /> : null}
 
       <div className="mt-6 flex flex-wrap gap-2">
         <OutsideLink href={CODE_URL}>Source code</OutsideLink>
@@ -157,7 +158,7 @@ function reach({ provider, companies }: HowItWorksResponse["sources"][number]): 
   return needsCredit(provider) ? "remote work" : plural(companies, "company", "companies");
 }
 
-function Sources({ sources }: { sources: HowItWorksResponse["sources"] }) {
+function Sources({ sources, cutOff }: { sources: HowItWorksResponse["sources"]; cutOff: string[] }) {
   return (
     <>
       <Heading>Job Sources</Heading>
@@ -202,6 +203,12 @@ function Sources({ sources }: { sources: HowItWorksResponse["sources"] }) {
           </tbody>
         </table>
       </div>
+      {cutOff.length > 0 ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Only the newest {MAX_BOARD_LISTINGS.toLocaleString("en-US")} Job Listings are kept from each
+          company. Cut off: {cutOff.join(", ")}.
+        </p>
+      ) : null}
     </>
   );
 }

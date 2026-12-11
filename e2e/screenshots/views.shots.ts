@@ -432,11 +432,14 @@ test("Fetched Job Listing views", async ({ page }) => {
         newToday: 127,
         matchesThisMonth: 290,
         sources: [
-          { provider: "greenhouse", companies: 20, active: 3412, newToday: 127, failedBoards: 1 },
+          { provider: "greenhouse", companies: 60, active: 3412, newToday: 127, failedBoards: 1 },
+          { provider: "lever", companies: 12, active: 804, newToday: 31, failedBoards: 0 },
+          { provider: "ashby", companies: 24, active: 1190, newToday: 44, failedBoards: 0 },
           { provider: "remotive", companies: 0, active: 9, newToday: 1, failedBoards: 0 },
           { provider: "remoteok", companies: 0, active: 412, newToday: 24, failedBoards: 0 },
           { provider: "usajobs", companies: 0, active: 212, newToday: 9, failedBoards: 0 },
         ],
+        cutOffCompanies: ["Anduril"],
       },
     }),
   );
@@ -455,7 +458,7 @@ test("Fetched Job Listing views", async ({ page }) => {
   );
   await page.route(/\/api\/job-listings\/[^/?]+$/, async (route) => {
     const response = await route.fetch();
-    const sources = ["greenhouse", "remoteok"].map((provider) => ({
+    const sources = ["greenhouse", "lever", "remoteok"].map((provider) => ({
       provider,
       url: `https://example.com/${provider}`,
       lastSeenAt: hoursAgo(30),

@@ -182,6 +182,7 @@ export function createFakeApi({
     newToday: 0,
     matchesThisMonth: 0,
     sources: [],
+    cutOffCompanies: [],
   },
 }: {
   jobs: FakeJob[];

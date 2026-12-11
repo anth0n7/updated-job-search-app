@@ -1,0 +1,100 @@
+[
+  {
+    "additional": "<div><span style=\"font-size: 18px;\">Commitment to Inclusion</span></div>",
+    "categories": {
+      "commitment": "Internship",
+      "department": "Tinder",
+      "location": "Los Angeles, California",
+      "team": "Engineering",
+      "allLocations": ["Los Angeles, California"]
+    },
+    "createdAt": 1793935695137,
+    "description": "<h3><strong>Our Mission</strong></h3><p>As humans, there are few things more exciting than meeting someone new. At Tinder, we’re inspired by the challenge of keeping the magic of human connection alive. With tens of millions of users, hundreds of millions of downloads, 2+ billion swipes per day, 20+ million matches per day, and a presence in 190+ countries, our reach is expansive—and rapidly growing.&nbsp;</p><p>We work together to solve complex problems. Behind the simplicity of every match, we think deeply about human relationships, behavioral science, network economics, AI and ML, online and real-world safety, cultural nuances, loneliness, love, sex, and more.</p>",
+    "id": "f0e29495-4dd2-4bc5-9ceb-31d36f0b5a9d",
+    "lists": [
+      {
+        "text": "What you'll do:",
+        "content": "<li>Assist with developing and testing new features for the Tinder Android app.</li><li>Collaborate with engineers and designers to improve the user experience.</li>"
+      },
+      {
+        "text": "What we're looking for:",
+        "content": "<li>Interest in Android development and learning how large mobile apps are built.</li><li>Basic programming experience in Kotlin.</li>"
+      }
+    ],
+    "salaryRange": {
+      "min": 47,
+      "max": 47,
+      "currency": "USD",
+      "interval": "per-hour-wage"
+    },
+    "salaryDescription": "<div><span style=\"font-size: 15px;\">The compensation range listed above is representative of the hourly rate offered. </span></div><div>&nbsp;</div><div><em style=\"font-size: 15px;\">Factors such as scope and responsibilities of the position, candidate's work experience, education/training, job-related skills, internal peer equity, as well as market and business considerations may influence base pay offered. This salary range is reflective of a position based in Los Angeles, California. This hourly rate will be subject to a geographic adjustment (according to a specific city, state, and country), if an authorization is granted to work outside of the location listed in this posting.</em></div>",
+    "text": "Android Engineer Intern",
+    "country": "US",
+    "workplaceType": "hybrid",
+    "hostedUrl": "https://jobs.lever.co/matchgroup/f0e29495-4dd2-4bc5-9ceb-31d36f0b5a9d",
+    "applyUrl": "https://jobs.lever.co/matchgroup/f0e29495-4dd2-4bc5-9ceb-31d36f0b5a9d/apply"
+  },
+  {
+    "additional": "<h3>As a full-time employee, you’ll enjoy:</h3>",
+    "categories": {
+      "commitment": "Full-time",
+      "department": "Tinder",
+      "location": "Los Angeles, California",
+      "team": "Engineering",
+      "allLocations": ["Los Angeles, California", "San Francisco, California", "Palo Alto, California"]
+    },
+    "createdAt": 1785334185435,
+    "description": "<h3><strong>Our Mission</strong></h3><p>As humans, there are few things more exciting than meeting someone new. At Tinder, we’re inspired by the challenge of keeping the magic of human connection alive. With tens of millions of users, hundreds of millions of downloads, 2+ billion swipes per day, 20+ million matches per day, and a presence in 190+ countries, our reach is expansive—and rapidly growing.&nbsp;</p><p>We work together to solve complex problems. Behind the simplicity of every match, we think deeply about human relationships, behavioral science, network economics, AI and ML, online and real-world safety, cultural nuances, loneliness, love, sex, and more.</p>",
+    "id": "990882fc-4d03-4a49-b16c-4af72b8a2094",
+    "lists": [
+      {
+        "text": "In this role you will:",
+        "content": "<li>Design, develop and operate scalable and resilient distributed services that run on Kubernetes or ECS</li><li>Collaborate with various functional teams across Tinder on the expansion of our service platform</li>"
+      },
+      {
+        "text": "You'll need:",
+        "content": "<li>Excellent knowledge and experience with a backend language like Java, <a rel=\"noopener noreferrer\" href=\"http://node.js/\" class=\"postings-link\">Node.js</a>, Go, C++</li><li>BS/MS in Computer Science or an equivalent field with 2+ years of industry work experience</li>"
+      }
+    ],
+    "salaryRange": {
+      "min": 145000,
+      "max": 150000,
+      "currency": "USD",
+      "interval": "per-year-salary"
+    },
+    "salaryDescription": "<div><span style=\"font-size: 10.5pt;\">Factors such as scope and responsibilities of the position, candidate's work experience, education/training, job-related skills, internal peer equity, as well as market and business considerations may influence base pay offered. This salary range is reflective of a position based in California. This salary will be subject to a geographic adjustment (according to a specific city and state), if an authorization is granted to work outside of the location listed in this posting.</span></div>",
+    "text": "Software Engineer II, Backend",
+    "country": "US",
+    "workplaceType": "hybrid",
+    "hostedUrl": "https://jobs.lever.co/matchgroup/990882fc-4d03-4a49-b16c-4af72b8a2094",
+    "applyUrl": "https://jobs.lever.co/matchgroup/990882fc-4d03-4a49-b16c-4af72b8a2094/apply"
+  },
+  {
+    "additional": "",
+    "categories": {
+      "commitment": "Full-time",
+      "department": "Eureka",
+      "location": "Tokyo",
+      "team": "Development, Technology",
+      "allLocations": ["Tokyo"]
+    },
+    "createdAt": 1715933136420,
+    "description": "<div><span style=\"font-size: 16px;\"><span style=\"font-size: 13pt;\"><strong style=\"font-size: 13pt;\">Company Overview</strong></span></span>\n<p><span style=\"font-size: 12pt;\">真剣にパートナーを見つけたいと考えている方に向けた恋活・婚活マッチングアプリ　「Pairs（ペアーズ）」の企画から運営までを行なっています。2012年に日本でサービスを開始し、2013年に台湾版、2025年に韓国版をリリースしました。累計登録数は2,700万(※2026年4月時点)を超え、多くの方にご利用いただいています。また、これまでにのべ90万人以上の方がPairsを通じて、かけがえのないお相手を出会っています。</span></p>\n</div><div><strong style=\"font-size: 13pt;\">Job Summary</strong></div><div>&nbsp;</div>",
+    "id": "4f3e70ea-d843-4666-844a-c0ba07f2033f",
+    "lists": [
+      {
+        "text": "What You’ll Do",
+        "content": "<li>フィージビリティからリリースまで、新規機能のバックエンド開発を担当する</li><li>スケーラビリティ、可観測性、保守性のあるバックエンドソリューションを設計、実装、運用する</li>"
+      },
+      {
+        "text": "Qualifications",
+        "content": "<li>3年以上のチーム開発経験</li><li>Go言語（歓迎）を含む、汎用プログラミング言語でのプログラミングスキル</li>"
+      }
+    ],
+    "text": "Back-end Engineer, Product (Go)",
+    "country": "JP",
+    "workplaceType": "hybrid",
+    "hostedUrl": "https://jobs.lever.co/matchgroup/4f3e70ea-d843-4666-844a-c0ba07f2033f",
+    "applyUrl": "https://jobs.lever.co/matchgroup/4f3e70ea-d843-4666-844a-c0ba07f2033f/apply"
+  }
+]

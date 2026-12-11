@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { JobSource, SourceListing } from "./job-source.ts";
+import { checkFormat, type JobSource, type SourceListing } from "./job-source.ts";
 import { htmlToText, salaryIn } from "./listing-text.ts";
-import { inFormat, placed } from "./remote-listing.ts";
+import { placed } from "./remote-listing.ts";
 
 // Remotive's public API: every Job Listing it gives away, descriptions included, in one request. It
 // asks for at most four requests a day, and to be credited (see remoteProviders).
@@ -28,7 +28,7 @@ export const remotive: JobSource = {
   async fetchBoard(client, _board, etag) {
     const reply = await client.getJson("https://remotive.com/api/remote-jobs", { etag });
     if (reply === "not_modified") return reply;
-    return { listings: inFormat(answerFormat, reply.body).jobs.map(toListing), etag: reply.etag };
+    return { listings: checkFormat(answerFormat, reply.body).jobs.map(toListing), etag: reply.etag };
   },
 };
 

@@ -1,4 +1,5 @@
 import type { Provider } from "@ardua/shared";
+import type { z } from "zod";
 import type { ParsedLocation } from "../locations/parse-location.ts";
 import type { SourceClient } from "./source-client.ts";
 
@@ -19,6 +20,8 @@ export interface SourceListing {
   // The provider's own id for it, unique on its board, and its page there.
   externalId: string;
   url: string;
+  // Listings on one board that share this are one job listed once per city, kept as one Job Listing.
+  groupId?: string | null;
   title: string;
   // Whose it is, from a Job Source that lists many companies' Job Listings.
   companyName?: string;
@@ -40,4 +43,12 @@ export class JobSourceError extends Error {
     this.name = "JobSourceError";
     this.reason = reason;
   }
+}
+
+// A provider's data in the format expected of it, or a JobSourceError saying what's wrong.
+export function checkFormat<T>(format: z.ZodType<T>, body: unknown): T {
+  const parsed = format.safeParse(body);
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0]!;
+  throw new JobSourceError("bad_format", `Unexpected ${issue.path.join(".")}: ${issue.code}`);
 }

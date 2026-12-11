@@ -39,6 +39,7 @@ describe("How it works", () => {
         newToday: 56,
         matchesThisMonth: 78,
         sources: [{ provider: "greenhouse", companies: 20, active: 1234, newToday: 56, failedBoards: 1 }],
+        cutOffCompanies: ["Acme", "Bolt"],
       },
     });
 
@@ -62,6 +63,7 @@ describe("How it works", () => {
       "https://github.com/example/runs/1",
     );
     expect(screen.getByRole("link", { name: /Source code/ })).toBeTruthy();
+    expect(screen.getByText(/only the newest 2,000/i).textContent).toContain("Acme, Bolt");
   });
 
   it("credits Remotive and Remote OK, as their terms require", async () => {
@@ -107,6 +109,20 @@ describe("the warning that the last fetch is too long ago", () => {
 });
 
 describe("a fetched Job Listing", () => {
+  it("links to every Job Source it was found on", async () => {
+    const sources = [
+      { provider: "greenhouse" as const, url: "https://example.com/1", lastSeenAt: hoursAgo(3) },
+      { provider: "lever" as const, url: "https://example.com/2", lastSeenAt: hoursAgo(1) },
+    ];
+    open("/jobs?job=a", {}, [{ card: jobCard("a", "Engineer"), sources }]);
+
+    const panel = await screen.findByRole("complementary", { name: "Job details" });
+    const href = async (name: string) =>
+      (await within(panel).findByRole("link", { name })).getAttribute("href");
+    expect(await href("Greenhouse")).toBe("https://example.com/1");
+    expect(await href("Lever")).toBe("https://example.com/2");
+  });
+
   it("links to the original and warns to check its location", async () => {
     const card = jobCard("a", "Engineer", { checkLocation: true });
     const sources = [

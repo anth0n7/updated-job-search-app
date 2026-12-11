@@ -223,6 +223,9 @@ as the hourly job. Each run first adds any missing Watched Company from the seed
 `packages/core/src/fetching/watched-companies.ts`. It also fetches Remotive and RemoteOK: Remotive asks for
 at most four fetches a day, so don't run the workflow more often.
 
+SmartRecruiters boards aren't fetched: its terms and its API's robots.txt rule out automated access
+(checked December 11, 2026).
+
 **The schedule is off until the owner turns it on.** The job is skipped unless the repository
 variable `SCHEDULED_FETCH` is `on`. Run on demand from the Actions tab, it always fetches. To turn the
 schedule on, once this code is deployed (the deploy migrates production) and the repository is public:

@@ -36,6 +36,9 @@ describe("the location parser", () => {
     ["London, KY", "London, KY []"],
     ["Princeton; New Jersey", "Princeton, NJ | NJ []"],
     ["Georgia", "GA []"],
+    ["Tbilisi, Georgia", "Tbilisi, GE []"],
+    ["Georgia - Batumi", "Batumi, GE []"],
+    ["Tbilisi, Georgia; Savannah, Georgia", "Tbilisi, GE | Savannah, GA []"],
     ["New Mexico", "NM []"],
     // Cities too small for the list.
     ["Starbase, TX", "Starbase, TX []"],
@@ -82,6 +85,7 @@ describe("the US-or-remote rule", () => {
     ["Multiple Locations", true],
     ["London", false],
     ["Toronto, CA", false],
+    ["Tbilisi, Georgia", false],
     ["Remote - Canada", false],
     ["Remote (EMEA)", false],
     ["Remote, LATAM", false],

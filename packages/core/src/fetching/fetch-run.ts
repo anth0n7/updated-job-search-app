@@ -1,4 +1,4 @@
-import { boardProviders, providerNames, providers, type Provider } from "@ardua/shared";
+import { boardProviders, providerNames, providers, type BoardProvider, type Provider } from "@ardua/shared";
 import { asc, eq } from "drizzle-orm";
 import type { Clock } from "../clock.ts";
 import type { Database } from "../db/client.ts";
@@ -27,6 +27,8 @@ export interface FetchRunDeps {
 
 // Boards of one provider fetched at a time. Each board's requests go one after another.
 const AT_ONCE = 2;
+// What a provider's robots.txt asks for: one board at a time, this long apart.
+const CRAWL_DELAY_MS: Partial<Record<BoardProvider, number>> = { lever: 1000 };
 const TOO_MANY_FAILED = 0.25;
 const NOT_SAVED: CompanyFetch = {
   outcome: "failed",
@@ -97,10 +99,14 @@ export async function fetchAll(deps: FetchRunDeps): Promise<{ failure: string | 
     ...boardProviders.map((provider) => {
       const queue = companies.filter((c) => c.provider === provider);
       const client = createSourceClient(deps);
+      const delay = CRAWL_DELAY_MS[provider];
       const work = async () => {
-        for (let next = queue.shift(); next; next = queue.shift()) await fetchOne(next, client);
+        for (let next = queue.shift(); next; next = queue.shift()) {
+          await fetchOne(next, client);
+          if (delay && queue.length > 0) await deps.wait(delay);
+        }
       };
-      return Promise.all(Array.from({ length: AT_ONCE }, work));
+      return Promise.all(Array.from({ length: delay ? 1 : AT_ONCE }, work));
     }),
   ]);
 

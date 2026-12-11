@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { parseLocation, type ParsedLocation } from "../locations/parse-location.ts";
 import { stateNames } from "../us-states.ts";
-import { JobSourceError, type SourceListing } from "./job-source.ts";
+import { checkFormat, type SourceListing } from "./job-source.ts";
 import { htmlToText } from "./listing-text.ts";
 import type { SourceClient } from "./source-client.ts";
 import type { UsaJobsQuery } from "./usajobs-queries.ts";
@@ -121,12 +121,8 @@ export async function searchUsaJobs(
   const reply = await client.getJson(`https://data.usajobs.gov/api/Search?${params}`, {
     headers: { "user-agent": email, "authorization-key": apiKey },
   });
-  const parsed = resultsFormat.safeParse(reply === "not_modified" ? null : reply.body);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0]!;
-    throw new JobSourceError("bad_format", `Unexpected ${issue.path.join(".")}: ${issue.code}`);
-  }
-  const { SearchResultItems, SearchResultCountAll } = parsed.data.SearchResult;
+  const { SearchResult } = checkFormat(resultsFormat, reply === "not_modified" ? null : reply.body);
+  const { SearchResultItems, SearchResultCountAll } = SearchResult;
   return { jobs: SearchResultItems.map(toJob), newestOnly: SearchResultCountAll > USAJOBS_NEWEST };
 }
 

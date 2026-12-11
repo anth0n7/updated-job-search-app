@@ -1,4 +1,4 @@
-import { needsCredit, providerNames, type JobDetails, type MatchRequirement } from "@ardua/shared";
+import { providerNames, type JobDetails, type MatchRequirement } from "@ardua/shared";
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -33,7 +33,6 @@ import { CompanyLogo } from "./CompanyLogo";
 import { HiddenBanner, type HideTarget } from "./Hiding";
 import { placeLine, STAGES, warningsOf, WarningTags } from "./JobCard";
 import { SignalLabel } from "./SignalLabel";
-import { SourceCredit } from "./SourceCredit";
 import { PasteDescription, Rescoring, UnscoredJob } from "./UnscoredJob";
 
 const KINDS: Record<MatchRequirement["kind"], string> = {
@@ -277,13 +276,19 @@ function Details({
             <Archive className="size-3.5" /> No longer listed
           </span>
         ) : null}
-        {job.sources.map(({ provider, url }) =>
-          needsCredit(provider) ? <SourceCredit key={url} credit={{ provider, url }} /> : null,
-        )}
+        {/* Also the credit remoteProviders ask for, so not "nofollow" or "noreferrer". */}
         {job.sources.map((s) => (
           <span key={s.url}>
-            From {providerNames[s.provider]}, last checked{" "}
-            <time dateTime={s.lastSeenAt}>{postedAgo(s.lastSeenAt, now)}</time>
+            From{" "}
+            <a
+              href={s.url}
+              target="_blank"
+              rel="noopener"
+              className="underline decoration-dotted underline-offset-2 hover:text-foreground"
+            >
+              {providerNames[s.provider]}
+            </a>
+            , last checked <time dateTime={s.lastSeenAt}>{postedAgo(s.lastSeenAt, now)}</time>
           </span>
         ))}
       </div>

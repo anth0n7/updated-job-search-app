@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // The services Watched Companies' boards are on.
-export const boardProviders = ["greenhouse"] as const;
+export const boardProviders = ["greenhouse", "lever", "ashby"] as const;
 export type BoardProvider = (typeof boardProviders)[number];
 
 // The ones that each list many companies' remote Job Listings. Their terms say to credit them by name
@@ -19,6 +19,8 @@ export const providers = [...boardProviders, ...remoteProviders, "usajobs"] as c
 export type Provider = (typeof providers)[number];
 export const providerNames: Record<Provider, string> = {
   greenhouse: "Greenhouse",
+  lever: "Lever",
+  ashby: "Ashby",
   remotive: "Remotive",
   // Its terms ask for this name.
   remoteok: "Remote OK",
@@ -27,6 +29,9 @@ export const providerNames: Record<Provider, string> = {
 
 export const needsCredit = (provider: Provider): provider is RemoteProvider =>
   remoteProviders.some((remote) => remote === provider);
+
+// The most Job Listings (US or remote) kept from one board, newest first.
+export const MAX_BOARD_LISTINGS = 2000;
 
 // GET /api/fetch-status: when Job Listings were last fetched, and whether that's too long ago. Public.
 export const fetchStatusResponse = z.object({
@@ -59,5 +64,7 @@ export const howItWorksResponse = z.object({
       failedBoards: z.number(),
     }),
   ),
+  // Watched Companies whose boards are too big: only their newest Job Listings are kept.
+  cutOffCompanies: z.array(z.string()),
 });
 export type HowItWorksResponse = z.infer<typeof howItWorksResponse>;
