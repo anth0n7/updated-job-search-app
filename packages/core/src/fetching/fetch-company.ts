@@ -4,11 +4,13 @@ import type { Clock } from "../clock.ts";
 import type { Database } from "../db/client.ts";
 import { watchedCompanies } from "../db/schema.ts";
 import { greenhouse } from "./greenhouse.ts";
+import { remoteok } from "./remoteok.ts";
+import { remotive } from "./remotive.ts";
 import { JobSourceError, type JobSource } from "./job-source.ts";
 import { saveBoard, type BoardCounts, type WatchedCompany } from "./save-board.ts";
 import type { SourceClient } from "./source-client.ts";
 
-const JOB_SOURCES: Record<Provider, JobSource> = { greenhouse };
+export const JOB_SOURCES: Record<Provider, JobSource> = { greenhouse, remotive, remoteok };
 
 export type CompanyFetch = BoardCounts & {
   outcome: "fetched" | "not_modified" | "failed";

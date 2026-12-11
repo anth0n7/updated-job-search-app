@@ -1,6 +1,12 @@
-import { providerNames, type HowItWorksResponse } from "@ardua/shared";
+import {
+  needsCredit,
+  providerNames,
+  remoteProviders,
+  remoteProviderSites,
+  type HowItWorksResponse,
+} from "@ardua/shared";
 import { AlertTriangle, ArrowUpRight, RotateCw } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { EmptyState, Page } from "@/components/Page";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useHowItWorks } from "@/lib/api";
@@ -11,7 +17,7 @@ const CODE_URL = "https://github.com/anth0n7/updated-job-search-app";
 const RUNS_URL = `${CODE_URL}/actions/workflows/fetch.yml`;
 
 const PIPELINE = [
-  "Fetch Watched Companies' Job Listings (every 6 hours)",
+  "Fetch Job Listings from every Job Source (every 6 hours)",
   "Keep US and remote ones; close those that are gone",
   "Set aside what a Profile rules out (code)",
   "Compare requirements (Claude Haiku)",
@@ -63,6 +69,18 @@ export function HowItWorksPage() {
         <OutsideLink href={RUNS_URL}>Fetch runs on GitHub Actions</OutsideLink>
       </div>
       <p className="mt-4 text-xs text-muted-foreground">
+        Remote Job Listings from{" "}
+        {remoteProviders.map((provider, i) => (
+          <Fragment key={provider}>
+            {i > 0 ? " and " : null}
+            <a className="underline underline-offset-2" href={remoteProviderSites[provider]}>
+              {providerNames[provider]}
+            </a>
+          </Fragment>
+        ))}
+        , credited as their terms ask.
+      </p>
+      <p className="mt-2 text-xs text-muted-foreground">
         Place names come from{" "}
         <a className="underline underline-offset-2" href="https://www.geonames.org/">
           GeoNames
@@ -153,7 +171,7 @@ function Sources({ sources }: { sources: HowItWorksResponse["sources"] }) {
                 <td className="px-4 py-2.5">
                   <span className="font-medium">{providerNames[s.provider]}</span>{" "}
                   <span className="text-muted-foreground">
-                    · {plural(s.companies, "company", "companies")}
+                    · {needsCredit(s.provider) ? "remote work" : plural(s.companies, "company", "companies")}
                   </span>
                 </td>
                 <td className="px-4 py-2.5 text-right tabular-nums">{s.active.toLocaleString("en-US")}</td>

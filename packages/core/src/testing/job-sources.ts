@@ -17,7 +17,8 @@ export interface FakeJobSources {
   answer(board: string, ...replies: BoardReply[]): void;
 }
 
-// Stands in for Greenhouse. A board with no answer set is "not found".
+// Stands in for Greenhouse, and for Remotive and RemoteOK, whose boards are "remotive" and "remoteok".
+// A board with no answer set is "not found".
 export function createFakeJobSources(): FakeJobSources {
   const answers = new Map<string, BoardReply[]>();
   let now = 0;
@@ -26,7 +27,7 @@ export function createFakeJobSources(): FakeJobSources {
     mostAtOnce: 0,
     answer: (board, ...replies) => void answers.set(board, replies),
     async fetcher(url, { headers }) {
-      const board = /\/boards\/([^/]+)\/jobs/.exec(url)![1]!;
+      const board = (/\/boards\/([^/]+)\/jobs/.exec(url) ?? /\/(remotive|remoteok)\.com\//.exec(url))![1]!;
       fake.requests.push({ board, headers });
       fake.mostAtOnce = Math.max(fake.mostAtOnce, ++now);
       await new Promise((resolve) => setTimeout(resolve, 1));
@@ -55,6 +56,37 @@ export function greenhouseJob(id: number, overrides: Record<string, unknown> = {
     first_published: "2026-11-20T09:00:00-05:00",
     updated_at: "2026-11-21T09:00:00-05:00",
     offices: [],
+    ...overrides,
+  };
+}
+
+// One job as Remotive's API gives it.
+export function remotiveJob(id: number, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    url: `https://remotive.com/remote-jobs/software-development/remote-engineer-${id}`,
+    title: `Remote Engineer ${id}`,
+    company_name: "Larkspur",
+    publication_date: "2026-12-08T09:00:00",
+    candidate_required_location: "USA",
+    salary: "",
+    description: "<p>Build things.</p>",
+    ...overrides,
+  };
+}
+
+// One job as RemoteOK's API gives it.
+export function remoteokJob(id: number, overrides: Record<string, unknown> = {}) {
+  return {
+    id: String(id),
+    url: `https://remoteOK.com/remote-jobs/remote-engineer-${id}`,
+    position: `Remote Engineer ${id}`,
+    company: "Larkspur",
+    date: "2026-12-10T09:00:00+00:00",
+    location: "US Only",
+    salary_min: 0,
+    salary_max: 0,
+    description: "<p>Build things.</p>",
     ...overrides,
   };
 }

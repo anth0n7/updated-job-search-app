@@ -34,7 +34,7 @@ export async function startFetchRun(db: Database, runUrl: string | null, now: Da
 export async function recordCompanyFetch(
   db: Database,
   fetchRunId: string,
-  { provider, board }: WatchedCompany,
+  { provider, board }: Pick<WatchedCompany, "provider" | "board">,
   fetched: CompanyFetch,
 ): Promise<void> {
   await db.insert(fetchRunSources).values({ fetchRunId, provider, board, ...fetched });

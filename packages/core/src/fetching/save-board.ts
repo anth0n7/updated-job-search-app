@@ -91,10 +91,14 @@ export function saveBoard(
   });
 }
 
-type Known = Awaited<ReturnType<typeof knownOnBoard>>[number];
+export type Known = Awaited<ReturnType<typeof knownOnBoard>>[number];
+
+// Where Job Listings are fetched from: a company's board, or (in save-remote-source.ts) a Job Source
+// that says whose each one is.
+export type FetchedFrom = Pick<WatchedCompany, "provider" | "board" | "companyName" | "companyDomain">;
 
 // Every Job Listing ever found on this board, open or closed.
-function knownOnBoard(tx: Tx, company: WatchedCompany) {
+export function knownOnBoard(tx: Tx, company: Pick<FetchedFrom, "provider" | "board">) {
   return tx
     .select({ source: jobListingSources, listing: jobListings })
     .from(jobListingSources)
@@ -103,10 +107,10 @@ function knownOnBoard(tx: Tx, company: WatchedCompany) {
 }
 
 // The columns a Job Source sets, and resets when it edits a Job Listing.
-function columnsOf(company: WatchedCompany, listing: SourceListing) {
+function columnsOf(company: FetchedFrom, listing: SourceListing) {
   return {
     title: listing.title,
-    companyName: company.companyName,
+    companyName: listing.companyName ?? company.companyName,
     companyDomain: company.companyDomain,
     locationText: listing.locationText,
     places: listing.location.places,
@@ -116,7 +120,7 @@ function columnsOf(company: WatchedCompany, listing: SourceListing) {
   };
 }
 
-async function addListings(tx: Tx, company: WatchedCompany, listings: SourceListing[], now: Date) {
+export async function addListings(tx: Tx, company: FetchedFrom, listings: SourceListing[], now: Date) {
   const rows = listings.map((listing) => ({ id: randomUUID(), listing }));
   for (const batch of batches(rows)) {
     await tx.insert(jobListings).values(
@@ -143,9 +147,9 @@ async function addListings(tx: Tx, company: WatchedCompany, listings: SourceList
 }
 
 // Saves what the board changed about a Job Listing we have; returns whether it changed anything.
-async function saveEdits(
+export async function saveEdits(
   tx: Tx,
-  company: WatchedCompany,
+  company: FetchedFrom,
   { source, listing: before }: Known,
   listing: SourceListing,
   now: Date,
@@ -170,7 +174,7 @@ async function saveEdits(
 }
 
 // Listed on the board now: open, whatever it was before.
-async function markSeen(tx: Tx, listed: Known[], now: Date) {
+export async function markSeen(tx: Tx, listed: Known[], now: Date) {
   for (const batch of batches(listed)) {
     await tx
       .update(jobListingSources)
@@ -183,13 +187,23 @@ async function markSeen(tx: Tx, listed: Known[], now: Date) {
 
 // Open Job Listings the board no longer lists. Returns how many closed.
 async function recordMissing(tx: Tx, missing: Known[], misses: number, now: Date): Promise<number> {
+  await countMisses(tx, missing, misses);
+  const closing = missing.filter((k) => k.source.misses + misses >= MISSES_TO_CLOSE);
+  await closeSources(tx, closing, now);
+  return closing.length;
+}
+
+export async function countMisses(tx: Tx, missing: Known[], misses: number) {
   for (const batch of batches(missing)) {
     await tx
       .update(jobListingSources)
       .set({ misses: sql`${jobListingSources.misses} + ${misses}` })
       .where(inArray(jobListingSources.id, idsOf(batch)));
   }
-  const closing = missing.filter((k) => k.source.misses + misses >= MISSES_TO_CLOSE);
+}
+
+// No longer listed where they were found, so closed unless they're open somewhere else.
+export async function closeSources(tx: Tx, closing: Known[], now: Date) {
   for (const batch of batches(closing)) {
     await tx
       .update(jobListingSources)
@@ -213,7 +227,6 @@ async function recordMissing(tx: Tx, missing: Known[], misses: number, now: Date
         ),
       );
   }
-  return closing.length;
 }
 
 const idsOf = (known: Known[]) => known.map((k) => k.source.id);

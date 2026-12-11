@@ -30,5 +30,6 @@ export default createApp({
   google,
   anthropic,
   resumeFiles,
+  jobSourceFetcher: fetch,
   logger,
 });

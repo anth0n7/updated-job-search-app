@@ -32,6 +32,7 @@ import {
   setUpProfile,
   type ProfileResult,
   getJobDetails,
+  recheckWhenOpened,
   createSavedSearch,
   deleteSavedSearch,
   editSavedSearch,
@@ -54,6 +55,7 @@ import {
   type EditResult,
   type Clock,
   type Database,
+  type HttpFetcher,
   type Logger,
   type Viewer,
 } from "@ardua/core";
@@ -206,6 +208,8 @@ export interface AppDeps {
   anthropic?: AnthropicClients | null;
   // Where uploaded Resume files are kept; null (no store) refuses uploads.
   resumeFiles?: ResumeFiles | null;
+  // Reaches Job Sources, to re-check a Job Listing being opened; null never does.
+  jobSourceFetcher?: HttpFetcher | null;
   logger?: Logger;
 }
 
@@ -236,6 +240,7 @@ export function createApp({
   google = null,
   anthropic = null,
   resumeFiles = null,
+  jobSourceFetcher = null,
   logger = createLogger(),
 }: AppDeps) {
   const auth = createAuth({ db, clock, secret: authSecret, google });
@@ -406,12 +411,17 @@ export function createApp({
 
   api.get("/job-listings/:id", requireViewer, async (req, res) => {
     // One path segment, so always a string.
-    const details = await getJobDetails(db, viewerOf(res), String(req.params.id));
+    const id = String(req.params.id);
+    const details = await getJobDetails(db, viewerOf(res), id);
     if (!details) {
       res.status(404).json(JOB_LISTING_NOT_FOUND);
       return;
     }
-    res.json(details);
+    const rechecked =
+      jobSourceFetcher !== null &&
+      (await recheckWhenOpened({ db, clock, fetcher: jobSourceFetcher, logger }, viewerOf(res), details));
+    // It may have closed, but this viewer had it when they asked.
+    res.json((rechecked && (await getJobDetails(db, viewerOf(res), id))) || details);
   });
 
   // Opening an unscored Job Listing, or a visitor's Score this job. Being unable to score is an

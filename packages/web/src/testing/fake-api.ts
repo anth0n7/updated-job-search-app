@@ -68,6 +68,7 @@ export function jobCard(id: string, title: string, overrides: Partial<JobCard> =
     checkLocation: false,
     postedAt: "2026-12-01T00:00:00.000Z",
     source: null,
+    credits: [],
     match: { label: "good", warnings: [], conflictQuote: null },
     applicationStage: null,
     ...overrides,

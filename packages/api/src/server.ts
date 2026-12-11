@@ -23,6 +23,7 @@ createApp({
   google: googleFromEnv(),
   anthropic: anthropicFromEnv(),
   resumeFiles: resumeFilesFromEnv(),
+  jobSourceFetcher: fetch,
   logger,
 }).listen(port, () => {
   logger.info("api_listening", { port });
