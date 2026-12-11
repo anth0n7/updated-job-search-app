@@ -17,6 +17,8 @@ export interface FakeBatch {
   requests: BatchRequest[];
   // Ends the batch, with a reply to each request: what was asked, and the request's place in the batch.
   end(reply: (asked: string, index: number) => BatchReply): void;
+  // From now on, asking how the batch is going fails.
+  stopAnswering(): void;
 }
 
 export interface FakeAnthropic {
@@ -37,6 +39,7 @@ export function createFakeAnthropic(): FakeAnthropic {
   const batches: FakeBatch[] = [];
   const results = new Map<string, BatchResult[]>();
   const refusals: number[] = [];
+  const unanswered = new Set<string>();
   const client = (account: "real" | "demo"): AnthropicClient => ({
     createMessage: async (params) => {
       calls.push({ account, params });
@@ -51,6 +54,7 @@ export function createFakeAnthropic(): FakeAnthropic {
       batches.push({
         account,
         requests,
+        stopAnswering: () => void unanswered.add(id),
         end: (reply) =>
           results.set(
             id,
@@ -71,7 +75,10 @@ export function createFakeAnthropic(): FakeAnthropic {
       });
       return { id };
     },
-    batchEnded: async (id) => results.has(id),
+    batchEnded: async (id) => {
+      if (unanswered.has(id)) throw httpError({ status: 500 });
+      return results.has(id);
+    },
     batchResults: async (id) =>
       (async function* () {
         yield* results.get(id)!;

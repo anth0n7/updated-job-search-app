@@ -328,6 +328,24 @@ describe("what gets scored", () => {
     expect(askedIn(1)).toEqual(newestFirst.slice(asked));
   });
 
+  it("has at most 100 of a User's Job Listings in batches at once", async () => {
+    for (let i = 0; i < 105; i++) {
+      await fetched(`Registered Nurse ${i}`, { postedAt: new Date(clock.now().getTime() + i) });
+    }
+    await fetchRun();
+    expect(askedIn(0)).toHaveLength(100);
+    expect(askedIn(0)).not.toContain("Registered Nurse 4");
+    expect(askedIn(0)).toContain("Registered Nurse 5");
+
+    clock.advance(HOUR_MS);
+    await fetchRun();
+    expect(anthropic.batches).toHaveLength(1);
+
+    anthropic.batches[0]!.end(always(answer()));
+    await hourly();
+    expect(askedIn(1).sort()).toEqual([0, 1, 2, 3, 4].map((i) => `Registered Nurse ${i}`));
+  });
+
   it("keeps each User's Matches their own, in a batch each", async () => {
     const other = await newUser();
     await fetched("Registered Nurse");
@@ -482,6 +500,26 @@ describe("a batch that doesn't go to plan", () => {
     await hourly();
     expect(await titles()).toEqual(["Registered Nurse B"]);
     expect(askedIn(2)).toEqual(["Registered Nurse A"]);
+  });
+
+  it("is given up on 48 hours after Anthropic stops saying how it's going, counted as spent, and sent again", async () => {
+    await fetched("Registered Nurse");
+    await fetchRun();
+    anthropic.batches[0]!.stopAnswering();
+
+    clock.advance(47 * HOUR_MS);
+    await hourly();
+    expect(await status()).toEqual(["pending"]);
+    expect(await ledger()).toMatchObject([{ status: "reserved" }]);
+    expect(anthropic.batches).toHaveLength(1);
+    expect(anthropic.calls).toEqual([]);
+
+    clock.advance(HOUR_MS);
+    await hourly();
+    // Anthropic may have run it, and charged for it.
+    expect(await ledger()).toMatchObject([{ status: "settled" }, { status: "reserved" }]);
+    expect(await status()).toEqual(["asked_again", "pending"]);
+    expect(askedIn(1)).toEqual(["Registered Nurse"]);
   });
 
   it("costs nothing when Anthropic refuses it, and is sent next time", async () => {
