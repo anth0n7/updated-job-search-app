@@ -15,7 +15,9 @@ export const checklistRequirement = z.object({
   kind: z.enum(requirementKinds),
   mustHave: z.boolean(),
   yearsRequired: z.number().nullable(),
+  // Years of the same kind of work, and with adjacent work counted too. Absent from older Matches.
   yearsShown: z.number().nullable(),
+  yearsWithAdjacent: z.number().optional(),
   verdict: z.enum(verdicts),
   // Exact words from the Job Listing.
   listingQuote: z.string(),

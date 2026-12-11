@@ -49,7 +49,7 @@ describe("smoke:scoring", () => {
             kind: "skill",
             mustHave: true,
             yearsRequired: null,
-            yearsShown: null,
+            pastJobs: [],
             evidenceQuote: "Built internal dashboards in TypeScript and React",
             verdict: "met",
           },

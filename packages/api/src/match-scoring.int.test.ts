@@ -133,17 +133,27 @@ const requirement = (over = {}) => ({
   kind: "credential",
   mustHave: true,
   yearsRequired: null,
-  yearsShown: null,
+  pastJobs: [],
   evidenceQuote: "BLS certified",
   verdict: "met",
+  ...over,
+});
+// A past job the AI says counts toward required years.
+const pastJob = (over = {}) => ({
+  title: "Registered Nurse",
+  quote: "Registered Nurse, Dayton General, 2021 to 2024",
+  fit: "same",
+  internship: false,
+  startDate: "2021-01",
+  endDate: "2023-12",
   ...over,
 });
 const YEARS = requirement({
   listingQuote: "2+ years of nursing experience",
   kind: "experience",
   yearsRequired: 2,
-  yearsShown: 3,
-  evidenceQuote: "Registered Nurse, Dayton General, 2021 to 2024",
+  pastJobs: [pastJob()],
+  evidenceQuote: "",
 });
 const checklist = (over = {}) => ({
   work: "target",
@@ -320,7 +330,7 @@ describe("scoring a Job Listing", () => {
         requirements: [
           requirement({ listingQuote: "Wound care skills", kind: "skill", evidenceQuote: "Wound care" }),
           // The AI says met, but 1 of 2 years is partial.
-          { ...YEARS, yearsShown: 1 },
+          { ...YEARS, pastJobs: [pastJob({ endDate: "2021-12" })] },
         ],
       }),
     );
@@ -329,6 +339,52 @@ describe("scoring a Job Listing", () => {
       ["profile", "met"],
       ["resume", "partial"],
     ]);
+  });
+
+  // Two years of nursing are required.
+  const WARD = "Cared for patients on a 30-bed ward";
+  it.each<[string, string, object[]]>([
+    ["met", "enough of the same work", [pastJob()]],
+    ["partial", "enough only with adjacent work", [pastJob({ fit: "adjacent", quote: WARD })]],
+    ["partial", "enough only with an internship", [pastJob({ internship: true })]],
+    [
+      "partial",
+      "same and adjacent work together",
+      [
+        pastJob({ endDate: "2021-12" }),
+        pastJob({ fit: "adjacent", quote: WARD, startDate: "2022-01", endDate: null }),
+      ],
+    ],
+    ["not_met", "too little adjacent work", [pastJob({ fit: "adjacent", quote: WARD, endDate: "2021-06" })]],
+    [
+      "not_met",
+      "jobs at the same time, counted once",
+      [pastJob({ endDate: "2021-08" }), pastJob({ fit: "adjacent", quote: WARD, endDate: "2021-08" })],
+    ],
+    ["not_met", "only unrelated work", [pastJob({ fit: "unrelated" })]],
+    ["not_met", "no past jobs", []],
+    ["not_met", "adjacent work shown only by a job title", [pastJob({ fit: "adjacent" })]],
+    ["unknown", "a job with no dates", [pastJob({ startDate: null, endDate: null })]],
+  ])("judges required years %s for %s", async (verdict, _why, pastJobs) => {
+    const { cookie } = await newUser();
+    anthropic.script(answers({ requirements: [{ ...YEARS, pastJobs, verdict: "met" }] }));
+    const { match } = (await score(cookie, await fetched())).jobListing;
+    expect(match!.requirements[0]!.verdict).toBe(verdict);
+  });
+
+  it("shows the past job that counts, and asks again for its quote if it wasn't found", async () => {
+    const { cookie } = await newUser();
+    const pastJobs = [pastJob({ fit: "adjacent", quote: "Made up words" })];
+    anthropic.script(answers({ requirements: [{ ...YEARS, pastJobs }] }), {
+      answer: { quotes: [{ id: "0.job.0", quote: WARD }] },
+    });
+    const { match } = (await score(cookie, await fetched())).jobListing;
+    expect(match!.requirements[0]).toMatchObject({
+      verified: true,
+      verdict: "partial",
+      evidenceQuote: WARD,
+      evidenceSource: "resume",
+    });
   });
 
   it("gives a User without a Resume a Loose Match, where missing details don't count against them", async () => {
