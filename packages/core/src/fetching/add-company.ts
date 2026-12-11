@@ -106,12 +106,10 @@ export async function findCompanyBoards(
       // A guess at a name that finds an empty board has found nothing.
       if (!linked && listings.length === 0) return null;
       const [existing] = await db.select().from(watchedCompanies).where(isBoard({ provider, board }));
-      const official = existing ? null : provider === "greenhouse" ? await nameOf(client, board) : null;
-      const companyName = existing?.companyName ?? official ?? (linked ? titleCased(board) : query.trim());
       return {
         provider,
         board,
-        companyName: companyName.slice(0, COMPANY_LIMITS.name),
+        companyName: await nameFor(client, existing, { provider, board }, linked ? null : query),
         jobListings: listings.length,
         sampleTitles: listings.slice(0, SAMPLES).map((l) => l.title),
         alreadyWatched: existing?.status === "active",
@@ -131,6 +129,21 @@ export async function findCompanyBoards(
   const boards = found.filter((b) => b !== null);
   const problem = boards.length > 0 ? null : unreachable ? "unreachable" : "not_found";
   return { ok: true, boards, problem };
+}
+
+// What a board's company is called, everywhere: the name it has already, Greenhouse's name for it,
+// the name the User searched for when that's what found the board, or else the board's own. So the
+// request to add one can't name it anything else: every User sees that name.
+async function nameFor(
+  client: SourceClient,
+  existing: { companyName: string } | undefined,
+  { provider, board }: { provider: BoardProvider; board: string },
+  searchedFor: string | null,
+): Promise<string> {
+  const official = existing ? null : provider === "greenhouse" ? await nameOf(client, board) : null;
+  const searched = searchedFor?.trim();
+  const named = searched && boardsNamed(searched).includes(board.toLowerCase()) ? searched : null;
+  return (existing?.companyName ?? official ?? named ?? titleCased(board)).slice(0, COMPANY_LIMITS.name);
 }
 
 const nameOf = (client: SourceClient, board: string) =>
@@ -155,9 +168,12 @@ export async function addWatchedCompany(
   if (!fetcher) return { ok: false, refusal: "unavailable" };
 
   let fetched: BoardFetch;
+  let companyName: string;
   try {
     const client = createImpatientClient({ fetcher, clock }, TIMEOUT_MS);
     fetched = await JOB_SOURCES[asked.provider].fetchBoard(client, existing?.board ?? asked.board, null);
+    // The name the confirm step showed: the request's own counts only as the name searched for.
+    companyName = await nameFor(client, existing, asked, asked.companyName);
   } catch (err) {
     if (err instanceof JobSourceError) return { ok: false, refusal: "unavailable" };
     throw err;
@@ -179,7 +195,7 @@ export async function addWatchedCompany(
           .returning()
       : await tx
           .insert(watchedCompanies)
-          .values({ ...asked, ...adding, createdAt: now })
+          .values({ provider: asked.provider, board: asked.board, companyName, ...adding, createdAt: now })
           .returning();
     return row!;
   });

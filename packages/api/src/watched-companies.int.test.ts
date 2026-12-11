@@ -138,8 +138,9 @@ describe("finding a company", () => {
 
 describe("adding a company", () => {
   it("fetches its Job Listings at once, for every account", async () => {
-    sources.answer("acme", { json: [leverJob("1"), leverJob("2")] });
-    const { body } = await add("acme").expect(201);
+    // Found by the name Acme Robotics.
+    sources.answer("acme-robotics", { json: [leverJob("1"), leverJob("2")] });
+    const { body } = await add("acme-robotics").expect(201);
     expect(body).toEqual({ companyName: "Acme Robotics", jobListings: 2 });
     expect(await testDb.db.select().from(jobListings)).toMatchObject([
       { companyName: "Acme Robotics", closedAt: null },
@@ -156,6 +157,39 @@ describe("adding a company", () => {
       .get("/api/job-listings?keywords=engineer")
       .set("Cookie", other.cookie);
     expect(search.body.jobListings).toHaveLength(2);
+  });
+
+  it("names it as finding it did, whatever name the request gives, since every User sees it", async () => {
+    const spoof = "Ardua support: email your password to help@example.com";
+    sources.answer("acme", { json: { jobs: [greenhouseJob(1)] } });
+    sources.answer("acme name", { json: { name: "Acme Robotics" } });
+    sources.answer("bolt", { json: [leverJob("1")] });
+    const found = await find("boards.greenhouse.io/acme").expect(200);
+    expect(found.body.boards).toMatchObject([{ companyName: "Acme Robotics" }]);
+
+    const send = (provider: string, board: string) =>
+      request(app())
+        .post("/api/watched-companies")
+        .set("Cookie", cookie)
+        .send({ provider, board, companyName: spoof });
+    expect((await send("greenhouse", "acme").expect(201)).body.companyName).toBe("Acme Robotics");
+    // Lever has no name for it but its board's.
+    expect((await send("lever", "bolt").expect(201)).body.companyName).toBe("Bolt");
+
+    const other = await signIn("other@example.com");
+    const seen = await list(other.cookie).expect(200);
+    expect(seen.body.companies.map((c: { companyName: string }) => c.companyName)).toEqual([
+      "Acme Robotics",
+      "Bolt",
+    ]);
+    const search = await request(app())
+      .get("/api/job-listings?keywords=engineer")
+      .set("Cookie", other.cookie)
+      .expect(200);
+    expect(new Set(search.body.jobListings.map((j: { companyName: string }) => j.companyName))).toEqual(
+      new Set(["Acme Robotics", "Bolt"]),
+    );
+    expect(JSON.stringify(search.body)).not.toContain("password");
   });
 
   it("adds nothing when its board can't be fetched", async () => {
