@@ -183,6 +183,17 @@ describe("scoring right away", () => {
     expect(await scoring(cookie, null)).toEqual({ waiting: 2, standing: "paused" });
   });
 
+  it("counts only new ones as waiting, though older ones are scored too", async () => {
+    await testDb.db.update(users).set({ monthlyAiLimitMicroUsd: 0 });
+    await setUp();
+    await fetched("Registered Nurse", 1);
+    const old = new Date(clock.now().getTime() - 4 * 24 * 60 * 60 * 1000);
+    await fetched("Registered Nurse (old)", 2, { postedAt: old });
+    expect((await scoring()).waiting).toBe(1);
+    await testDb.db.update(users).set({ monthlyAiLimitMicroUsd: 1_000_000 });
+    expect((await send("post", "/saved-searches", SEARCH)).asked).toBe(3);
+  });
+
   it("isn't for Demo Accounts", async () => {
     const demo = await startDemo(app());
     await fetched("Frontend Developer", 2);

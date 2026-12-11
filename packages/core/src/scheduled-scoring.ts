@@ -1,10 +1,10 @@
 import { hasFullDescription, MIN_FULL_DESCRIPTION_LENGTH, searchCriteria } from "@ardua/shared";
-import { and, asc, desc, eq, gt, isNotNull, isNull, lte, notExists, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNotNull, isNull, lte, notExists, or, sql } from "drizzle-orm";
 import type { AiGateway } from "./ai-gateway.ts";
 import type { Clock } from "./clock.ts";
 import type { Database } from "./db/client.ts";
 import { applications, matchBatches, matchBatchItems, matches, savedSearches, users } from "./db/schema.ts";
-import { getJobToScore } from "./job-listings.ts";
+import { getJobToScore, NEW_WITHIN_MS } from "./job-listings.ts";
 import type { Logger } from "./log.ts";
 import {
   aiChecklist,
@@ -57,8 +57,8 @@ async function scoringQueue(
   db: Database,
   viewer: Viewer,
   now: Date,
-  // Leaves out the ones already in a batch.
-  { skipSent }: { skipSent: boolean },
+  // Leaves out the ones already in a batch, or posted before a time.
+  { skipSent = false, postedSince }: { skipSent?: boolean; postedSince?: Date } = {},
 ): Promise<{ id: string; isUnscored: boolean }[]> {
   const prefs = await getPreferences(db, viewer);
   if (!prefs || viewer.kind === "demo") return [];
@@ -107,6 +107,7 @@ async function scoringQueue(
     .where(
       and(
         eq(listings.kind, "fetched"),
+        postedSince && gte(listings.postedAt, postedSince),
         or(isNull(matches.id), eq(matches.needsRescoring, true), reworded),
         // Roughly; hasFullDescription decides when it's asked about.
         sql`length(${listings.description}) >= ${MIN_FULL_DESCRIPTION_LENGTH}`,
@@ -122,9 +123,12 @@ async function scoringQueue(
   return rows.filter((listing) => outsideProfile(listing, prefs) === null);
 }
 
-// How many of the viewer's new Job Listings are waiting to be scored.
+// How many of the viewer's new Job Listings (as in the New tab) are waiting to be scored. Only those:
+// this is counted whenever the Jobs feed is opened, and looking through every one takes seconds.
 export async function jobListingsWaiting(db: Database, viewer: Viewer, now: Date): Promise<number> {
-  const queue = await scoringQueue(db, viewer, now, { skipSent: false });
+  const queue = await scoringQueue(db, viewer, now, {
+    postedSince: new Date(now.getTime() - NEW_WITHIN_MS),
+  });
   return queue.filter((listing) => listing.isUnscored).length;
 }
 
@@ -150,7 +154,7 @@ const asViewer = (user: typeof users.$inferSelect): Viewer => ({
 // Scores the newest few in a User's queue now, without waiting for a batch.
 export async function scoreNewestRightAway(deps: ScheduledScoringDeps, viewer: Viewer): Promise<void> {
   // One already in a batch may have been asked about the User as they were.
-  const queue = await scoringQueue(deps.db, viewer, deps.clock.now(), { skipSent: false });
+  const queue = await scoringQueue(deps.db, viewer, deps.clock.now());
   await scoreRightAway(
     deps,
     viewer,
