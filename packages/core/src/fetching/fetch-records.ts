@@ -1,4 +1,4 @@
-import { providers, type FetchStatusResponse, type HowItWorksResponse } from "@ardua/shared";
+import { providers, type FetchStatusResponse, type HowItWorksResponse, type Provider } from "@ardua/shared";
 import {
   and,
   count,
@@ -16,7 +16,6 @@ import {
 import type { Database } from "../db/client.ts";
 import { aiUsage, fetchRuns, fetchRunSources, jobListingSources, watchedCompanies } from "../db/schema.ts";
 import type { CompanyFetch } from "./fetch-company.ts";
-import type { WatchedCompany } from "./save-board.ts";
 
 // The records each fetch run leaves, and what they tell people: when Job Listings were last fetched,
 // and the numbers on How it works.
@@ -34,7 +33,7 @@ export async function startFetchRun(db: Database, runUrl: string | null, now: Da
 export async function recordCompanyFetch(
   db: Database,
   fetchRunId: string,
-  { provider, board }: WatchedCompany,
+  { provider, board }: { provider: Provider; board: string },
   fetched: CompanyFetch,
 ): Promise<void> {
   await db.insert(fetchRunSources).values({ fetchRunId, provider, board, ...fetched });
@@ -132,12 +131,15 @@ export async function howItWorksStats(db: Database, now: Date): Promise<HowItWor
     activeJobListings: active!.n,
     newToday: added!.n,
     matchesThisMonth: scored!.n,
-    sources: providers.map((provider) => ({
-      provider,
-      companies: of(companiesBy, provider),
-      active: of(activeBy, provider),
-      newToday: of(addedBy, provider),
-      failedBoards: of(lastRecords, provider),
-    })),
+    sources: providers
+      .map((provider) => ({
+        provider,
+        companies: of(companiesBy, provider),
+        active: of(activeBy, provider),
+        newToday: of(addedBy, provider),
+        failedBoards: of(lastRecords, provider),
+      }))
+      // Not until it's in use: it needs a key, and Saved Searches to ask.
+      .filter((s) => s.provider !== "usajobs" || s.active > 0 || s.failedBoards > 0),
   };
 }

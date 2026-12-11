@@ -333,7 +333,10 @@ test("Fetched Job Listing views", async ({ page }) => {
         activeJobListings: 3412,
         newToday: 127,
         matchesThisMonth: 290,
-        sources: [{ provider: "greenhouse", companies: 20, active: 3412, newToday: 127, failedBoards: 1 }],
+        sources: [
+          { provider: "greenhouse", companies: 20, active: 3412, newToday: 127, failedBoards: 1 },
+          { provider: "usajobs", companies: 0, active: 212, newToday: 9, failedBoards: 0 },
+        ],
       },
     }),
   );
@@ -400,6 +403,13 @@ test("Search and Saved Searches views", async ({ page }) => {
   await shootElement(page.getByRole("dialog"), "saved-search-dialog");
   await page.keyboard.press("Escape");
 
+  // USAJobs isn't asked either, so one Saved Search is shown as having found more than it gives.
+  await page.route("**/api/saved-searches", async (route) => {
+    const response = await route.fetch();
+    const found = await response.json();
+    found.savedSearches[0].usaJobsNewestOnly = true;
+    await route.fulfill({ response, json: found });
+  });
   for (const theme of themes) {
     await page.goto("/jobs/saved-searches");
     await useTheme(page, theme);

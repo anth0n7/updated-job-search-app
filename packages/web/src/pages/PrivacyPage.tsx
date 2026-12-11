@@ -40,6 +40,10 @@ export function PrivacyPage() {
           Resume to Anthropic's Claude API, which doesn't use them to train its models. The contact details we
           can detect in your Resume, such as your name, email and phone number, are removed first.
         </p>
+        <p>
+          To find federal Job Listings, Ardua sends the keywords and places in your Saved Searches to USAJobs,
+          without saying whose they are.
+        </p>
         <p>Ardua doesn't sell your data or share it for advertising.</p>
       </Section>
       <Section title="Deleting your account">

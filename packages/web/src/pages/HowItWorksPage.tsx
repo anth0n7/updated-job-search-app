@@ -153,7 +153,10 @@ function Sources({ sources }: { sources: HowItWorksResponse["sources"] }) {
                 <td className="px-4 py-2.5">
                   <span className="font-medium">{providerNames[s.provider]}</span>{" "}
                   <span className="text-muted-foreground">
-                    · {plural(s.companies, "company", "companies")}
+                    ·{" "}
+                    {s.provider === "usajobs"
+                      ? "from Saved Searches"
+                      : plural(s.companies, "company", "companies")}
                   </span>
                 </td>
                 <td className="px-4 py-2.5 text-right tabular-nums">{s.active.toLocaleString("en-US")}</td>
@@ -168,7 +171,11 @@ function Sources({ sources }: { sources: HowItWorksResponse["sources"] }) {
                     )}
                   >
                     <span className="size-1.5 rounded-full bg-current" />
-                    {s.failedBoards > 0 ? plural(s.failedBoards, "board failed", "boards failed") : "OK"}
+                    {s.failedBoards > 0 && s.provider === "usajobs"
+                      ? "Failed"
+                      : s.failedBoards > 0
+                        ? plural(s.failedBoards, "board failed", "boards failed")
+                        : "OK"}
                   </span>
                 </td>
               </tr>
