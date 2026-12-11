@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
 import { ThemeProvider } from "@/lib/theme";
 import { routes } from "@/routes";
@@ -21,11 +21,6 @@ function renderApp(path: string) {
   );
   return { router, client };
 }
-
-// jsdom has no matchMedia, which the theme reads to follow the system.
-beforeEach(() => {
-  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-});
 
 afterEach(() => {
   cleanup();
