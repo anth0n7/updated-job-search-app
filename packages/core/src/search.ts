@@ -59,11 +59,18 @@ export async function withSearchTimeout<T>(db: Database, search: (tx: Tx) => Pro
 
 // Keywords ---------------------------------------------------------------------
 
-// The phrases a search's keywords name, each a list of words: commas mean "or".
+// The longest word a search looks for. Nothing longer is a word anyone writes, and the index can't be
+// asked for it.
+const LONGEST_WORD = 100;
+
+// The phrases a search's keywords name, each a list of words: commas mean "or". A word over
+// LONGEST_WORD characters is left out.
 export function keywordPhrases(keywords: string): string[][] {
   return keywords
     .split(",")
-    .map((phrase) => phrase.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)))
+    .map((phrase) =>
+      phrase.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word) && word.length <= LONGEST_WORD),
+    )
     .filter((words) => words.length > 0);
 }
 
@@ -128,21 +135,26 @@ function allWordsQuery(words: string[]): string | null {
   return known.length > 0 ? known.join(" & ") : null;
 }
 
+// Past this many hyphens, the parts of a word are looked up as separate words: every way of writing
+// it would make a query too long.
 const MOST_HYPHENS = 3;
-const LONGEST_INDEXED = 100;
 
 function wordQuery(word: string): string | null {
   const parts = trimmedWord(word.normalize("NFC")).split("-").filter(Boolean);
   // A letter with a separate accent mark may be split up by the index some other way.
-  if (parts.some((part) => /\p{M}/u.test(part)) || parts.length > MOST_HYPHENS + 1) return null;
+  if (parts.some((part) => /\p{M}/u.test(part))) return null;
   // Each hyphen could be there or not, so "full-stack" is "full" and "stack", or "fullstack".
-  const spellings = parts.reduce<string[]>(
-    (before, part) => (before.length === 0 ? [part] : before.flatMap((b) => [`${b} ${part}`, b + part])),
-    [],
-  );
+  const spellings =
+    parts.length > MOST_HYPHENS + 1
+      ? [parts.join(" ")]
+      : parts.reduce<string[]>(
+          (before, part) =>
+            before.length === 0 ? [part] : before.flatMap((b) => [`${b} ${part}`, b + part]),
+          [],
+        );
   const queries = spellings.map((spelling) => {
     const found = spelling.match(INDEXED_WORD) ?? [];
-    if (found.length === 0 || found.some((w) => w.length > LONGEST_INDEXED)) return null;
+    if (found.length === 0) return null;
     const endsInWord = /[\p{L}\p{Nd}+#]$/u.test(spelling);
     return found
       .map((w, i) =>

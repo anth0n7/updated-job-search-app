@@ -131,6 +131,27 @@ describe("searching Job Listings", () => {
     expect(await titles(cookie, { keywords: "full-stack developer" })).toEqual(["Fullstack Developer"]);
   });
 
+  it("finds words with many hyphens, as typed or spaced out", async () => {
+    const { cookie } = await signIn();
+    await fetched("Day-to-day-on-call Nurse");
+    await fetched("Charge Nurse", { description: "You will cover day to day on call shifts." });
+    await fetched("Day Nurse", { description: "No on call, day to day." });
+
+    expect(await titles(cookie, { keywords: "day-to-day-on-call" })).toEqual([
+      "Charge Nurse",
+      "Day-to-day-on-call Nurse",
+    ]);
+  });
+
+  it("ignores a word over 100 characters, which no Job Listing says", async () => {
+    const { cookie } = await signIn();
+    await fetched("Registered Nurse");
+    await fetched("Accountant");
+
+    expect(await titles(cookie, { keywords: `nurse ${"x".repeat(101)}` })).toEqual(["Registered Nurse"]);
+    expect(await titles(cookie, { keywords: "x".repeat(101) })).toEqual([]);
+  });
+
   it("finds accented and non-English words in any case, with their accents as typed", async () => {
     const { cookie } = await signIn();
     await fetched("Café Manager");

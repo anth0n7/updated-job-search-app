@@ -50,7 +50,17 @@ describe("a search", () => {
     "crème brûlée",
     "über, señor",
     "full-stack développeur",
+    "day-to-day-on-call",
+    "day-to-day-on-call nurse, rn",
+    `nurse ${"x".repeat(101)}`,
   ])("looks up %s in the index of words", async (keywords) => {
     expect(await planFor(keywords)).toContain("job_listings_saying");
   });
+
+  it.each(["x".repeat(101), `${"x".repeat(101)}, ${"y".repeat(101)}`])(
+    "doesn't read every description for a word over 100 characters (%#)",
+    async (keywords) => {
+      expect(await planFor(keywords)).not.toContain("~*");
+    },
+  );
 });
