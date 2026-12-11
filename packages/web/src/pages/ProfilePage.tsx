@@ -12,8 +12,9 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
-import { EmptyState, Page } from "@/components/Page";
+import { useState, type ReactNode } from "react";
+import { EmptyState, Page, Section } from "@/components/Page";
+import { ResumesSection } from "@/components/Resumes";
 import {
   checkFact,
   checkPreferences,
@@ -97,49 +98,26 @@ export function ProfilePage() {
 
   return (
     <Page title="Profile" description={description}>
-      <div className="space-y-4">
-        <PreferencesSection profile={p} edits={edits} />
-        <FactSection
-          kind="experience"
-          profile={p}
-          edits={edits}
-          action={<YearsSummary years={p.years} />}
-          hasResumeFacts={hasResumeFacts}
-        />
-        <FactSection kind="skills" profile={p} edits={edits} chips hasResumeFacts={hasResumeFacts} />
-        <div className="grid gap-4 md:grid-cols-2">
-          <FactSection kind="education" profile={p} edits={edits} hasResumeFacts={hasResumeFacts} />
-          <FactSection kind="certifications" profile={p} edits={edits} hasResumeFacts={hasResumeFacts} />
+      <div className="grid items-start gap-4 lg:grid-cols-[1fr_320px]">
+        <div className="min-w-0 space-y-4">
+          <PreferencesSection profile={p} edits={edits} />
+          <FactSection
+            kind="experience"
+            profile={p}
+            edits={edits}
+            action={<YearsSummary years={p.years} />}
+            hasResumeFacts={hasResumeFacts}
+          />
+          <FactSection kind="skills" profile={p} edits={edits} chips hasResumeFacts={hasResumeFacts} />
+          <div className="grid gap-4 md:grid-cols-2">
+            <FactSection kind="education" profile={p} edits={edits} hasResumeFacts={hasResumeFacts} />
+            <FactSection kind="certifications" profile={p} edits={edits} hasResumeFacts={hasResumeFacts} />
+          </div>
+          <FactSection kind="projects" profile={p} edits={edits} hasResumeFacts={hasResumeFacts} />
         </div>
-        <FactSection kind="projects" profile={p} edits={edits} hasResumeFacts={hasResumeFacts} />
+        <ResumesSection demo={viewer?.kind === "demo"} />
       </div>
     </Page>
-  );
-}
-
-function Section({
-  icon: Icon,
-  title,
-  action,
-  children,
-}: {
-  icon: typeof Briefcase;
-  title: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="rounded-xl border border-border bg-card">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border/70 px-4 py-3">
-        <Icon className="size-4 text-muted-foreground" />
-        <h2 id={id} className="flex-1 text-[13.5px] font-semibold">
-          {title}
-        </h2>
-        {action}
-      </div>
-      <div className="px-4 py-3">{children}</div>
-    </section>
   );
 }
 

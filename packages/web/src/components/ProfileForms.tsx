@@ -55,7 +55,8 @@ export const EXPERIENCE_KINDS: Record<ExperienceKind, string> = {
   project: "Project",
 };
 
-const selectClass = "h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm dark:bg-input/30";
+export const selectClass =
+  "h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm dark:bg-input/30";
 
 // Preferences ------------------------------------------------------------------
 
@@ -131,7 +132,7 @@ export function missingPreferences(d: PreferencesDraft): string[] {
 }
 
 // A list of short texts, typed one at a time (Enter or leaving the box adds it).
-function ListInput({
+export function ListInput({
   label,
   values,
   onChange,
@@ -195,7 +196,7 @@ function ListInput({
 }
 
 // Buttons that each switch one choice on or off.
-function Toggles<T extends string>({
+export function Toggles<T extends string>({
   options,
   labels,
   selected,
@@ -235,7 +236,15 @@ function Toggles<T extends string>({
   );
 }
 
-function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+export function Field({
+  label,
+  children,
+  className,
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <div className={cn("space-y-1.5", className)}>
       <span className="text-xs text-muted-foreground">{label}</span>
@@ -244,19 +253,22 @@ function Field({ label, children, className }: { label: string; children: ReactN
   );
 }
 
-// The four required fields.
+// The four required fields. `suggested` marks the two a Resume can only hint at.
 export function RequiredFields({
   draft,
   onChange,
+  suggested = false,
 }: {
   draft: PreferencesDraft;
   onChange: (draft: PreferencesDraft) => void;
+  suggested?: boolean;
 }) {
+  const hint = suggested ? " · suggested" : "";
   const set = <K extends keyof PreferencesDraft>(key: K, value: PreferencesDraft[K]) =>
     onChange({ ...draft, [key]: value });
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Target titles" className="sm:col-span-2">
+      <Field label={`Target titles${hint}`} className="sm:col-span-2">
         <ListInput
           label="Target titles"
           values={draft.targetTitles}
@@ -266,7 +278,7 @@ export function RequiredFields({
           itemMax={PROFILE_TEXT_LIMITS.name}
         />
       </Field>
-      <Field label="Level">
+      <Field label={`Level${hint}`}>
         <select
           aria-label="Level"
           className={selectClass}

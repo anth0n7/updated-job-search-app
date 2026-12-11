@@ -7,14 +7,27 @@ import type {
   ApplicationRow,
   ApplicationsResponse,
   DemoStatusResponse,
+  FetchStatusResponse,
+  HiddenCompany,
+  HiddenResponse,
+  HowItWorksResponse,
   JobCard,
   JobDetails,
   JobListingsResponse,
+  ParseResumeResponse,
   Profile,
+  ProfileChange,
+  Resume,
+  SavedSearch,
+  SavedSearchesResponse,
   ScoreRefusal,
   ScoreResponse,
+  ScoringResponse,
   Stage,
   ViewerResponse,
+  AddCompanyRequest,
+  FindCompanyResponse,
+  WatchedCompaniesResponse,
 } from "@ardua/shared";
 import { factKinds } from "@ardua/shared";
 import { vi } from "vitest";
@@ -22,10 +35,19 @@ import { vi } from "vitest";
 export interface FakeJob {
   card: JobCard;
   handAdded?: boolean;
+  sources?: JobDetails["sources"];
   // Why it has no Match. Given, it starts unscored; scoring or pasting a description clears it.
   unscored?: JobDetails["unscored"];
+  // What hides it.
+  hiddenBy?: JobDetails["hiddenBy"];
+  // Its Match is out of date until it's scored.
+  outOfDate?: boolean;
   // The description the viewer pasted.
   pasted?: string;
+  originalUrl?: string;
+  // When it closed, and when its wording changed after an Application froze it.
+  closedAt?: string;
+  listingChangedAt?: string;
 }
 
 export interface FakeApplication {
@@ -54,7 +76,10 @@ export function jobCard(id: string, title: string, overrides: Partial<JobCard> =
     locationText: "United States",
     workMode: "remote",
     salaryText: null,
+    checkLocation: false,
     postedAt: "2026-12-01T00:00:00.000Z",
+    source: null,
+    credits: [],
     match: { label: "good", warnings: [], conflictQuote: null },
     applicationStage: null,
     ...overrides,
@@ -123,6 +148,18 @@ export function sampleProfile(): Profile {
   };
 }
 
+export function fakeResume(overrides: Partial<Resume> = {}): Resume {
+  return {
+    id: "resume1",
+    fileName: "nurse.pdf",
+    isPrimary: true,
+    createdAt: NOW,
+    profileUpdatedAt: null,
+    redactedText: "[NAME]\nRegistered Nurse, Dayton General Hospital",
+    ...overrides,
+  };
+}
+
 export function createFakeApi({
   jobs,
   applications = [],
@@ -133,8 +170,28 @@ export function createFakeApi({
   refuseProfileEdits,
   scoring = [],
   refusePaste,
+  refuseHiding = false,
   liveMatchesLeft = 5,
+  resumes = [],
+  parses = [],
+  profileChanges = [],
+  refuseResume,
+  savedSearches = [],
+  refuseSearch,
+  waitingToBeScored = { waiting: 0, standing: "ok" },
+  watchedCompanies = { companies: [], additionsLeft: 10 },
+  foundBoards = { boards: [], problem: "not_found" },
   aiUsage = { usedMicroUsd: 0, limitMicroUsd: 1_000_000, resetsAt: "2027-01-01T00:00:00.000Z" },
+  fetchStatus = { lastFetchedAt: null, overdue: false },
+  howItWorks = {
+    lastFetch: null,
+    overdue: false,
+    activeJobListings: 0,
+    newToday: 0,
+    matchesThisMonth: 0,
+    sources: [],
+    cutOffCompanies: [],
+  },
 }: {
   jobs: FakeJob[];
   applications?: FakeApplication[];
@@ -147,10 +204,34 @@ export function createFakeApi({
   // What each request to score does, in order: a refusal, a server error, or (by default) a Match.
   scoring?: (ScoreRefusal | "error" | "match")[];
   refusePaste?: { status: number; error: string };
+  // Hiding or unhiding a Job Listing fails.
+  refuseHiding?: boolean;
   liveMatchesLeft?: number;
+  // The viewer's Resumes, newest first.
+  resumes?: Resume[];
+  // What each request to read a Resume answers, in order. With none left it's a server error.
+  parses?: ParseResumeResponse[];
+  // What any Resume would change in the Profile. Accepting only marks the Resume as used.
+  profileChanges?: ProfileChange[];
+  refuseResume?: { status: number; error: string };
+  savedSearches?: SavedSearch[];
+  // Answers every search (one with keywords or a Saved Search) with this status and message instead.
+  refuseSearch?: { status: number; error: string };
+  waitingToBeScored?: ScoringResponse;
+  watchedCompanies?: WatchedCompaniesResponse;
+  // What looking for any company's board finds.
+  foundBoards?: FindCompanyResponse;
   aiUsage?: AiUsageResponse;
+  fetchStatus?: FetchStatusResponse;
+  howItWorks?: HowItWorksResponse;
 }) {
-  const state = { jobs: [...jobs], applications: [...applications], viewerKind, profile };
+  const state = {
+    jobs: [...jobs],
+    applications: [...applications],
+    viewerKind,
+    profile,
+    savedSearches: [...savedSearches],
+  };
   const writes: Write[] = [];
   let nextId = 1;
   const newId = (prefix: string) => `${prefix}${nextId++}`;
@@ -186,22 +267,32 @@ export function createFakeApi({
     return {
       ...rest,
       description: j.pasted ?? `About the ${j.card.title} role.`,
+      hiddenBy: hiddenBy(j),
       descriptionPasted: j.pasted !== undefined,
       handAdded: !!j.handAdded,
+      sources: j.sources ?? [],
+      originalUrl: j.originalUrl ?? j.sources?.[0]?.url ?? null,
+      closedAt: j.closedAt ?? null,
+      listingChangedAt: j.listingChangedAt ?? null,
       applicationId: appFor(j.card.id)?.id ?? null,
       unscored,
       match: unscored
         ? null
         : {
-            ...match,
+            ...match!,
             isLoose: false,
-            summary: `Why ${j.card.title} is ${match.label}.`,
+            outOfDate: !!j.outOfDate,
+            summary: `Why ${j.card.title} is ${match!.label}.`,
             locationQuote: "Remote (US)",
             counts: { met: 0, partial: 0, notMet: 0, unknown: 0 },
             requirements: [],
           },
     };
   };
+
+  const companies: HiddenCompany[] = [];
+  const hiddenBy = (j: FakeJob): JobDetails["hiddenBy"] =>
+    j.hiddenBy ?? (companies.some((c) => c.companyName === j.card.companyName) ? "company" : null);
 
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   const notFound = () => json({ error: "Not found" }, 404);
@@ -220,6 +311,10 @@ export function createFakeApi({
       state.viewerKind = null;
       return json({ signedOut: true });
     }
+    if (path === "/api/account" && method === "DELETE") {
+      state.viewerKind = null;
+      return json({ deleted: true });
+    }
     if (path === "/api/demo" && method === "GET") {
       const res: DemoStatusResponse = {
         expiresAt: "2026-12-02T12:00:00.000Z",
@@ -230,14 +325,92 @@ export function createFakeApi({
     }
     if (path.startsWith("/api/profile")) return handleProfile(method, path, body);
     if (path.startsWith("/api/job-listings?")) {
-      const cards = state.jobs.filter((j) => !j.handAdded).map(card);
+      const params = new URLSearchParams(path.split("?")[1]);
+      const savedId = params.get("savedSearch");
+      const saved = state.savedSearches.find((s) => s.id === savedId);
+      if (savedId && !saved) return notFound();
+      if (refuseSearch && (saved || params.has("keywords"))) {
+        return json({ error: refuseSearch.error }, refuseSearch.status);
+      }
+      // A search finds titles that contain its keywords; its other criteria are ignored here.
+      const keywords = (saved?.keywords ?? params.get("keywords") ?? "").toLowerCase();
+      const cards = state.jobs
+        .filter((j) => !j.handAdded && !hiddenBy(j) && j.card.title.toLowerCase().includes(keywords))
+        .map(card);
       const res: JobListingsResponse = {
         jobListings: cards,
         counts: { "for-you": cards.length, new: 0, "not-for-you": 0 },
       };
       return json(res);
     }
+    if (path === "/api/fetch-status") return json(fetchStatus);
+    if (path === "/api/how-it-works") return json(howItWorks);
+    if (path.startsWith("/api/saved-searches")) return handleSavedSearches(method, path, body);
+    if (path === "/api/watched-companies" && method === "GET") return json(watchedCompanies);
+    if (path === "/api/watched-companies/find") return json(foundBoards);
+    if (path === "/api/watched-companies") {
+      const { companyName, provider } = body as AddCompanyRequest;
+      const { companies, additionsLeft } = watchedCompanies;
+      watchedCompanies = {
+        companies: [...companies, { id: newId("company"), companyName, provider }],
+        additionsLeft: additionsLeft - 1,
+      };
+      return json({ companyName, jobListings: 12 }, 201);
+    }
+    if (path === "/api/scoring") return json(waitingToBeScored);
     if (path === "/api/ai-usage") return json(aiUsage);
+    if (path === "/api/resumes") return json({ resumes });
+    if (path === "/api/resumes/file" || path === "/api/resumes/text") {
+      if (refuseResume) return json({ error: refuseResume.error }, refuseResume.status);
+      resumes = [fakeResume({ id: newId("resume"), isPrimary: resumes.length === 0 }), ...resumes];
+      return json(resumes[0], 201);
+    }
+    if (/^\/api\/resumes\/[^/]+\/parse$/.test(path)) {
+      const reply = parses.shift();
+      return reply ? json(reply) : json({ error: "Something went wrong" }, 500);
+    }
+    const resumeMatch = path.match(
+      /^\/api\/resumes\/([^/?]+)(\/primary|\/profile-changes)?(?:\?newPrimary=(.+))?$/,
+    );
+    if (resumeMatch) {
+      const [, id, part, newPrimary] = resumeMatch;
+      if (part === "/profile-changes") {
+        if (method === "GET") return json({ changes: profileChanges });
+        resumes = resumes.map((r) => (r.id === id ? { ...r, profileUpdatedAt: NOW } : r));
+        return json(state.profile);
+      }
+      const primary = part === "/primary" ? id : newPrimary;
+      if (primary) resumes = resumes.map((r) => ({ ...r, isPrimary: r.id === primary }));
+      if (method === "DELETE") resumes = resumes.filter((r) => r.id !== id);
+      return json({ resumes });
+    }
+    if (path === "/api/hidden") {
+      const res: HiddenResponse = {
+        companies,
+        jobListings: state.jobs
+          .filter((j) => j.hiddenBy === "job_listing")
+          .map(({ card: { id, title, companyName } }) => ({ id, title, companyName })),
+      };
+      return json(res);
+    }
+    const hideMatch = path.match(/^\/api\/job-listings\/([^/]+)\/hidden$/);
+    if (hideMatch) {
+      if (refuseHiding) return json({ error: "Something went wrong" }, 500);
+      job(hideMatch[1]!)!.hiddenBy = method === "PUT" ? "job_listing" : null;
+      return json({ hidden: method === "PUT" });
+    }
+    if (path === "/api/hidden-companies") {
+      const { companyName } = job((body as { jobListingId: string }).jobListingId)!.card;
+      const company = { id: newId("company"), companyName };
+      companies.push(company);
+      return json(company, 201);
+    }
+    const companyMatch = path.match(/^\/api\/hidden-companies\/([^/]+)$/);
+    if (companyMatch) {
+      const index = companies.findIndex((c) => c.id === companyMatch[1]);
+      companies.splice(index, 1);
+      return json({ hidden: false });
+    }
     const scoreMatch = path.match(/^\/api\/job-listings\/([^/]+)\/score$/);
     if (scoreMatch) {
       const outcome = scoring.shift() ?? "match";
@@ -245,6 +418,7 @@ export function createFakeApi({
       const j = job(scoreMatch[1]!)!;
       if (outcome === "match") {
         j.unscored = null;
+        j.outOfDate = false;
         if (state.viewerKind === "demo") liveMatchesLeft--;
       }
       const res: ScoreResponse = { jobListing: jobDetails(j), refusal: outcome === "match" ? null : outcome };
@@ -279,8 +453,10 @@ export function createFakeApi({
             companyDomain: null,
             locationText: j.card.locationText,
             handAdded: !!j.handAdded,
+            closedAt: j.closedAt ?? null,
+            listingChangedAt: j.listingChangedAt ?? null,
           },
-          matchLabel: j.handAdded ? null : j.card.match.label,
+          matchLabel: j.handAdded ? null : (j.card.match?.label ?? null),
           lastNote: notes.at(-1)?.body ?? null,
         };
       });
@@ -341,6 +517,42 @@ export function createFakeApi({
     if (method === "PATCH") Object.assign(entry, input);
     syncStage(a);
     return json(details(a));
+  }
+
+  function handleSavedSearches(method: string, path: string, body: unknown): Response {
+    const [, id, view] = path.match(/^\/api\/saved-searches(?:\/([^/]+))?(\/view)?$/) ?? [];
+    if (!id && method === "GET") {
+      const res: SavedSearchesResponse = {
+        savedSearches: state.savedSearches,
+        lastCheckedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      };
+      return json(res);
+    }
+    const input = body as Omit<SavedSearch, "id" | "newCount" | "tooBroad" | "usaJobsNewestOnly">;
+    if (!id) {
+      const made: SavedSearch = {
+        ...input,
+        id: newId("search"),
+        newCount: 0,
+        tooBroad: false,
+        usaJobsNewestOnly: false,
+      };
+      state.savedSearches.push(made);
+      return json(made, 201);
+    }
+    const index = state.savedSearches.findIndex((s) => s.id === id);
+    const current = state.savedSearches[index];
+    if (!current) return notFound();
+    if (view) {
+      state.savedSearches[index] = { ...current, newCount: 0 };
+      return json(current);
+    }
+    if (method === "DELETE") {
+      state.savedSearches.splice(index, 1);
+      return json({ deleted: true });
+    }
+    state.savedSearches[index] = { ...current, ...input };
+    return json(state.savedSearches[index]);
   }
 
   // The Profile, kept simply: entries are stored as sent, and the years are left as they were.

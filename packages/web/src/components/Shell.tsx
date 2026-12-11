@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { LandingPage } from "@/pages/LandingPage";
 import { SetupPage } from "@/pages/SetupPage";
 import { ArduaMark } from "./ArduaMark";
+import { FetchOverdueNotice } from "./FetchOverdueNotice";
 import { GoogleSignInForm, SignInRefusalNotice } from "./GoogleSignIn";
 import { Button } from "./ui/button";
 
@@ -331,8 +332,9 @@ export function Shell() {
         <Sidebar />
         <div className="min-w-0 flex-1 pb-16 md:pb-0">
           <MobileTopBar />
-          <div className="px-4 pt-4 empty:hidden md:px-8">
+          <div className="space-y-3 px-4 pt-4 empty:hidden md:px-8">
             <SignInRefusalNotice />
+            <FetchOverdueNotice />
           </div>
           <main>
             <Outlet />

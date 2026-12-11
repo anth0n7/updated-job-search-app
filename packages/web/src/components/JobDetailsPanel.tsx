@@ -1,7 +1,9 @@
-import type { JobDetails, MatchRequirement } from "@ardua/shared";
+import { providerNames, type JobDetails, type MatchRequirement } from "@ardua/shared";
 import {
   AlertTriangle,
   ArrowRightLeft,
+  ArrowUpRight,
+  Archive,
   Ban,
   Bookmark,
   ChevronDown,
@@ -11,7 +13,9 @@ import {
   CircleHelp,
   CircleX,
   Clock,
+  EyeOff,
   FileText,
+  History,
   MapPin,
   RotateCw,
   ShieldQuestion,
@@ -19,16 +23,17 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useJobDetails, useSaveApplication } from "@/lib/api";
-import { postedAgo } from "@/lib/time";
+import { onDate, postedAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { ApplicationTab } from "./ApplicationTab";
 import { CompanyLogo } from "./CompanyLogo";
-import { placeLine, STAGES, WarningTags } from "./JobCard";
+import { HiddenBanner, type HideTarget } from "./Hiding";
+import { placeLine, STAGES, warningsOf, WarningTags } from "./JobCard";
 import { SignalLabel } from "./SignalLabel";
-import { PasteDescription, UnscoredJob } from "./UnscoredJob";
+import { PasteDescription, Rescoring, UnscoredJob } from "./UnscoredJob";
 
 const KINDS: Record<MatchRequirement["kind"], string> = {
   skill: "Skill",
@@ -106,6 +111,7 @@ function RequirementRow({ r }: { r: MatchRequirement }) {
 function MatchTab({ job }: { job: JobDetails }) {
   return (
     <div className="space-y-6">
+      {job.match?.outOfDate ? <Rescoring key={`${job.id} rescoring`} job={job} /> : null}
       {job.match ? <Match match={job.match} /> : <UnscoredJob key={job.id} job={job} />}
       <Description key={`${job.id} description`} job={job} />
     </div>
@@ -154,8 +160,10 @@ function Match({ match }: { match: NonNullable<JobDetails["match"]> }) {
         ) : null}
         <p className="mt-3 text-xs text-muted-foreground">
           {match.isLoose
-            ? "A Loose Match, judged from your Profile alone. Add a Resume for a full Match."
-            : "Judged against your Primary Resume and your Profile."}{" "}
+            ? `A Loose Match, judged from your Profile alone.${match.outOfDate ? "" : " Add a Resume for a full Match."}`
+            : match.outOfDate
+              ? "Judged against your Resume and Profile as they were."
+              : "Judged against your Primary Resume and your Profile."}{" "}
           The counts cover must-haves only.
         </p>
       </div>
@@ -223,12 +231,14 @@ function Details({
   now,
   tab,
   onTab,
+  onHide,
   onDeleted,
 }: {
   job: JobDetails;
   now: Date;
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
+  onHide: (job: HideTarget) => void;
   onDeleted: () => void;
 }) {
   const save = useSaveApplication();
@@ -260,7 +270,27 @@ function Details({
           <Clock className="size-3.5" />
           <time dateTime={job.postedAt}>{postedAgo(job.postedAt, now)}</time>
         </span>
-        {job.match ? <WarningTags warnings={job.match.warnings} /> : null}
+        <WarningTags warnings={warningsOf(job)} />
+        {job.closedAt ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">
+            <Archive className="size-3.5" /> No longer listed
+          </span>
+        ) : null}
+        {/* Also the credit remoteProviders ask for, so not "nofollow" or "noreferrer". */}
+        {job.sources.map((s) => (
+          <span key={s.url}>
+            From{" "}
+            <a
+              href={s.url}
+              target="_blank"
+              rel="noopener"
+              className="underline decoration-dotted underline-offset-2 hover:text-foreground"
+            >
+              {providerNames[s.provider]}
+            </a>
+            , last checked <time dateTime={s.lastSeenAt}>{postedAgo(s.lastSeenAt, now)}</time>
+          </span>
+        ))}
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         {job.applicationStage ? (
@@ -272,7 +302,35 @@ function Details({
             <Bookmark /> Save
           </Button>
         )}
+        {job.originalUrl ? (
+          <a
+            href={job.originalUrl}
+            target="_blank"
+            rel="noopener"
+            className={cn(buttonVariants({ variant: "outline" }), "text-foreground")}
+          >
+            Open original <ArrowUpRight />
+          </a>
+        ) : null}
+        {job.hiddenBy ? null : (
+          <Button variant="ghost" onClick={() => onHide(job)}>
+            <EyeOff /> Hide
+          </Button>
+        )}
       </div>
+      {job.hiddenBy ? <HiddenBanner job={job} /> : null}
+      {job.listingChangedAt ? (
+        <p className="mt-4 flex gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-[13px] text-muted-foreground">
+          <History className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            <span className="font-medium text-foreground">
+              The listing changed on{" "}
+              <time dateTime={job.listingChangedAt}>{onDate(job.listingChangedAt)}</time>
+            </span>
+            . You're seeing it as it was when you applied.
+          </span>
+        </p>
+      ) : null}
 
       <Tabs value={tab} onValueChange={(v) => onTab(v as PanelTab)} className="mt-6">
         <TabsList variant="line" className="w-full justify-start gap-4 border-b border-border px-0">
@@ -314,6 +372,7 @@ export function JobDetailsPanel({
   jobIds,
   onOpen,
   onClose,
+  onHide,
   initialTab = "match",
 }: {
   jobId: string;
@@ -321,6 +380,8 @@ export function JobDetailsPanel({
   jobIds: string[];
   onOpen: (id: string) => void;
   onClose: () => void;
+  // From useHiding, on the page the panel is beside.
+  onHide: (job: HideTarget) => void;
   initialTab?: PanelTab;
 }) {
   const query = useJobDetails(jobId);
@@ -390,7 +451,14 @@ export function JobDetailsPanel({
           </Button>
         </div>
       ) : (
-        <Details job={query.data} now={new Date()} tab={tab} onTab={setTab} onDeleted={onClose} />
+        <Details
+          job={query.data}
+          now={new Date()}
+          tab={tab}
+          onTab={setTab}
+          onHide={onHide}
+          onDeleted={onClose}
+        />
       )}
     </aside>
   );

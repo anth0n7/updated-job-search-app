@@ -12,6 +12,7 @@ import { useSearchParams } from "react-router";
 import { StageSelect } from "@/components/ApplicationTab";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { STAGES, WORK_MODES } from "@/components/JobCard";
+import { useHiding } from "@/components/Hiding";
 import { JobDetailsPanel } from "@/components/JobDetailsPanel";
 import { EmptyState, Page } from "@/components/Page";
 import { SignalLabel } from "@/components/SignalLabel";
@@ -27,6 +28,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useAddFoundElsewhere, useApplicationEdits, useApplications, useViewer } from "@/lib/api";
+import { onDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 const STAGE_DOT: Record<Stage, string> = {
@@ -46,7 +48,12 @@ const dayFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "num
 function ApplicationRowItem({ row, onOpen }: { row: ApplicationRow; onOpen: () => void }) {
   const { moveStage } = useApplicationEdits(row.id);
   const { jobListing } = row;
-  const detail = [jobListing.handAdded ? "Added by hand" : null, row.lastNote ?? jobListing.locationText]
+  const detail = [
+    jobListing.handAdded ? "Added by hand" : null,
+    jobListing.closedAt ? "No longer listed" : null,
+    jobListing.listingChangedAt ? `The listing changed on ${onDate(jobListing.listingChangedAt)}` : null,
+    row.lastNote ?? jobListing.locationText,
+  ]
     .filter(Boolean)
     .join(" · ");
   return (
@@ -282,6 +289,9 @@ function useOpenJob() {
 function ApplicationsList({ onAdd }: { onAdd: () => void }) {
   const query = useApplications();
   const { openJobId, openJob, closeJob } = useOpenJob();
+  const { hide, notice } = useHiding((id) => {
+    if (id === openJobId) closeJob();
+  });
   const [collapsed, setCollapsed] = useState<Stage[]>(COLLAPSED_AT_FIRST);
 
   if (query.isPending) {
@@ -346,9 +356,11 @@ function ApplicationsList({ onAdd }: { onAdd: () => void }) {
           jobIds={visibleJobIds}
           onOpen={openJob}
           onClose={closeJob}
+          onHide={hide}
           initialTab="application"
         />
       ) : null}
+      {notice}
     </>
   );
 }
@@ -357,7 +369,8 @@ export function ApplicationsPage() {
   const viewer = useViewer();
   const applications = useApplications(!!viewer.data);
   const [params] = useSearchParams();
-  const [adding, setAdding] = useState(false);
+  // ?add is the way here from Watched Companies, for a company that can't be watched.
+  const [adding, setAdding] = useState(params.has("add"));
   const rows = applications.data ?? [];
   const active = rows.filter((r) => !COLLAPSED_AT_FIRST.includes(r.stage)).length;
   const description = applications.data

@@ -1,5 +1,6 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { jobListings } from "./db/schema.ts";
+import { applications, jobListings } from "./db/schema.ts";
 import {
   createFakeClock,
   createTestDatabase,
@@ -64,6 +65,32 @@ describe("the Job Listings an account sees", () => {
     expect(await titlesSeenBy(blair)).toEqual(["Fetched"]);
     expect(await titlesSeenBy(demo)).toEqual(["Demo's own", "Fetched", "Sample"]);
     expect(await titlesSeenBy(otherDemo)).toEqual(["Fetched", "Sample"]);
+  });
+
+  it("leaves out closed ones, except, when asked, those the viewer has an Application for", async () => {
+    const alex = await account("real");
+    const blair = await account("real");
+    await listing("Closed", "fetched");
+    const [closed] = await testDb.db
+      .update(jobListings)
+      .set({ closedAt: clock.now() })
+      .where(eq(jobListings.title, "Closed"))
+      .returning();
+    await testDb.db.insert(applications).values({
+      userId: alex.userId,
+      jobListingId: closed!.id,
+      stage: "saved",
+      createdAt: clock.now(),
+      updatedAt: clock.now(),
+    });
+
+    const titles = async (viewer: Viewer, closedToo: boolean) => {
+      const listings = viewerJobListings(testDb.db, viewer, { closedToo });
+      return (await testDb.db.select({ title: listings.title }).from(listings)).map((r) => r.title);
+    };
+    expect(await titles(alex, false)).not.toContain("Closed");
+    expect(await titles(alex, true)).toContain("Closed");
+    expect(await titles(blair, true)).not.toContain("Closed");
   });
 
   it("refuses a hand-added Job Listing without an owner, or any other with one", async () => {

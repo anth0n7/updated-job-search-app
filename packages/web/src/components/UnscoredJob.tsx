@@ -5,7 +5,7 @@ import {
   type JobDetails,
   type ScoreRefusal,
 } from "@ardua/shared";
-import { CircleSlash, FileText, LoaderCircle, PauseCircle, RotateCw, Zap } from "lucide-react";
+import { CircleSlash, EyeOff, FileText, LoaderCircle, PauseCircle, RotateCw, Zap } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
@@ -47,6 +47,12 @@ export function UnscoredJob({ job }: { job: JobDetails }) {
           {job.unscored.detail}
         </Notice>
       );
+    case "hidden":
+      return (
+        <Notice icon={<EyeOff />} title="Hidden">
+          Undo hiding it to get a Match.
+        </Notice>
+      );
     case "not_in_demo":
       return (
         <Notice icon={<CircleSlash />} title="Not scored in the demo">
@@ -81,6 +87,35 @@ function Scoring({ job }: { job: JobDetails }) {
   if (score.isError) return <Refused refusal="failed" tryAgain={tryAgain} />;
   if (score.data?.refusal) return <Refused refusal={score.data.refusal} tryAgain={tryAgain} />;
   return demo ? <ScoreThisJob onScore={() => void score.refetch()} /> : null;
+}
+
+// Above a Match that's out of date: scores it again, and says so if it can't be.
+export function Rescoring({ job }: { job: JobDetails }) {
+  const { data: viewer } = useViewer();
+  const score = useScoreJobListing(job.id, viewer?.kind === "real");
+  const refusal = score.isError ? "failed" : score.data?.refusal;
+  const why =
+    refusal === "capped"
+      ? " You've reached your AI limit for this month."
+      : refusal
+        ? " We couldn't get a new one just now."
+        : "";
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-[13px] text-muted-foreground"
+    >
+      {score.isFetching ? <LoaderCircle className="size-4 animate-spin" /> : null}
+      <span className="flex-1">
+        This Match is out of date.{score.isFetching ? " Scoring it again…" : why}
+      </span>
+      {refusal && !score.isFetching ? (
+        <Button size="xs" variant="outline" onClick={() => void score.refetch()}>
+          <RotateCw /> Try again
+        </Button>
+      ) : null}
+    </div>
+  );
 }
 
 function ScoreThisJob({ onScore }: { onScore: () => void }) {

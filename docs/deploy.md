@@ -20,7 +20,7 @@ Express API as one function under `/api`. Postgres is on Neon Free.
    `packages/core/drizzle/` to `DATABASE_URL`. If a migration fails, the script exits non-zero, the
    build fails, and the previous deployment stays live.
 2. **API bundle.** `scripts/bundle-api.mjs` bundles the Express app and the workspace packages into
-   `packages/api/dist/vercel.js`. The committed `api/index.js` re-exports it as the Vercel Function.
+   `packages/api/dist/vercel.js`, with the worker that reads Resume files beside it. The committed `api/index.js` re-exports it as the Vercel Function.
 3. **Web build.** Vite builds `packages/web` into `packages/web/dist`.
 
 Rewrites send `/api/*` to the function and every other path to `index.html`.
@@ -164,6 +164,8 @@ npm run accounts -- disable friend@example.com   # ends their sessions now and b
 npm run accounts -- enable friend@example.com
 npm run accounts -- ai-limit friend@example.com 2   # dollars of AI a month; new accounts get $1
 npm run accounts -- owner you@example.com           # the owner's account: $3 a month
+npm run accounts -- companies                    # Watched Companies that Users added
+npm run accounts -- remove-company lever/acme    # stop watching one; its Job Listings close
 ```
 
 For production, point it at `ardua-prod` for one command:
@@ -175,19 +177,100 @@ DATABASE_URL="$(grep '^DATABASE_URL=' .env.production.local | cut -d= -f2- | tr 
 Sessions last 30 days and renew with use; Sign out (Settings) deletes the session at once. Signing in
 with Google from a Demo Account deletes the demo and carries nothing over.
 
+## Resume files
+
+Uploaded Resumes go to a **private** Vercel Blob store (free on Hobby). Until production has one, it
+logs `resume_files_not_configured`, uploading a file says to paste the text instead, and everything
+else works. The owner sets it up once:
+
+1. In the Vercel dashboard, open the `ardua` project → Storage → Create Database → **Blob**. Choose
+   **Private** access (it can't be changed later) and the region nearest the function and database
+   (Washington, D.C., `iad1`). Name it `ardua-prod-resumes`.
+2. When asked which environments to connect it to, tick **Production only**, so a preview can't reach
+   real Resumes. Vercel adds `BLOB_READ_WRITE_TOKEN` to production. If it doesn't, copy the read-write
+   token from the store's page and run
+   `npx vercel env add BLOB_READ_WRITE_TOKEN --environment production --sensitive`.
+3. Redeploy production: a deploy only sees the variables that existed when it was built.
+4. Check it: sign in with a new invited account, upload a PDF, and find it under `resumes/` in the
+   store's browser.
+
+For local uploads, make a second private store, such as `ardua-dev-resumes`, connected to Development
+only, and put its token in `.env` as `BLOB_READ_WRITE_TOKEN`. Never put production's there.
+
+The store's files have no public address: the API checks that a Resume is the signed-in account's and
+passes its file on. `vercel.json`'s `includeFiles` ships the worker that reads PDFs and Word files.
+
 ## Hourly job
 
 `.github/workflows/hourly.yml` runs `npm run job:hourly` at minute 23 of every hour (and on demand
-from the Actions tab). It deletes expired Demo Accounts with all their personal rows, and demo IP
-counts older than 48 hours. It acts on production through the repository secret `DATABASE_URL`
-(ardua-prod's pooled URL):
+from the Actions tab). It deletes expired Demo Accounts with all their personal rows, demo IP
+counts older than 48 hours, Resume files that couldn't be deleted when their Resume was, and Match
+batches collected over 30 days ago. Then it
+saves the Matches from finished batches, and sends more Job Listings to be scored. It acts on
+production through the repository secret `DATABASE_URL` (ardua-prod's pooled URL):
 
 ```sh
 grep "^DATABASE_URL=" .env.production.local | cut -d= -f2- | tr -d '"' | gh secret set DATABASE_URL
 ```
 
+Once there's a Resume file store (above), also give it the store's read-write token, copied from its page
+in Vercel: `gh secret set BLOB_READ_WRITE_TOKEN`. Without it, a run fails if files are waiting.
+
+Scoring needs production's Anthropic key as a repository secret, which the fetch run uses too:
+`gh secret set ANTHROPIC_API_KEY`. Without it, nothing is scored until a User opens it.
+
 To run it locally against the development database: `npm run job:hourly`. On a throwaway database:
 `npm run db:scratch -- npm run job:hourly`.
+
+## Fetch run
+
+`.github/workflows/fetch.yml` runs `npm run job:fetch` four times a day, at minute 17. It fetches
+every active Watched Company's Job Listings into production, through the same `DATABASE_URL` secret
+as the hourly job. Each run first adds any missing Watched Company from the seed list in
+`packages/core/src/fetching/watched-companies.ts`. It also fetches Remotive and RemoteOK: Remotive asks for
+at most four fetches a day, so don't run the workflow more often.
+
+SmartRecruiters boards aren't fetched: its terms and its API's robots.txt rule out automated access
+(checked December 11, 2026).
+
+**The schedule is off until the owner turns it on.** The job is skipped unless the repository
+variable `SCHEDULED_FETCH` is `on`. Run on demand from the Actions tab, it always fetches. To turn the
+schedule on, once this code is deployed (the deploy migrates production) and the repository is public:
+
+```sh
+gh variable set SCHEDULED_FETCH --body on     # and to turn it off again: --body off
+```
+
+A run goes red, and GitHub emails the owner, only when every board of one provider fails, over 25% of
+all boards fail, or the database can't be reached. One failed board shows on How it works. GitHub
+switches schedules off after 60 days without a commit; the app then warns that its Job Listings may
+be out of date, a day after the last fetch. Turn the workflow back on from the Actions tab.
+
+To fetch into a throwaway database instead: `npm run db:scratch -- npm run job:fetch`.
+
+### USAJobs
+
+Federal Job Listings need a free USAJobs key. Until production has one, the fetch run logs
+`usajobs_not_configured`, leaves USAJobs out, and does everything else. The owner sets it up once:
+
+1. Request a key at <https://developer.usajobs.gov/apirequest/>. It comes by email, and belongs to the
+   email address given: USAJobs wants that address with every request, as the `User-Agent`.
+2. Add both as repository secrets (each command asks for the value):
+
+   ```sh
+   gh secret set USAJOBS_API_KEY
+   gh secret set USAJOBS_EMAIL     # the address the key was requested with
+   ```
+
+   For local runs, put the same two in `.env`. Vercel doesn't need them.
+
+3. Check it: with a Saved Search that has keywords or a place, run the fetch from the Actions tab. Its log has a
+   `board_done` line for `usajobs`, with `"outcome":"fetched"`. `HTTP 401` or `403` there means the key or address is wrong.
+
+Each run asks at most 20 different queries, made from the titles and places in Users' Saved Searches
+(never Demo Accounts'), and keeps the newest 500 results of each: the API's most per request. The
+fixtures were built from its documentation, so the first real run is the first check against real
+answers; `"error":"Unexpected …"` in its record means they differ.
 
 ## Neon CLI
 

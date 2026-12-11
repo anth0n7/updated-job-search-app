@@ -15,7 +15,10 @@ function card(id: string, title: string): JobCard {
     locationText: "United States",
     workMode: "remote",
     salaryText: null,
+    checkLocation: false,
     postedAt: "2026-12-01T00:00:00.000Z",
+    source: null,
+    credits: [],
     match: { label: "good", warnings: [], conflictQuote: null },
     applicationStage: null,
   };
@@ -28,12 +31,18 @@ function details(c: JobCard): JobDetails {
     ...c,
     description: `About the ${c.title} role.`,
     descriptionPasted: false,
+    hiddenBy: null,
     handAdded: false,
+    sources: [],
+    originalUrl: null,
+    closedAt: null,
+    listingChangedAt: null,
     applicationId: null,
     unscored: null,
     match: {
       label: "good",
       isLoose: false,
+      outOfDate: false,
       summary: `Why ${c.title} is Good.`,
       warnings: ["Check location", "Check this"],
       conflictQuote: null,
@@ -87,6 +96,7 @@ function stubApi() {
       };
       return json(body);
     }
+    if (path === "/api/saved-searches") return json({ savedSearches: [], lastCheckedAt: null });
     if (path.startsWith("/api/job-listings?")) {
       const body: JobListingsResponse = {
         jobListings: CARDS,

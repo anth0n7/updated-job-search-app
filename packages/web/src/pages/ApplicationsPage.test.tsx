@@ -103,6 +103,36 @@ describe("the Applications page", () => {
     });
   });
 
+  it("marks one whose Job Listing closed or changed, in its row and its panel", async () => {
+    const { jobs, applications } = oneAtEachStage();
+    Object.assign(
+      jobs.find((j) => j.card.id === "job-applied")!,
+      {
+        closedAt: "2026-12-05T12:00:00.000Z",
+        listingChangedAt: "2026-12-03T12:00:00.000Z",
+        originalUrl: "https://jobs.example.test/1",
+      },
+    );
+    createFakeApi({ jobs, applications });
+    const user = userEvent.setup();
+    renderPage();
+
+    await screen.findByText("Web Developer");
+    const marks = /No longer listed · The listing changed on Dec 3, 2026/;
+    expect(within(group("Applied")).getByText(marks)).toBeTruthy();
+    expect(screen.getAllByText(/No longer listed|The listing changed/)).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: /Web Developer at/ }));
+    const panel = within(screen.getByRole("complementary", { name: "Job details" }));
+    expect(await panel.findByText("No longer listed")).toBeTruthy();
+    expect(panel.getByText(/The listing changed on/).textContent).toBe("The listing changed on Dec 3, 2026");
+    expect(panel.getByRole("link", { name: /Open original/ })).toHaveProperty(
+      "href",
+      "https://jobs.example.test/1",
+    );
+    expect(await panel.findByText(/were frozen when you applied/)).toBeTruthy();
+  });
+
   it("warns before deleting an Application for a job added by hand, then removes both", async () => {
     createFakeApi({
       jobs: [{ card: jobCard("mine", "Junior Developer"), handAdded: true }],

@@ -7,6 +7,8 @@ import {
   certifications,
   educationEntries,
   experienceEntries,
+  hiddenCompanies,
+  hiddenJobListings,
   jobListings,
   matches,
   pastedDescriptions,
@@ -20,6 +22,7 @@ import {
 } from "./db/schema.ts";
 import { SAMPLE_JOB_LISTINGS, type SampleListing } from "./demo-seed/sample-job-listings.ts";
 import * as sample from "./demo-seed/sample-user.ts";
+import { freezeToSuitStage } from "./frozen-applications.ts";
 import { saveMatch } from "./matches.ts";
 import type { Viewer } from "./viewer.ts";
 import { SAMPLE_DATES_ANCHOR } from "./viewer-job-listings.ts";
@@ -127,6 +130,7 @@ async function seedPersonalRows(tx: Tx, userId: string, now: Date): Promise<void
     handAddedIds[key] = row!.id;
   }
 
+  const applicationIds: string[] = [];
   for (const a of sample.APPLICATIONS) {
     const jobListingId =
       "sample" in a.listing ? SAMPLE_JOB_LISTINGS[a.listing.sample].id : handAddedIds[a.listing.handAdded];
@@ -143,6 +147,7 @@ async function seedPersonalRows(tx: Tx, userId: string, now: Date): Promise<void
         updatedAt: daysAgo(now, last.daysAgo),
       })
       .returning({ id: applications.id });
+    applicationIds.push(app!.id);
     await tx.insert(stageChanges).values(
       a.stages.map((s) => ({
         applicationId: app!.id,
@@ -164,19 +169,26 @@ async function seedPersonalRows(tx: Tx, userId: string, now: Date): Promise<void
       userId,
       jobListingId: l.id,
       ...l.match,
+      resumeId,
       // Scored shortly after each Job Listing was posted.
       scoredAt: hoursAgo(now, Math.max(0, l.postedHoursAgo - 0.5)),
     });
   }
+
+  const viewer: Viewer = { userId, name: DEMO_USER_NAME, kind: "demo", expiresAt: null, createdAt: now };
+  for (const id of applicationIds) await freezeToSuitStage(tx, viewer, id, now);
 }
 
 // The account column of every table Reset demo clears, in delete order: Applications first,
 // since they hold the hand-added Job Listings in place. A new table pointing at users goes
-// here or in the kept list in demo-reset-tables.test.ts, which fails until it does.
+// here or in the kept list of Reset demo's test (packages/api/src/demo-lifecycle.int.test.ts),
+// which fails until it does.
 export const DEMO_RESET_COLUMNS = [
   applications.userId,
   matches.userId,
   pastedDescriptions.userId,
+  hiddenJobListings.userId,
+  hiddenCompanies.userId,
   jobListings.ownerUserId,
   savedSearches.userId,
   skills.userId,

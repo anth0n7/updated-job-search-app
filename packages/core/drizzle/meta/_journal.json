@@ -57,6 +57,97 @@
       "when": 1796935214066,
       "tag": "0007_match_scoring",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796969157510,
+      "tag": "0008_hiding",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796970029346,
+      "tag": "0009_saved_search_any_time",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796982959833,
+      "tag": "0010_resume_parsing",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796983558443,
+      "tag": "0011_scheduled_fetch",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796984390629,
+      "tag": "0012_usajobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797005314502,
+      "tag": "0013_resume_management",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797005525869,
+      "tag": "0014_frozen_applications",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797005812121,
+      "tag": "0015_remote_sources",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797006182988,
+      "tag": "0016_board_cut_off",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797007362980,
+      "tag": "0017_added_companies",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797008250195,
+      "tag": "0018_match_batches",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797015011465,
+      "tag": "0019_search_words",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797024212549,
+      "tag": "0020_company_lookups",
+      "breakpoints": true
     }
   ]
 }

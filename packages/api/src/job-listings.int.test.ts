@@ -61,7 +61,7 @@ describe("GET /api/job-listings", () => {
   it("ranks For you by label, then target roles, then fewest missed must-haves, then newest", async () => {
     const { jobListings: cards } = await feed(await startDemo(app()));
 
-    const strong = cards.filter((c) => c.match.label === "strong").map((c) => c.title);
+    const strong = cards.filter((c) => c.match!.label === "strong").map((c) => c.title);
     expect(strong).toEqual([
       "Frontend Developer I", // 0 missed, 9h
       "Associate Software Engineer", // 0 missed, 26h
@@ -70,7 +70,7 @@ describe("GET /api/job-listings", () => {
       "Full-Stack Developer, Early Career", // 1 missed, 2d
       "Software Engineer I (New Grad)", // 1 missed, 6d
     ]);
-    const good = cards.filter((c) => c.match.label === "good").map((c) => c.title);
+    const good = cards.filter((c) => c.match!.label === "good").map((c) => c.title);
     expect(good).toEqual([
       "Junior Frontend Engineer", // target, 2 missed, 1h
       "Frontend Developer", // target, 2 missed, 5h
@@ -82,7 +82,7 @@ describe("GET /api/job-listings", () => {
       "Technical Support Engineer", // related, 1 missed, 60h
       "Junior Data Engineer", // related, 1 missed, 30d
     ]);
-    const labels = cards.map((c) => c.match.label);
+    const labels = cards.map((c) => c.match!.label);
     expect(labels.indexOf("possible")).toBeGreaterThan(labels.lastIndexOf("good"));
     expect(labels.indexOf("stretch")).toBeGreaterThan(labels.lastIndexOf("possible"));
     expect(labels.indexOf("unlikely")).toBeGreaterThan(labels.lastIndexOf("stretch"));
@@ -103,12 +103,12 @@ describe("GET /api/job-listings", () => {
       applicationStage: "applied",
     });
     expect(byTitle(cards, "Junior Web Developer").salaryText).toBeNull();
-    expect(byTitle(cards, "Frontend Developer").match.warnings).toEqual(["Check location"]);
-    expect(byTitle(cards, "Software Developer").match.warnings).toEqual(["Check location", "Check this"]);
-    expect(byTitle(cards, "Software Engineer I (New Grad)").match.warnings).toEqual([
+    expect(byTitle(cards, "Frontend Developer").match!.warnings).toEqual(["Check location"]);
+    expect(byTitle(cards, "Software Developer").match!.warnings).toEqual(["Check location", "Check this"]);
+    expect(byTitle(cards, "Software Engineer I (New Grad)").match!.warnings).toEqual([
       "Scored before your Profile changed",
     ]);
-    expect(byTitle(cards, "Junior Application Developer").match.label).toBe("possible");
+    expect(byTitle(cards, "Junior Application Developer").match!.label).toBe("possible");
   });
 
   it("lists location conflicts under Probably not for you, with the listing's words", async () => {
@@ -119,7 +119,7 @@ describe("GET /api/job-listings", () => {
       "Ridgeway Media",
       "Saltmarsh Games",
     ]);
-    expect(byTitle(cards, "Frontend Engineer").match.conflictQuote).toBe(
+    expect(byTitle(cards, "Frontend Engineer").match!.conflictQuote).toBe(
       "Remote, but you must live in British Columbia, Canada.",
     );
     expect(counts["not-for-you"]).toBe(3);

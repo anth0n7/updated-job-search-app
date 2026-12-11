@@ -3,15 +3,32 @@ import {
   applicationDetails,
   applicationsResponse,
   deleteApplicationResponse,
+  fetchStatusResponse,
+  howItWorksResponse,
   demoStatusResponse,
+  deleteAccountResponse,
   signOutResponse,
   jobDetails,
+  hiddenCompany,
+  hiddenResponse,
+  hidingResponse,
   scoreResponse,
   jobListingsResponse,
+  parseResumeResponse,
   profile,
+  profileChangesResponse,
   profileResponse,
+  resume,
+  resumesResponse,
+  savedSearch,
+  scoringResponse,
+  savedSearchesResponse,
   startDemoResponse,
   viewerResponse,
+  watchedCompaniesResponse,
+  findCompanyResponse,
+  addCompanyResponse,
+  type AddCompanyRequest,
   type AddElsewhereRequest,
   type AddNoteRequest,
   type AddStageChangeRequest,
@@ -20,12 +37,16 @@ import {
   type FactKind,
   type JobDetails,
   type JobListingTab,
+  type ParseRefusal,
+  type ParseResumeResponse,
   type PreferencesInput,
   type Profile,
+  type SavedSearchInput,
+  type SearchCriteria,
   type SetupProfileRequest,
   type UpdateApplicationRequest,
 } from "@ardua/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 // A failed API request, with the server's message when it sent one.
 export class ApiError extends Error {
@@ -51,8 +72,28 @@ export async function fetchSession() {
   return viewerResponse.parse(await request("/api/session"));
 }
 
-export async function fetchJobListings(tab: JobListingTab) {
-  return jobListingsResponse.parse(await request(`/api/job-listings?tab=${tab}`));
+// What narrows the Jobs feed: one of the viewer's Saved Searches, or criteria from the search bar.
+export type FeedSearch = { savedSearchId: string } | { criteria: SearchCriteria };
+
+export async function fetchJobListings(tab: JobListingTab, search: FeedSearch | null = null) {
+  const params = new URLSearchParams({ tab });
+  if (search && "savedSearchId" in search) params.set("savedSearch", search.savedSearchId);
+  if (search && "criteria" in search) {
+    const { keywords, places, workModes, postedWithinDays } = search.criteria;
+    if (keywords) params.set("keywords", keywords);
+    for (const place of places) params.append("place", place);
+    for (const mode of workModes) params.append("workMode", mode);
+    if (postedWithinDays !== null) params.set("postedWithin", String(postedWithinDays));
+  }
+  return jobListingsResponse.parse(await request(`/api/job-listings?${params.toString()}`));
+}
+
+// Job Listings waiting to be scored. Out of date whenever the feed is.
+export function useScoring() {
+  return useQuery({
+    queryKey: ["job-listings", "feed", "scoring"],
+    queryFn: async () => scoringResponse.parse(await request("/api/scoring")),
+  });
 }
 
 export async function fetchJobDetails(id: string) {
@@ -88,6 +129,15 @@ export function useSignOut() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => signOutResponse.parse(await request("/api/sign-out", { method: "POST" })),
+    onSuccess: () => queryClient.resetQueries(),
+  });
+}
+
+// Delete account: then everything is refetched as a signed-out visitor.
+export function useDeleteAccount() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => deleteAccountResponse.parse(await request("/api/account", { method: "DELETE" })),
     onSuccess: () => queryClient.resetQueries(),
   });
 }
@@ -175,6 +225,22 @@ export function useAiUsage() {
   return useQuery({
     queryKey: ["ai-usage"],
     queryFn: async () => aiUsageResponse.parse(await request("/api/ai-usage")),
+  });
+}
+
+// The public numbers on How it works.
+export function useHowItWorks() {
+  return useQuery({
+    queryKey: ["how-it-works"],
+    queryFn: async () => howItWorksResponse.parse(await request("/api/how-it-works")),
+  });
+}
+
+// When Job Listings were last fetched, and whether that's too long ago.
+export function useFetchStatus() {
+  return useQuery({
+    queryKey: ["fetch-status"],
+    queryFn: async () => fetchStatusResponse.parse(await request("/api/fetch-status")),
   });
 }
 
@@ -272,6 +338,259 @@ export function useApplicationEdits(id: string) {
   };
 }
 
+// Resumes ---------------------------------------------------------------------
+
+// The viewer's Resumes, newest first.
+export function useResumes() {
+  return useQuery({
+    queryKey: ["resumes"],
+    queryFn: async () => resumesResponse.parse(await request("/api/resumes")).resumes,
+  });
+}
+
+const resumeUrl = (id: string) => `/api/resumes/${encodeURIComponent(id)}`;
+
+// What Matches are judged from has changed (a Resume, or the Profile), which can change every one. So
+// answers from scoring are forgotten too.
+function refetchMatches(queryClient: QueryClient) {
+  void queryClient.resetQueries({ queryKey: ["match-score"] });
+  void queryClient.invalidateQueries({ queryKey: ["job-listings"] });
+  void queryClient.invalidateQueries({ queryKey: ["applications"] });
+}
+
+export function useResumeActions() {
+  const queryClient = useQueryClient();
+  const useAction = <T>(path: (input: T) => string, method: string) =>
+    useMutation({
+      mutationFn: async (input: T) =>
+        resumesResponse.parse(await request(path(input), sendJson(method))).resumes,
+      onSuccess: (resumes) => {
+        queryClient.setQueryData(["resumes"], resumes);
+        refetchMatches(queryClient);
+      },
+    });
+  return {
+    makePrimary: useAction((id: string) => `${resumeUrl(id)}/primary`, "PUT"),
+    remove: useAction(
+      ({ id, newPrimary }: { id: string; newPrimary?: string }) =>
+        resumeUrl(id) + (newPrimary ? `?newPrimary=${encodeURIComponent(newPrimary)}` : ""),
+      "DELETE",
+    ),
+  };
+}
+
+// Adds a Resume from a file or from pasted text.
+export function useAddResume() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (from: File | string) =>
+      resume.parse(
+        typeof from === "string"
+          ? await request("/api/resumes/text", sendJson("POST", { text: from }))
+          : await request("/api/resumes/file", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/octet-stream",
+                "X-File-Name": encodeURIComponent(from.name.replace(/\p{Cs}/gu, "")),
+              },
+              body: from,
+            }),
+      ),
+    onSuccess: async () => {
+      refetchMatches(queryClient);
+      await queryClient.invalidateQueries({ queryKey: ["resumes"] });
+    },
+  });
+}
+
+const PARSE_POLL_MS = 1000;
+
+export type ResumeReading = { parse: ParseResumeResponse["parse"]; refusal: FinalRefusal | null };
+export type FinalRefusal = Exclude<ParseRefusal, "in_progress">;
+
+// Has the AI read a Resume. While another request (a second tab, or one from before a reload) is
+// reading it, this one keeps asking. Being unable to is an answer, never an error.
+async function readResume(id: string): Promise<ResumeReading> {
+  try {
+    for (;;) {
+      const { parse, refusal } = parseResumeResponse.parse(
+        await request(`${resumeUrl(id)}/parse`, { method: "POST" }),
+      );
+      if (refusal !== "in_progress") return { parse, refusal };
+      await new Promise((resolve) => setTimeout(resolve, PARSE_POLL_MS));
+    }
+  } catch {
+    return { parse: null, refusal: "failed" };
+  }
+}
+
+export function useReadResume() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: readResume,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ai-usage"] }),
+  });
+}
+
+// What a Resume would add to the Profile or change in it, once the AI has read it. A query, so the
+// double mount in development asks once.
+export function useProfileChanges(id: string) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: ["profile-changes", id],
+    queryFn: async () => {
+      const { refusal } = await readResume(id);
+      void queryClient.invalidateQueries({ queryKey: ["ai-usage"] });
+      if (refusal) return { refusal, changes: null };
+      const { changes } = profileChangesResponse.parse(await request(`${resumeUrl(id)}/profile-changes`));
+      return { refusal: null, changes };
+    },
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+// Makes the changes the User ticked.
+export function useUpdateProfileFromResume() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, accept }: { id: string; accept: string[] }) =>
+      profile.parse(await request(`${resumeUrl(id)}/profile-changes`, sendJson("POST", { accept }))),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(["profile"], saved);
+      refetchMatches(queryClient);
+      return queryClient.invalidateQueries({ queryKey: ["resumes"] });
+    },
+  });
+}
+
+// Saved Searches -------------------------------------------------------------
+
+const savedSearchUrl = (id: string) => `/api/saved-searches/${encodeURIComponent(id)}`;
+
+export function useSavedSearches() {
+  return useQuery({
+    queryKey: ["saved-searches"],
+    queryFn: async () => savedSearchesResponse.parse(await request("/api/saved-searches")),
+  });
+}
+
+// Opens a Saved Search, which marks it seen: how many Job Listings were new since the last visit.
+// A query, so the double mount in development opens it once; nothing but opening it again refetches.
+export function useOpenSavedSearch(id: string) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: ["saved-search-opened", id],
+    queryFn: async () => {
+      const opened = savedSearch.parse(await request(`${savedSearchUrl(id)}/view`, sendJson("POST")));
+      void queryClient.invalidateQueries({ queryKey: ["saved-searches"] });
+      return opened;
+    },
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+function useSavedSearchMutation<T, R>(mutationFn: (input: T) => Promise<R>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["saved-searches"] }),
+        queryClient.invalidateQueries({ queryKey: ["job-listings", "feed"] }),
+      ]);
+    },
+  });
+}
+
+// Creates a Saved Search, or edits the one with this id.
+export function useSaveSavedSearch() {
+  return useSavedSearchMutation(async ({ id, ...input }: SavedSearchInput & { id?: string }) =>
+    savedSearch.parse(
+      id
+        ? await request(savedSearchUrl(id), sendJson("PUT", input))
+        : await request("/api/saved-searches", sendJson("POST", input)),
+    ),
+  );
+}
+
+export function useDeleteSavedSearch() {
+  return useSavedSearchMutation((id: string) => request(savedSearchUrl(id), sendJson("DELETE")));
+}
+
+// Watched Companies -------------------------------------------------------------
+
+export function useWatchedCompanies() {
+  return useQuery({
+    queryKey: ["watched-companies"],
+    queryFn: async () => watchedCompaniesResponse.parse(await request("/api/watched-companies")),
+  });
+}
+
+export function useFindCompany() {
+  return useMutation({
+    mutationFn: async (query: string) =>
+      findCompanyResponse.parse(await request("/api/watched-companies/find", sendJson("POST", { query }))),
+  });
+}
+
+// Its Job Listings are in the Jobs feed at once.
+export function useAddCompany() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (company: AddCompanyRequest) =>
+      addCompanyResponse.parse(await request("/api/watched-companies", sendJson("POST", company))),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["watched-companies"] }),
+        queryClient.invalidateQueries({ queryKey: ["job-listings", "feed"] }),
+      ]);
+    },
+  });
+}
+
+// Hiding ----------------------------------------------------------------------
+
+export function useHidden() {
+  return useQuery({
+    queryKey: ["hidden"],
+    queryFn: async () => hiddenResponse.parse(await request("/api/hidden")),
+  });
+}
+
+// Hiding or undoing it changes the lists of Job Listings, the open one, and Settings.
+export function useHidingActions() {
+  const queryClient = useQueryClient();
+  const useAction = <T>(mutationFn: (id: string) => Promise<T>) =>
+    useMutation({
+      mutationFn,
+      // Not waited for, so the notice with Undo shows at once.
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: ["job-listings"] });
+        void queryClient.invalidateQueries({ queryKey: ["hidden"] });
+      },
+    });
+  const hidden = (path: string, method: string) =>
+    request(path, sendJson(method)).then((b) => hidingResponse.parse(b));
+  const jobListing = (id: string) => `/api/job-listings/${encodeURIComponent(id)}/hidden`;
+  return {
+    hideJobListing: useAction((id) => hidden(jobListing(id), "PUT")),
+    unhideJobListing: useAction((id) => hidden(jobListing(id), "DELETE")),
+    // Given one of the company's Job Listings.
+    hideCompany: useAction(async (jobListingId) =>
+      hiddenCompany.parse(await request("/api/hidden-companies", sendJson("POST", { jobListingId }))),
+    ),
+    unhideCompany: useAction((id) => hidden(`/api/hidden-companies/${encodeURIComponent(id)}`, "DELETE")),
+  };
+}
+
 // Profile ---------------------------------------------------------------------
 
 export async function fetchProfile() {
@@ -305,7 +624,13 @@ export function useProfileEdits() {
   const edit = (path: string, method: string, body?: unknown) =>
     request(`/api/profile${path}`, sendJson(method, body)).then((b) => profile.parse(b));
   const useEdit = <T>(fn: (input: T) => Promise<Profile>) =>
-    useMutation({ mutationFn: fn, onSuccess: (saved) => queryClient.setQueryData(["profile"], saved) });
+    useMutation({
+      mutationFn: fn,
+      onSuccess: (saved) => {
+        queryClient.setQueryData(["profile"], saved);
+        refetchMatches(queryClient);
+      },
+    });
   return {
     savePreferences: useEdit((body: PreferencesInput) => edit("/preferences", "PUT", body)),
     addFact: useEdit(({ kind, entry }: { kind: FactKind; entry: unknown }) =>

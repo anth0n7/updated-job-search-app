@@ -1,18 +1,18 @@
-import { Info, LogOut, Settings } from "lucide-react";
-import { EmptyState, Page } from "@/components/Page";
+import { Loader2, LogOut, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { HiddenSettings } from "@/components/Hiding";
+import { Page } from "@/components/Page";
 import { ThemeToggle } from "@/components/Shell";
 import { Button } from "@/components/ui/button";
-import { useAiUsage, useDemoStatus, useSignOut, useViewer } from "@/lib/api";
-
-export function HowItWorksPage() {
-  return (
-    <Page title="How it works" description="How Ardua finds, ranks, and tracks Job Listings.">
-      <EmptyState icon={<Info />} title="Live stats coming soon">
-        This page will show the last fetch, Job Listings per source, and Matches scored this month.
-      </EmptyState>
-    </Page>
-  );
-}
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useAiUsage, useDeleteAccount, useDemoStatus, useSignOut, useViewer } from "@/lib/api";
 
 export function SettingsPage() {
   return (
@@ -27,10 +27,8 @@ export function SettingsPage() {
         </div>
       </section>
       <AiUsageSettings />
+      <HiddenSettings />
       <AccountSettings />
-      <EmptyState icon={<Settings />} title="Nothing else to set yet">
-        Hidden companies will live here.
-      </EmptyState>
     </Page>
   );
 }
@@ -95,6 +93,7 @@ function MonthlyAiUsage() {
 function AccountSettings() {
   const { data: viewer } = useViewer();
   const signOut = useSignOut();
+  const [deleting, setDeleting] = useState(false);
   if (!viewer) return null;
   return (
     <section className="mb-6 rounded-xl border border-border bg-card px-4 py-3">
@@ -109,6 +108,9 @@ function AccountSettings() {
           <Button variant="outline" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
             <LogOut /> Sign out
           </Button>
+          <Button variant="destructive" onClick={() => setDeleting(true)}>
+            <Trash2 /> Delete account
+          </Button>
         </div>
       )}
       {signOut.isError ? (
@@ -116,6 +118,38 @@ function AccountSettings() {
           Couldn't sign out. Try again.
         </p>
       ) : null}
+      {deleting ? <DeleteAccountDialog onClose={() => setDeleting(false)} /> : null}
     </section>
+  );
+}
+
+// Deleting it signs them out too, which takes them from here to the landing page.
+function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
+  const remove = useDeleteAccount();
+  return (
+    <Dialog open onOpenChange={(open) => !open && !remove.isPending && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Delete your account?</DialogTitle>
+          <DialogDescription>
+            This permanently deletes your Profile, Resumes, hand-added Job Listings, Saved Searches, Matches
+            and Applications. You can't undo it.
+          </DialogDescription>
+        </DialogHeader>
+        {remove.isError ? (
+          <p role="alert" className="text-[13px] text-destructive">
+            Couldn't delete your account. Try again.
+          </p>
+        ) : null}
+        <DialogFooter>
+          <Button variant="ghost" disabled={remove.isPending} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate()}>
+            {remove.isPending ? <Loader2 className="animate-spin" /> : null} Delete account
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { LIVE_MATCHES_PER_ADDRESS_PER_DAY, LIVE_MATCHES_PER_DEMO } from "@ardua/shared";
 import type { AccountKind, ScoreRefusal } from "@ardua/shared";
-import { and, count, eq, gt, gte, ne, sql, type SQL } from "drizzle-orm";
+import { and, count, eq, gt, gte, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Clock } from "./clock.ts";
 import type { Database, Tx } from "./db/client.ts";
@@ -28,18 +28,32 @@ const TURN_MS = 2 * CALL_TIMEOUT_MS + 30_000;
 
 export const AI_LIMITS_MICRO_USD = { wholeApp: 5_000_000, allDemos: 500_000, owner: 3_000_000 } as const;
 
+// Job Listings scored right away, ahead of time, for one User in 24 hours.
+export const RIGHT_AWAY_PER_DAY = 60;
+// About what's reserved for one Match. With less than this left, a User is at their limit.
+const TYPICAL_RESERVATION_MICRO_USD = 4_000;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Millionths of a dollar per token, which is also dollars per million tokens. A prompt over
 // 100K tokens is charged five times as much.
 const PRICES = { input: 0.1, cacheWrite: 0.125, cacheRead: 0.01, output: 0.5 } as const;
+// What a batch pays of those prices.
+const BATCH_MULTIPLIER = 0.5;
 const LONG_PROMPT_TOKENS = 100_000;
 const LONG_PROMPT_MULTIPLIER = 5;
 
 // The part of Anthropic's SDK the gateway uses, and what tests fake.
 export interface AnthropicClient {
   createMessage(params: Anthropic.MessageCreateParamsNonStreaming): Promise<Anthropic.Message>;
+  createBatch(requests: BatchRequest[]): Promise<{ id: string }>;
+  // Whether every request in the batch has been answered, has failed, or has expired.
+  batchEnded(id: string): Promise<boolean>;
+  batchResults(id: string): Promise<AsyncIterable<BatchResult>>;
 }
+
+export type BatchRequest = Anthropic.Messages.BatchCreateParams.Request;
+export type BatchResult = Anthropic.Messages.MessageBatchIndividualResponse;
 
 // Demo Accounts use their own Anthropic key, which has its own spend limit.
 export type AnthropicClients = Record<AccountKind, AnthropicClient>;
@@ -54,7 +68,13 @@ export function anthropicFromEnv(): AnthropicClients | null {
 function connect(apiKey: string): AnthropicClient {
   // No SDK retries: a reservation covers one call, and one that timed out may still be charged.
   const client = new Anthropic({ apiKey, maxRetries: 0, timeout: CALL_TIMEOUT_MS });
-  return { createMessage: (params) => client.messages.create(params) };
+  const { batches } = client.messages;
+  return {
+    createMessage: (params) => client.messages.create(params),
+    createBatch: (requests) => batches.create({ requests }),
+    batchEnded: async (id) => (await batches.retrieve(id)).processing_status === "ended",
+    batchResults: (id) => batches.results(id),
+  };
 }
 
 type Purpose = (typeof aiUsage.$inferInsert)["purpose"];
@@ -62,7 +82,8 @@ type Purpose = (typeof aiUsage.$inferInsert)["purpose"];
 export interface AiQuestion<T> {
   viewer: Pick<Viewer, "userId" | "kind">;
   purpose: Purpose;
-  jobListingId: string;
+  // Null for a question that isn't about one, such as reading a Resume.
+  jobListingId: string | null;
   // For a Demo Account's live Match: the keyed hash of the client's address.
   ipHash?: string;
   // The same for every Job Listing a User asks about, so Anthropic caches it.
@@ -70,6 +91,10 @@ export interface AiQuestion<T> {
   messages: { role: "user" | "assistant"; content: string }[];
   // The shape the answer must have.
   answer: z.ZodType<T>;
+  // Asked right away, ahead of the User opening the Job Listing: limited per day.
+  isRightAway?: boolean;
+  // The longest the answer may be. Defaults to MAX_OUTPUT_TOKENS.
+  maxOutputTokens?: number;
 }
 
 export type AiAnswer<T> = { ok: true; answer: T; text: string } | { ok: false; refusal: ScoreRefusal };
@@ -84,13 +109,40 @@ export interface Turn<T, R> {
 
 export interface AiGateway {
   ask<T>(question: AiQuestion<T>): Promise<AiAnswer<T>>;
-  // As ask, but a User has one turn at a time for a purpose and Job Listing, so two requests at
+  // As ask, but a User has one turn at a time for a purpose and Job Listing (if any), so two requests at
   // once don't both pay for one answer. The other is refused as in progress.
   askInTurn<T, R>(
     question: AiQuestion<T>,
     turn: Turn<T, R>,
   ): Promise<R | { ok: false; refusal: ScoreRefusal }>;
+  // Whether a question of this User's would be asked now.
+  standing(viewer: AiQuestion<unknown>["viewer"]): Promise<"ok" | "capped" | "paused">;
+  // How many more of this User's Job Listings may be scored right away today (RIGHT_AWAY_PER_DAY).
+  rightAwayLeftToday(userId: string): Promise<number>;
+
+  // Batches, at half the price: each question is reserved for, then they're sent together, and hours
+  // later their answers are read. Only for real Users.
+  reserveForBatch(question: AiQuestion<unknown>): Promise<BatchReservation>;
+  // Their cost is given back if Anthropic refuses them.
+  sendBatch(
+    questions: { id: string; usageId: string; question: AiQuestion<unknown> }[],
+  ): Promise<{ ok: true; anthropicId: string } | { ok: false; refusal: ScoreRefusal }>;
+  batchEnded(anthropicId: string): Promise<boolean>;
+  // Each answer in a batch that has ended, as it's recorded in the ledger. `usageIds` are by question id;
+  // an answer to any other is passed over.
+  batchAnswers<T>(
+    anthropicId: string,
+    usageIds: Map<string, string>,
+    answer: z.ZodType<T>,
+  ): AsyncGenerator<{ id: string; result: BatchAnswer<T> }>;
+  // Gives back what was reserved for questions that were never answered. Ones that may have been count
+  // as spent instead.
+  giveUp(usageIds: string[], options: { mayHaveRun: boolean }): Promise<void>;
 }
+
+type BatchReservation = { ok: true; usageId: string } | { ok: false; refusal: ScoreRefusal };
+export type BatchAnswer<T> =
+  { ok: true; answer: T; text: string } | { ok: false; reason: "failed" | "expired" };
 
 export interface AiGatewayDeps {
   db: Database;
@@ -105,7 +157,7 @@ export function createAiGateway({ db, clock, clients, logger }: AiGatewayDeps): 
   async function begin<T>(question: AiQuestion<T>, stillNeeded?: Turn<T, unknown>["stillNeeded"]) {
     if (!clients) return { ok: false as const, refusal: "paused" as const };
     const params = messageParams(question);
-    const reservation = await reserve(db, question, maxCost(params), clock.now(), stillNeeded);
+    const reservation = await reserve(db, question, maxCost(params), clock.now(), { stillNeeded });
     if (!reservation.ok) return reservation;
     return { ok: true as const, question, client: clients[question.viewer.kind], params, reservation };
   }
@@ -149,13 +201,7 @@ export function createAiGateway({ db, clock, clients, logger }: AiGatewayDeps): 
       return { ok: false, refusal: isOurAccount(err) ? "paused" : "failed" };
     }
 
-    await settle(db, reservation, {
-      actualCostMicroUsd: costOf(message.usage),
-      inputTokens: message.usage.input_tokens + (message.usage.cache_creation_input_tokens ?? 0),
-      cachedInputTokens: message.usage.cache_read_input_tokens ?? 0,
-      outputTokens: message.usage.output_tokens,
-      anthropicId: message.id,
-    });
+    await settle(db, reservation, usageOf(message));
     const parsed = parseAnswer(message, question.answer);
     if (!parsed) {
       logger.warn("ai_answer_unusable", { purpose: question.purpose, stopReason: message.stop_reason });
@@ -163,13 +209,95 @@ export function createAiGateway({ db, clock, clients, logger }: AiGatewayDeps): 
     }
     return { ok: true, ...parsed };
   }
-  return { ask, askInTurn };
+
+  async function standing({ userId, kind }: AiQuestion<unknown>["viewer"]) {
+    if (!clients) return "paused" as const;
+    const now = clock.now();
+    const over = async (limit: number, scope?: SQL) =>
+      (await spentThisMonth(db, now, scope)) + TYPICAL_RESERVATION_MICRO_USD > limit;
+    if (kind === "real" && (await over(await monthlyLimit(db, userId), eq(aiUsage.userId, userId)))) {
+      return "capped" as const;
+    }
+    return (await over(AI_LIMITS_MICRO_USD.wholeApp)) ? ("paused" as const) : ("ok" as const);
+  }
+
+  async function reserveForBatch(question: AiQuestion<unknown>): Promise<BatchReservation> {
+    if (!clients) return { ok: false, refusal: "paused" };
+    const cost = Math.ceil(maxCost(messageParams(question)) * BATCH_MULTIPLIER);
+    const reservation = await reserve(db, question, cost, clock.now(), { isBatch: true });
+    return reservation.ok ? { ok: true, usageId: reservation.id } : reservation;
+  }
+
+  async function giveUp(usageIds: string[], { mayHaveRun }: { mayHaveRun: boolean }) {
+    if (usageIds.length === 0) return;
+    await db
+      .update(aiUsage)
+      .set({ status: mayHaveRun ? "settled" : "released" })
+      .where(and(inArray(aiUsage.id, usageIds), eq(aiUsage.status, "reserved")));
+  }
+
+  async function sendBatch(questions: { id: string; usageId: string; question: AiQuestion<unknown> }[]) {
+    const usageIds = questions.map((q) => q.usageId);
+    try {
+      if (!clients) throw new Error("No Anthropic key");
+      const { id } = await clients.real.createBatch(
+        questions.map((q) => ({ custom_id: q.id, params: messageParams(q.question) })),
+      );
+      await db.update(aiUsage).set({ anthropicId: id }).where(inArray(aiUsage.id, usageIds));
+      return { ok: true as const, anthropicId: id };
+    } catch (err) {
+      const refused = err instanceof Anthropic.APIError && err.status !== undefined;
+      await giveUp(usageIds, { mayHaveRun: !refused });
+      logCallFailed(logger, err, "match");
+      return { ok: false as const, refusal: isOurAccount(err) ? ("paused" as const) : ("failed" as const) };
+    }
+  }
+
+  async function* batchAnswers<T>(anthropicId: string, usageIds: Map<string, string>, shape: z.ZodType<T>) {
+    for await (const { custom_id: id, result } of await clients!.real.batchResults(anthropicId)) {
+      const usageId = usageIds.get(id);
+      if (!usageId) continue;
+      if (result.type !== "succeeded") {
+        // Anthropic charges only for the ones that succeeded.
+        await giveUp([usageId], { mayHaveRun: false });
+        const failed = result.type === "errored";
+        if (failed) logger.warn("ai_batch_item_failed", { error: result.error.error.type });
+        yield {
+          id,
+          result: { ok: false as const, reason: failed ? ("failed" as const) : ("expired" as const) },
+        };
+        continue;
+      }
+      const { message } = result;
+      await settle(db, { id: usageId, inTurn: false }, { ...usageOf(message, BATCH_MULTIPLIER) });
+      const parsed = parseAnswer(message, shape);
+      if (!parsed) logger.warn("ai_answer_unusable", { purpose: "match", stopReason: message.stop_reason });
+      yield {
+        id,
+        result: parsed ? { ok: true as const, ...parsed } : { ok: false as const, reason: "failed" as const },
+      };
+    }
+  }
+
+  return {
+    ask,
+    askInTurn,
+    standing,
+    rightAwayLeftToday: async (userId) =>
+      Math.max(0, RIGHT_AWAY_PER_DAY - (await countRightAwayToday(db, userId, clock.now()))),
+    reserveForBatch,
+    sendBatch,
+    // Only asked about batches that were sent, so there's a key.
+    batchEnded: (anthropicId) => clients!.real.batchEnded(anthropicId),
+    batchAnswers,
+    giveUp,
+  };
 }
 
 function messageParams(q: AiQuestion<unknown>): Anthropic.MessageCreateParamsNonStreaming {
   return {
     model: MODEL,
-    max_tokens: MAX_OUTPUT_TOKENS,
+    max_tokens: q.maxOutputTokens ?? MAX_OUTPUT_TOKENS,
     // On by default for this model, at about four times the output cost.
     thinking: { type: "disabled" },
     system: [{ type: "text", text: q.instructions, cache_control: { type: "ephemeral" } }],
@@ -217,7 +345,7 @@ const promptMultiplier = (tokens: number) => (tokens > LONG_PROMPT_TOKENS ? LONG
 // more tokens than it can hold.
 function maxCost(params: Anthropic.MessageCreateParamsNonStreaming): number {
   const inputTokens = Buffer.byteLength(JSON.stringify(params));
-  const cost = inputTokens * PRICES.cacheWrite + MAX_OUTPUT_TOKENS * PRICES.output;
+  const cost = inputTokens * PRICES.cacheWrite + params.max_tokens * PRICES.output;
   return Math.ceil(cost * promptMultiplier(inputTokens));
 }
 
@@ -230,6 +358,17 @@ function costOf(usage: Anthropic.Usage): number {
     read * PRICES.cacheRead +
     usage.output_tokens * PRICES.output;
   return Math.ceil(cost * promptMultiplier(usage.input_tokens + written + read));
+}
+
+// What the ledger keeps of a call that ran.
+function usageOf({ id, usage }: Anthropic.Message, multiplier = 1): Usage {
+  return {
+    actualCostMicroUsd: Math.ceil(costOf(usage) * multiplier),
+    inputTokens: usage.input_tokens + (usage.cache_creation_input_tokens ?? 0),
+    cachedInputTokens: usage.cache_read_input_tokens ?? 0,
+    outputTokens: usage.output_tokens,
+    anthropicId: id,
+  };
 }
 
 // The ledger -----------------------------------------------------------------
@@ -252,7 +391,7 @@ async function reserve(
   q: AiQuestion<unknown>,
   maxCostMicroUsd: number,
   now: Date,
-  stillNeeded?: (tx: Tx) => Promise<boolean>,
+  { stillNeeded, isBatch = false }: { stillNeeded?: (tx: Tx) => Promise<boolean>; isBatch?: boolean } = {},
 ): Promise<Reservation | { ok: false; refusal: ScoreRefusal }> {
   const { userId, kind } = q.viewer;
   return db.transaction(async (tx) => {
@@ -280,6 +419,9 @@ async function reserve(
       return refuse("capped");
     }
     if (await over(AI_LIMITS_MICRO_USD.wholeApp)) return refuse("paused");
+    if (q.isRightAway && (await countRightAwayToday(tx, userId, now)) >= RIGHT_AWAY_PER_DAY) {
+      return refuse("capped");
+    }
 
     const [row] = await tx
       .insert(aiUsage)
@@ -290,6 +432,8 @@ async function reserve(
         purpose: q.purpose,
         jobListingId: q.jobListingId,
         model: MODEL,
+        isBatch,
+        isRightAway: q.isRightAway ?? false,
         reservedCostMicroUsd: maxCostMicroUsd,
         status: "reserved",
       })
@@ -313,9 +457,11 @@ async function turnRunning(tx: Tx, q: AiQuestion<unknown>, now: Date): Promise<b
     .where(
       and(
         eq(aiUsage.userId, q.viewer.userId),
-        eq(aiUsage.jobListingId, q.jobListingId),
+        q.jobListingId ? eq(aiUsage.jobListingId, q.jobListingId) : isNull(aiUsage.jobListingId),
         eq(aiUsage.purpose, q.purpose),
         eq(aiUsage.status, "reserved"),
+        // One waiting in a batch is hours away.
+        eq(aiUsage.isBatch, false),
         gt(aiUsage.at, new Date(now.getTime() - TURN_MS)),
       ),
     )
@@ -331,15 +477,13 @@ async function endTurn(db: Database, reservation: Reservation) {
     .where(and(eq(aiUsage.id, reservation.id), eq(aiUsage.status, "reserved")));
 }
 
+type Usage = Pick<
+  typeof aiUsage.$inferInsert,
+  "actualCostMicroUsd" | "inputTokens" | "cachedInputTokens" | "outputTokens" | "anthropicId"
+>;
+
 // The call ran: what it cost replaces what was reserved.
-async function settle(
-  db: Database,
-  reservation: Reservation,
-  actual: Pick<
-    typeof aiUsage.$inferInsert,
-    "actualCostMicroUsd" | "inputTokens" | "cachedInputTokens" | "outputTokens" | "anthropicId"
-  >,
-) {
+async function settle(db: Database, reservation: Pick<Reservation, "id" | "inTurn">, actual: Usage) {
   await db
     .update(aiUsage)
     .set({ ...(reservation.inTurn ? {} : { status: "settled" as const }), ...actual })
@@ -399,6 +543,13 @@ async function countAddressToday(db: Database | Tx, ipHash: string, now: Date): 
       and(eq(demoIpCounts.ipHash, ipHash), eq(demoIpCounts.use, "live_match"), gt(demoIpCounts.at, dayAgo)),
     );
   return row!.n;
+}
+
+// Counted as they're reserved, so ones running at once can't pass the limit.
+async function countRightAwayToday(tx: Database | Tx, userId: string, now: Date): Promise<number> {
+  const dayAgo = new Date(now.getTime() - DAY_MS);
+  const isCounted = and(eq(aiUsage.isRightAway, true), ne(aiUsage.status, "released"));
+  return tx.$count(aiUsage, and(eq(aiUsage.userId, userId), isCounted, gt(aiUsage.at, dayAgo)));
 }
 
 // Live Matches this Demo Account can still run. Reserved and settled calls count;

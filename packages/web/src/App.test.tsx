@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -134,5 +134,24 @@ describe("a User", () => {
 
     expect(await screen.findByRole("button", { name: /Try the demo/ })).toBeTruthy();
     expect(api.writes).toContainEqual({ method: "POST", path: "/api/sign-out", body: undefined });
+  });
+
+  it("deletes their account from Settings once they confirm, and is back on the landing page", async () => {
+    const api = createFakeApi({ jobs: [], viewerKind: "real", profile: sampleProfile() });
+    const isDeleted = () => api.writes.some((w) => w.method === "DELETE" && w.path === "/api/account");
+    renderApp("/settings");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Delete account" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete your account?" });
+    expect(dialog.textContent).toContain("You can't undo it");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(isDeleted()).toBe(false);
+
+    await userEvent.click(screen.getByRole("button", { name: "Delete account" }));
+    const again = await screen.findByRole("dialog", { name: "Delete your account?" });
+    await userEvent.click(within(again).getByRole("button", { name: "Delete account" }));
+
+    expect(await screen.findByRole("button", { name: /Try the demo/ })).toBeTruthy();
+    expect(isDeleted()).toBe(true);
   });
 });
