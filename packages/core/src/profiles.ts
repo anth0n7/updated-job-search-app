@@ -1,7 +1,7 @@
 import type { FactKind, ParsedFact, Preferences, Profile, SetupProfile } from "@ardua/shared";
 import { factKinds, PROFILE_ENTRY_LIMITS } from "@ardua/shared";
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
-import type { Database } from "./db/client.ts";
+import type { Database, Tx } from "./db/client.ts";
 import {
   certifications,
   educationEntries,
@@ -18,8 +18,6 @@ import type { Viewer } from "./viewer.ts";
 // The Profile: one profiles row of preferences per User, and a table per kind of fact.
 // Every function here takes the Viewer and touches only that account's rows: a fact id that
 // belongs to another account reads as not found.
-
-type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

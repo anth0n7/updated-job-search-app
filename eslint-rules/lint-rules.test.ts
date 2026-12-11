@@ -77,6 +77,35 @@ describe("text people see uses GLOSSARY.md words", () => {
   });
 });
 
+describe("the transaction type is imported, not copied", () => {
+  const copied = 'Parameters<Parameters<Database["transaction"]>[0]>[0];';
+  const imported = 'import type { Database } from "./db/client.ts";';
+
+  it.each([
+    ["under another name", `${imported}\nexport type Transaction = ${copied}`],
+    ["in a parameter", `${imported}\nexport const f = (tx: ${copied.slice(0, -1)}) => tx;`],
+    ["called Tx, however it is made", `${imported}\nexport type Tx = Pick<Database, "select">;`],
+    ["made as an interface", "export interface Tx { id: string }"],
+  ])("refuses a copy: %s", async (_how, code) => {
+    expect(await errors("packages/core/src/new.ts", code)).toEqual([
+      expect.stringMatching(/^no-restricted-syntax: Import Tx from/),
+    ]);
+  });
+
+  it.each([
+    [
+      "packages/core/src/new.ts",
+      'import type { Tx } from "./db/client.ts";\nexport const f = (tx: Tx) => tx;',
+    ],
+    [
+      "packages/core/src/db/client.ts",
+      `type Database = { transaction: (f: (tx: string) => void) => void };\nexport type Tx = ${copied}`,
+    ],
+  ])("allows %s: %s", async (file, code) => {
+    expect(await errors(file, code)).toEqual([]);
+  });
+});
+
 describe("each package declares the packages it imports", () => {
   it.each([
     ["packages/core/src/new.ts", 'import { Router } from "express";'],

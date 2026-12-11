@@ -7,7 +7,7 @@ import type {
 } from "@ardua/shared";
 import { and, asc, count, desc, eq, sql, type SQL } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
-import type { Database } from "./db/client.ts";
+import type { Database, Tx } from "./db/client.ts";
 import { applicationNotes, applications, matches, resumes, stageChanges, users } from "./db/schema.ts";
 import { countHandAdded, deleteIfHandAdded, insertHandAddedJobListing } from "./hand-added-job-listings.ts";
 import type { Viewer } from "./viewer.ts";
@@ -16,8 +16,6 @@ import { viewerJobListings } from "./viewer-job-listings.ts";
 // Applications: one per User and Job Listing, moved through Stages, with dated notes.
 // Every function here takes the Viewer and touches only that account's rows: an id that
 // belongs to another account reads as not found.
-
-type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

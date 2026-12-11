@@ -1,9 +1,7 @@
 import type { HandAddedJobListingInput } from "@ardua/shared";
 import { and, count, eq } from "drizzle-orm";
-import type { Database } from "./db/client.ts";
+import type { Tx } from "./db/client.ts";
 import { jobListings } from "./db/schema.ts";
-
-type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 // Writes hand-added Job Listings: the only Job Listings an account's own request may
 // write, since only their owner can see them. Reads go through viewerJobListings.
