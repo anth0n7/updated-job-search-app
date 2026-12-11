@@ -14,6 +14,7 @@ import { postedAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { CompanyLogo } from "./CompanyLogo";
 import { SignalLabel } from "./SignalLabel";
+import { SourceCredit } from "./SourceCredit";
 import { Button } from "./ui/button";
 
 export const WORK_MODES = { remote: "Remote", hybrid: "Hybrid", on_site: "On-site" } as const;
@@ -75,7 +76,7 @@ export function SourceNote({ source, now }: { source: JobCardData["source"]; now
         <a
           href={source.url}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener"
           className="underline decoration-dotted underline-offset-2 hover:text-foreground"
           // Inside a card, which opens the panel on click and on Enter or Space.
           onClick={(e) => e.stopPropagation()}
@@ -166,8 +167,9 @@ export function JobCard({
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-muted-foreground">
           {place ? (
             <span className="inline-flex items-center gap-1.5">
-              <MapPin className="size-3.5" />
-              {place}
+              <MapPin className="size-3.5 shrink-0" />
+              {/* A federal Job Listing can have dozens of places. */}
+              <span className="line-clamp-2">{place}</span>
             </span>
           ) : null}
           {job.salaryText ? (
@@ -187,6 +189,9 @@ export function JobCard({
             </span>
           ) : null}
           <SourceNote source={job.source} now={now} />
+          {job.credits.map((credit) => (
+            <SourceCredit key={credit.url} credit={credit} />
+          ))}
           <WarningTags warnings={warningsOf(job)} />
         </div>
 

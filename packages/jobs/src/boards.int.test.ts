@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
-import { createLogger } from "@ardua/core";
+import { addRemoteSources, createLogger } from "@ardua/core";
 import {
   fetchRuns,
   fetchRunSources,
   jobListings,
   jobListingSources,
+  remoteSources,
   watchedCompanies,
 } from "@ardua/core/schema";
 import {
@@ -15,6 +16,7 @@ import {
   createUserWithSession,
   greenhouseJob,
   leverJob,
+  remotiveJob,
   type FakeClock,
   type FakeJobSources,
   type TestDatabase,
@@ -44,7 +46,8 @@ afterAll(async () => {
   await testDb.destroy();
 });
 beforeEach(async () => {
-  for (const table of [jobListings, watchedCompanies, fetchRuns]) await testDb.db.delete(table);
+  for (const table of [jobListings, watchedCompanies, remoteSources, fetchRuns])
+    await testDb.db.delete(table);
   clock = createFakeClock(new Date("2026-12-01T12:17:00Z"));
   sources = createFakeJobSources();
   waits = [];
@@ -365,6 +368,50 @@ describe("one job on two Job Sources", () => {
     await run();
 
     expect(await listings()).toHaveLength(2);
+  });
+});
+
+describe("one job on a company's board and on Remotive", () => {
+  const job = greenhouseJob(1, { title: "Data Engineer", location: { name: "Remote - US" } });
+  const copy = remotiveJob(1, { title: "Data engineer", company_name: "ACME, Inc.", description: "Copied." });
+  const other = remotiveJob(2, { title: "Data engineer", company_name: "Borealis" });
+
+  beforeEach(async () => {
+    await addRemoteSources(testDb.db);
+    sources.answer("remoteok", { json: [{ legal: "Link back." }] });
+    sources.answer("remotive", { json: { jobs: [] } });
+  });
+  const feedLists = (...jobs: unknown[]) => sources.answer("remotive", { json: { jobs } });
+
+  it.each(["the company's board", "Remotive"])("is one Job Listing, first found on %s", async (first) => {
+    if (first === "Remotive") feedLists(copy, other);
+    else await watch("greenhouse", "acme", [job]);
+    await run();
+    if (first === "Remotive") await watch("greenhouse", "acme", [job]);
+    else feedLists(copy, other);
+    await run();
+    await run();
+
+    const saved = await listings();
+    expect(saved.map((l) => l.companyName).sort()).toEqual(["Acme", "Borealis"]);
+    // The company's own wording, whichever was first.
+    const shared = saved.find((l) => l.companyName === "Acme")!;
+    expect(shared).toMatchObject({ title: "Data Engineer", closedAt: null });
+    expect(shared.description).not.toBe("Copied.");
+    const providers = (await found()).filter((s) => s.jobListingId === shared.id).map((s) => s.provider);
+    expect(providers.sort()).toEqual(["greenhouse", "remotive"]);
+  });
+
+  it("takes Remotive's wording once the company's board drops it", async () => {
+    await watch("greenhouse", "acme", [job]);
+    feedLists(copy);
+    await run();
+    lists("greenhouse", "acme", []);
+    for (let i = 0; i < 3; i++) await run();
+
+    expect(await listings()).toMatchObject([
+      { companyName: "ACME, Inc.", description: "Copied.", closedAt: null },
+    ]);
   });
 });
 

@@ -23,6 +23,8 @@ export interface SourceListing {
   // Listings on one board that share this are one job listed once per city, kept as one Job Listing.
   groupId?: string | null;
   title: string;
+  // Whose it is, from a Job Source that lists many companies' Job Listings.
+  companyName?: string;
   // The Job Source's own words for where it is, and what the location parser made of them.
   locationText: string | null;
   location: ParsedLocation;
@@ -30,6 +32,8 @@ export interface SourceListing {
   description: string | null;
   salaryText: string | null;
   postedAt: Date;
+  // When it says it closes, for a Job Source that does.
+  closesAt?: Date;
 }
 
 export class JobSourceError extends Error {

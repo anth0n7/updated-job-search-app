@@ -1,4 +1,4 @@
-import { hasFullDescription, providerNames } from "@ardua/shared";
+import { hasFullDescription, needsCredit, providerNames } from "@ardua/shared";
 import type { JobCard, JobDetails, JobListingTab, JobListingsResponse, SearchCriteria } from "@ardua/shared";
 import { and, asc, desc, eq, gte, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
@@ -106,6 +106,9 @@ export async function listJobsFeed(
       ...card,
       postedAt: postedAt.toISOString(),
       source: sourceOf({ kind, arrivedAt }, sources.get(card.id)),
+      credits: (sources.get(card.id) ?? []).flatMap(({ provider, url }) =>
+        needsCredit(provider) ? { provider, url } : [],
+      ),
       match: match ? matchOnCard(match) : null,
     })),
     counts: { "for-you": counts!.forYou, new: counts!.new, "not-for-you": counts!.notForYou },
@@ -116,7 +119,10 @@ type JobSourceOf = Pick<typeof jobListingSources.$inferSelect, "provider" | "url
 
 // Every Job Source each of these Job Listings was found on, by Job Listing id. Ones it's still on
 // come first, and of those the company's own.
-async function sourcesOf(db: Database, jobListingIds: string[]): Promise<Map<string, JobSourceOf[]>> {
+export async function sourcesOf(
+  db: Pick<Database, "select">,
+  jobListingIds: string[],
+): Promise<Map<string, JobSourceOf[]>> {
   const found = new Map<string, JobSourceOf[]>();
   if (jobListingIds.length === 0) return found;
   const rows = await db
@@ -152,10 +158,26 @@ function sourceOf(
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// The job details panel: one Job Listing the viewer may see, with their Match explained.
+// When a Job Listing's wording changed after an Application's copy of it was taken; null if it hasn't.
+export function changedSince(frozenAt: Date | null, wordingChangedAt: Date | null): string | null {
+  return frozenAt && wordingChangedAt && wordingChangedAt > frozenAt ? wordingChangedAt.toISOString() : null;
+}
+
+// The job details panel: one Job Listing the viewer may see, with their Match explained. Both are
+// the Application's own copies once it's frozen.
 // Null when the id isn't a Job Listing this viewer may see. A hidden one still opens, to undo it
 // or from its Application.
 export async function getJobDetails(db: Database, viewer: Viewer, id: string): Promise<JobDetails | null> {
+  return (await getJobToScore(db, viewer, id))?.job ?? null;
+}
+
+// The same, and whether it's ready to be scored: it has no Match or one that's out of date, and
+// nothing stands in the way.
+export async function getJobToScore(
+  db: Database,
+  viewer: Viewer,
+  id: string,
+): Promise<{ job: JobDetails; ready: boolean } | null> {
   if (!UUID.test(id)) return null;
   const listings = viewerJobListings(db, viewer, { includeHidden: true, closedToo: true });
   const [row] = await db
@@ -173,8 +195,13 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
       postedAt: listings.postedAt,
       arrivedAt: listings.arrivedAt,
       kind: listings.kind,
+      closedAt: listings.closedAt,
+      wordingChangedAt: listings.wordingChangedAt,
       hiddenBy: listings.hiddenBy,
-      match: matchTabFields,
+      match: { ...matchTabFields, needsRescoring: matches.needsRescoring },
+      frozenAt: applications.frozenAt,
+      frozenJobListing: applications.frozenJobListing,
+      frozenMatch: applications.frozenMatch,
       applicationId: applications.id,
       applicationStage: applications.stage,
     })
@@ -188,15 +215,30 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
   if (!row) return null;
 
   const sources = (await sourcesOf(db, [id])).get(row.id) ?? [];
-  const { match, postedAt, arrivedAt, kind, ...listing } = row;
+  const { postedAt, arrivedAt, kind, closedAt, wordingChangedAt, ...rest } = row;
+  const { match: currentMatch, frozenAt, frozenJobListing, frozenMatch, ...current } = rest;
+  const { url: frozenUrl = null, ...kept } = frozenJobListing ?? {};
+  const listing = { ...current, ...kept };
+  const match = frozenMatch ?? currentMatch;
+  // A frozen Match stays as it is, so it's never out of date.
+  const outOfDate = !frozenMatch && !!currentMatch?.needsRescoring;
+  const toScore = !match || outOfDate ? await whyUnscored(db, viewer, { ...listing, kind }) : null;
   return {
-    ...listing,
-    source: sourceOf({ kind, arrivedAt }, sources),
-    handAdded: kind === "hand_added",
-    sources: sources.map((s) => ({ ...s, lastSeenAt: s.lastSeenAt.toISOString() })),
-    postedAt: postedAt.toISOString(),
-    match: match ? explainMatch(match) : null,
-    unscored: match ? null : await whyUnscored(db, viewer, row),
+    job: {
+      ...listing,
+      // Text a kept Match was made from stays as it is.
+      descriptionPasted: listing.descriptionPasted && !frozenMatch,
+      closedAt: closedAt?.toISOString() ?? null,
+      listingChangedAt: changedSince(frozenAt, wordingChangedAt),
+      originalUrl: frozenUrl ?? sources[0]?.url ?? null,
+      source: sourceOf({ kind, arrivedAt }, sources),
+      handAdded: kind === "hand_added",
+      sources: sources.map((s) => ({ ...s, lastSeenAt: s.lastSeenAt.toISOString() })),
+      postedAt: postedAt.toISOString(),
+      match: match ? explainMatch(match, { outOfDate }) : null,
+      unscored: match ? null : toScore,
+    },
+    ready: toScore?.reason === "ready",
   };
 }
 

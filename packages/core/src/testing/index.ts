@@ -9,6 +9,9 @@ export {
   greenhouseJob,
   leverJob,
   ashbyJob,
+  remoteokJob,
+  remotiveJob,
   type BoardReply,
   type FakeJobSources,
 } from "./job-sources.ts";
+export { createFakeUsaJobs, usaJob, usaJobsResults, type FakeUsaJobs } from "./usajobs.ts";

@@ -9,6 +9,7 @@ import {
 } from "@ardua/core/testing";
 import {
   aiUsage,
+  applications,
   demoIpCounts,
   jobListings,
   matches,
@@ -936,6 +937,8 @@ describe("Score this job in the demo", () => {
 
   it("refuses sample and hand-added Job Listings", async () => {
     const { cookie, userId } = await newDemo();
+    // Applications keep their own copies of Matches.
+    await testDb.db.delete(applications).where(eq(applications.userId, userId));
     await testDb.db.delete(matches).where(eq(matches.userId, userId));
     const [sample] = await testDb.db
       .select()

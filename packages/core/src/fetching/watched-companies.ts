@@ -1,10 +1,10 @@
-import type { Provider } from "@ardua/shared";
+import type { BoardProvider } from "@ardua/shared";
 import type { Database } from "../db/client.ts";
 import { watchedCompanies } from "../db/schema.ts";
 
 // The Watched Companies the app starts with. Every fetch adds any that aren't there yet, and leaves
 // alone any that are, inactive ones included.
-const SEED: [provider: Provider, board: string, companyName: string, companyDomain: string][] = [
+const SEED: [provider: BoardProvider, board: string, companyName: string, companyDomain: string][] = [
   // Remote-friendly software.
   ["greenhouse", "gitlab", "GitLab", "gitlab.com"],
   ["greenhouse", "cloudflare", "Cloudflare", "cloudflare.com"],

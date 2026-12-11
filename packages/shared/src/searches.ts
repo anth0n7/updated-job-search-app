@@ -54,6 +54,8 @@ export const savedSearch = searchCriteria.extend({
   name: z.string(),
   // Job Listings that fit and arrived since the viewer last opened it.
   newCount: z.number(),
+  // USAJobs had more for it than the newest 500, which are all the app fetches.
+  usaJobsNewestOnly: z.boolean(),
 });
 export type SavedSearch = z.infer<typeof savedSearch>;
 

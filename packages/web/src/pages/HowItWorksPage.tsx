@@ -1,6 +1,13 @@
-import { MAX_BOARD_LISTINGS, providerNames, type HowItWorksResponse } from "@ardua/shared";
+import {
+  MAX_BOARD_LISTINGS,
+  needsCredit,
+  providerNames,
+  remoteProviders,
+  remoteProviderSites,
+  type HowItWorksResponse,
+} from "@ardua/shared";
 import { AlertTriangle, ArrowUpRight, RotateCw } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { EmptyState, Page } from "@/components/Page";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useHowItWorks } from "@/lib/api";
@@ -11,7 +18,7 @@ const CODE_URL = "https://github.com/anth0n7/updated-job-search-app";
 const RUNS_URL = `${CODE_URL}/actions/workflows/fetch.yml`;
 
 const PIPELINE = [
-  "Fetch Watched Companies' Job Listings (every 6 hours)",
+  "Fetch Job Listings from every Job Source (every 6 hours)",
   "Keep US and remote ones; close those that are gone",
   "Set aside what a Profile rules out (code)",
   "Compare requirements (Claude Haiku)",
@@ -63,6 +70,18 @@ export function HowItWorksPage() {
         <OutsideLink href={RUNS_URL}>Fetch runs on GitHub Actions</OutsideLink>
       </div>
       <p className="mt-4 text-xs text-muted-foreground">
+        Remote Job Listings from{" "}
+        {remoteProviders.map((provider, i) => (
+          <Fragment key={provider}>
+            {i > 0 ? " and " : null}
+            <a className="underline underline-offset-2" href={remoteProviderSites[provider]}>
+              {providerNames[provider]}
+            </a>
+          </Fragment>
+        ))}
+        , credited as their terms ask.
+      </p>
+      <p className="mt-2 text-xs text-muted-foreground">
         Place names come from{" "}
         <a className="underline underline-offset-2" href="https://www.geonames.org/">
           GeoNames
@@ -133,6 +152,12 @@ function Tile({
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+// What a Job Source's Job Listings are found by.
+function reach({ provider, companies }: HowItWorksResponse["sources"][number]): string {
+  if (provider === "usajobs") return "from Saved Searches";
+  return needsCredit(provider) ? "remote work" : plural(companies, "company", "companies");
+}
+
 function Sources({ sources, cutOff }: { sources: HowItWorksResponse["sources"]; cutOff: string[] }) {
   return (
     <>
@@ -152,9 +177,7 @@ function Sources({ sources, cutOff }: { sources: HowItWorksResponse["sources"]; 
               <tr key={s.provider} className="border-b border-border/60 last:border-0">
                 <td className="px-4 py-2.5">
                   <span className="font-medium">{providerNames[s.provider]}</span>{" "}
-                  <span className="text-muted-foreground">
-                    · {plural(s.companies, "company", "companies")}
-                  </span>
+                  <span className="text-muted-foreground">· {reach(s)}</span>
                 </td>
                 <td className="px-4 py-2.5 text-right tabular-nums">{s.active.toLocaleString("en-US")}</td>
                 <td className="px-4 py-2.5 text-right text-muted-foreground tabular-nums">
@@ -168,7 +191,11 @@ function Sources({ sources, cutOff }: { sources: HowItWorksResponse["sources"]; 
                     )}
                   >
                     <span className="size-1.5 rounded-full bg-current" />
-                    {s.failedBoards > 0 ? plural(s.failedBoards, "board failed", "boards failed") : "OK"}
+                    {s.failedBoards > 0 && s.provider === "usajobs"
+                      ? "Failed"
+                      : s.failedBoards > 0
+                        ? plural(s.failedBoards, "board failed", "boards failed")
+                        : "OK"}
                   </span>
                 </td>
               </tr>

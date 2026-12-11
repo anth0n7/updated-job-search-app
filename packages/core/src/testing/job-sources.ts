@@ -17,9 +17,10 @@ export interface FakeJobSources {
   answer(board: string, ...replies: BoardReply[]): void;
 }
 
-const BOARD_IN_URL = /\/(?:boards|v0\/postings|job-board)\/([^/?]+)/;
+const BOARD_IN_URL = /\/(?:boards|v0\/postings|job-board)\/([^/?]+)|\/(remotive|remoteok)\.com\//;
 
-// Stands in for Greenhouse, Lever and Ashby. A board with no answer set is "not found".
+// Stands in for Greenhouse, Lever and Ashby, and for Remotive and RemoteOK, whose boards are "remotive"
+// and "remoteok". A board with no answer set is "not found".
 export function createFakeJobSources(): FakeJobSources {
   const answers = new Map<string, BoardReply[]>();
   let now = 0;
@@ -28,7 +29,8 @@ export function createFakeJobSources(): FakeJobSources {
     mostAtOnce: 0,
     answer: (board, ...replies) => void answers.set(board, replies),
     async fetcher(url, { headers }) {
-      const board = BOARD_IN_URL.exec(url)![1]!;
+      const [, companyBoard, feed] = BOARD_IN_URL.exec(url)!;
+      const board = (companyBoard ?? feed)!;
       fake.requests.push({ board, headers });
       fake.mostAtOnce = Math.max(fake.mostAtOnce, ++now);
       await new Promise((resolve) => setTimeout(resolve, 1));
@@ -78,6 +80,21 @@ export function leverJob(id: string, overrides: Record<string, unknown> = {}) {
   };
 }
 
+// One job as Remotive's API gives it.
+export function remotiveJob(id: number, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    url: `https://remotive.com/remote-jobs/software-development/remote-engineer-${id}`,
+    title: `Remote Engineer ${id}`,
+    company_name: "Larkspur",
+    publication_date: "2026-12-08T09:00:00",
+    candidate_required_location: "USA",
+    salary: "",
+    description: "<p>Build things.</p>",
+    ...overrides,
+  };
+}
+
 // One job as Ashby's Job Postings API gives it.
 export function ashbyJob(id: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -89,6 +106,22 @@ export function ashbyJob(id: string, overrides: Record<string, unknown> = {}) {
     location: "Austin, TX",
     secondaryLocations: [],
     descriptionHtml: "<p>Build things.</p>",
+    ...overrides,
+  };
+}
+
+// One job as RemoteOK's API gives it.
+export function remoteokJob(id: number, overrides: Record<string, unknown> = {}) {
+  return {
+    id: String(id),
+    url: `https://remoteOK.com/remote-jobs/remote-engineer-${id}`,
+    position: `Remote Engineer ${id}`,
+    company: "Larkspur",
+    date: "2026-12-10T09:00:00+00:00",
+    location: "US Only",
+    salary_min: 0,
+    salary_max: 0,
+    description: "<p>Build things.</p>",
     ...overrides,
   };
 }

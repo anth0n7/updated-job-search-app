@@ -105,6 +105,8 @@ export function viewerJobListings(
       descriptionPasted: descriptionPasted.as("description_pasted"),
       postedAt: postedAt.as("posted_at"),
       arrivedAt: arrivedAt.as("arrived_at"),
+      closedAt: jobListings.closedAt,
+      wordingChangedAt: jobListings.wordingChangedAt,
       hiddenBy: hiddenBy.as("hidden_by"),
     })
     .from(jobListings)

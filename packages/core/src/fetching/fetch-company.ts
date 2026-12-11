@@ -1,15 +1,23 @@
-import type { Provider } from "@ardua/shared";
+import type { BoardProvider, RemoteProvider } from "@ardua/shared";
 import type { Clock } from "../clock.ts";
 import type { Database } from "../db/client.ts";
 import { ashby } from "./ashby.ts";
 import { recordNotFound } from "./dead-boards.ts";
 import { greenhouse } from "./greenhouse.ts";
+import { remoteok } from "./remoteok.ts";
+import { remotive } from "./remotive.ts";
 import { JobSourceError, type JobSource } from "./job-source.ts";
 import { lever } from "./lever.ts";
 import { saveBoard, type BoardCounts, type WatchedCompany } from "./save-board.ts";
 import type { SourceClient } from "./source-client.ts";
 
-const JOB_SOURCES: Record<Provider, JobSource> = { greenhouse, lever, ashby };
+export const JOB_SOURCES: Record<BoardProvider | RemoteProvider, JobSource> = {
+  greenhouse,
+  lever,
+  ashby,
+  remotive,
+  remoteok,
+};
 
 export type CompanyFetch = BoardCounts & {
   outcome: "fetched" | "not_modified" | "failed";

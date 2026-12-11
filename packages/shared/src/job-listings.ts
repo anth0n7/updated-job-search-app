@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { providers } from "./fetching.ts";
+import { providers, remoteProviders } from "./fetching.ts";
 import { matchLabels, requirementKinds, verdicts } from "./matches.ts";
 
 export const jobListingTabs = ["for-you", "new", "not-for-you"] as const;
@@ -11,7 +11,12 @@ export const workModes = ["remote", "hybrid", "on_site"] as const;
 export const stages = ["saved", "applied", "interviewing", "offer", "rejected", "withdrawn"] as const;
 export type Stage = (typeof stages)[number];
 
-export const warningTags = ["Check location", "Check this", "Scored before your Profile changed"] as const;
+export const warningTags = [
+  "Check location",
+  "Check this",
+  "Scored before your Profile changed",
+  "From a Resume you deleted",
+] as const;
 export type WarningTag = (typeof warningTags)[number];
 
 // One job card in the Jobs feed.
@@ -35,6 +40,8 @@ export const jobCard = z.object({
       url: z.string().nullable(),
     })
     .nullable(),
+  // The Job Sources whose terms ask for credit, with its page on each.
+  credits: z.array(z.object({ provider: z.enum(remoteProviders), url: z.string() })),
   // Null for a search result without a Match yet. Without a search, every card has one.
   match: z
     .object({
@@ -99,7 +106,7 @@ export const hiddenBys = ["job_listing", "company"] as const;
 export type HiddenBy = (typeof hiddenBys)[number];
 
 // The job details panel: a Job Listing and, when it has one, the viewer's Match explained.
-export const jobDetails = jobCard.omit({ match: true }).extend({
+export const jobDetails = jobCard.omit({ match: true, credits: true }).extend({
   description: z.string().nullable(),
   // The description is one the viewer pasted, which they may replace.
   descriptionPasted: z.boolean(),
@@ -109,12 +116,20 @@ export const jobDetails = jobCard.omit({ match: true }).extend({
   handAdded: z.boolean(),
   // Where it was found, when it was fetched: its page there, and when it was last listed.
   sources: z.array(z.object({ provider: z.enum(providers), url: z.string(), lastSeenAt: z.iso.datetime() })),
+  // The original's page, when it was fetched: the one applied to, for an Application past Saved.
+  originalUrl: z.string().nullable(),
+  // When it closed: shown as "No longer listed".
+  closedAt: z.iso.datetime().nullable(),
+  // When the wording changed, after the viewer's Application froze the copy shown here.
+  listingChangedAt: z.iso.datetime().nullable(),
   // The viewer's Application for this Job Listing, if they saved it.
   applicationId: z.string().nullable(),
   match: z
     .object({
       label: z.enum(matchLabels),
       isLoose: z.boolean(),
+      // Something it was judged from has changed. Scoring it again replaces it.
+      outOfDate: z.boolean(),
       summary: z.string(),
       warnings: z.array(z.enum(warningTags)),
       conflictQuote: z.string().nullable(),

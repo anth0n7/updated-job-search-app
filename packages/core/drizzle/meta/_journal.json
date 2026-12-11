@@ -89,8 +89,36 @@
     {
       "idx": 12,
       "version": "7",
-      "when": 1796984553751,
-      "tag": "0012_board_cut_off",
+      "when": 1796984390629,
+      "tag": "0012_usajobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797005314502,
+      "tag": "0013_resume_management",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797005525869,
+      "tag": "0014_frozen_applications",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797005812121,
+      "tag": "0015_remote_sources",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797006182988,
+      "tag": "0016_board_cut_off",
       "breakpoints": true
     }
   ]

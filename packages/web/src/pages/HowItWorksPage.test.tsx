@@ -66,6 +66,20 @@ describe("How it works", () => {
     expect(screen.getByText(/only the newest 2,000/i).textContent).toContain("Acme, Bolt");
   });
 
+  it("credits Remotive and Remote OK, as their terms require", async () => {
+    open("/how-it-works", { viewerKind: null });
+
+    const credit = await screen.findByText(/credited as their terms ask/);
+    for (const [name, href] of [
+      ["Remotive", "https://remotive.com/"],
+      ["Remote OK", "https://remoteok.com/"],
+    ]) {
+      const link = within(credit).getByRole("link", { name });
+      expect(link).toHaveProperty("href", href);
+      expect(link.getAttribute("rel")).toBeNull();
+    }
+  });
+
   it("works before anything has been fetched", async () => {
     open("/how-it-works", { viewerKind: null });
 
@@ -126,5 +140,29 @@ describe("a fetched Job Listing", () => {
       expect.stringContaining("From Greenhouse, last checked 3h ago"),
     );
     expect(panel).toHaveProperty("textContent", expect.stringContaining("Check location"));
+  });
+
+  // Their terms: a link to its page there, by name, that isn't "nofollow".
+  it("credits Remotive and Remote OK on its card and in its details", async () => {
+    const credits = [
+      { provider: "remotive" as const, url: "https://remotive.com/remote-jobs/1" },
+      { provider: "remoteok" as const, url: "https://remoteok.com/remote-jobs/1" },
+    ];
+    const sources = credits.map((credit) => ({ ...credit, lastSeenAt: hoursAgo(3) }));
+    open("/jobs?job=a", {}, [{ card: jobCard("a", "Engineer", { credits }), sources }]);
+
+    const card = await screen.findByRole("button", { name: "Engineer at Engineer Co" });
+    const panel = await screen.findByRole("complementary", { name: "Job details" });
+    await within(panel).findByText("Engineer");
+    for (const place of [card, panel]) {
+      for (const [name, href] of [
+        ["Remotive", "https://remotive.com/remote-jobs/1"],
+        ["Remote OK", "https://remoteok.com/remote-jobs/1"],
+      ]) {
+        const link = within(place).getByRole("link", { name });
+        expect(link).toHaveProperty("href", href);
+        expect(link.getAttribute("rel")).toBe("noopener");
+      }
+    }
   });
 });

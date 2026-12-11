@@ -16,6 +16,7 @@ import type {
   JobListingsResponse,
   ParseResumeResponse,
   Profile,
+  ProfileChange,
   Resume,
   SavedSearch,
   SavedSearchesResponse,
@@ -35,8 +36,14 @@ export interface FakeJob {
   unscored?: JobDetails["unscored"];
   // What hides it.
   hiddenBy?: JobDetails["hiddenBy"];
+  // Its Match is out of date until it's scored.
+  outOfDate?: boolean;
   // The description the viewer pasted.
   pasted?: string;
+  originalUrl?: string;
+  // When it closed, and when its wording changed after an Application froze it.
+  closedAt?: string;
+  listingChangedAt?: string;
 }
 
 export interface FakeApplication {
@@ -68,6 +75,7 @@ export function jobCard(id: string, title: string, overrides: Partial<JobCard> =
     checkLocation: false,
     postedAt: "2026-12-01T00:00:00.000Z",
     source: null,
+    credits: [],
     match: { label: "good", warnings: [], conflictQuote: null },
     applicationStage: null,
     ...overrides,
@@ -142,6 +150,7 @@ export function fakeResume(overrides: Partial<Resume> = {}): Resume {
     fileName: "nurse.pdf",
     isPrimary: true,
     createdAt: NOW,
+    profileUpdatedAt: null,
     redactedText: "[NAME]\nRegistered Nurse, Dayton General Hospital",
     ...overrides,
   };
@@ -161,6 +170,7 @@ export function createFakeApi({
   liveMatchesLeft = 5,
   resumes = [],
   parses = [],
+  profileChanges = [],
   refuseResume,
   savedSearches = [],
   aiUsage = { usedMicroUsd: 0, limitMicroUsd: 1_000_000, resetsAt: "2027-01-01T00:00:00.000Z" },
@@ -193,6 +203,8 @@ export function createFakeApi({
   resumes?: Resume[];
   // What each request to read a Resume answers, in order. With none left it's a server error.
   parses?: ParseResumeResponse[];
+  // What any Resume would change in the Profile. Accepting only marks the Resume as used.
+  profileChanges?: ProfileChange[];
   refuseResume?: { status: number; error: string };
   savedSearches?: SavedSearch[];
   aiUsage?: AiUsageResponse;
@@ -245,6 +257,9 @@ export function createFakeApi({
       descriptionPasted: j.pasted !== undefined,
       handAdded: !!j.handAdded,
       sources: j.sources ?? [],
+      originalUrl: j.originalUrl ?? j.sources?.[0]?.url ?? null,
+      closedAt: j.closedAt ?? null,
+      listingChangedAt: j.listingChangedAt ?? null,
       applicationId: appFor(j.card.id)?.id ?? null,
       unscored,
       match: unscored
@@ -252,6 +267,7 @@ export function createFakeApi({
         : {
             ...match!,
             isLoose: false,
+            outOfDate: !!j.outOfDate,
             summary: `Why ${j.card.title} is ${match!.label}.`,
             locationQuote: "Remote (US)",
             counts: { met: 0, partial: 0, notMet: 0, unknown: 0 },
@@ -313,12 +329,27 @@ export function createFakeApi({
     if (path === "/api/resumes") return json({ resumes });
     if (path === "/api/resumes/file" || path === "/api/resumes/text") {
       if (refuseResume) return json({ error: refuseResume.error }, refuseResume.status);
-      resumes = [fakeResume({ id: newId("resume") }), ...resumes];
+      resumes = [fakeResume({ id: newId("resume"), isPrimary: resumes.length === 0 }), ...resumes];
       return json(resumes[0], 201);
     }
     if (/^\/api\/resumes\/[^/]+\/parse$/.test(path)) {
       const reply = parses.shift();
       return reply ? json(reply) : json({ error: "Something went wrong" }, 500);
+    }
+    const resumeMatch = path.match(
+      /^\/api\/resumes\/([^/?]+)(\/primary|\/profile-changes)?(?:\?newPrimary=(.+))?$/,
+    );
+    if (resumeMatch) {
+      const [, id, part, newPrimary] = resumeMatch;
+      if (part === "/profile-changes") {
+        if (method === "GET") return json({ changes: profileChanges });
+        resumes = resumes.map((r) => (r.id === id ? { ...r, profileUpdatedAt: NOW } : r));
+        return json(state.profile);
+      }
+      const primary = part === "/primary" ? id : newPrimary;
+      if (primary) resumes = resumes.map((r) => ({ ...r, isPrimary: r.id === primary }));
+      if (method === "DELETE") resumes = resumes.filter((r) => r.id !== id);
+      return json({ resumes });
     }
     if (path === "/api/hidden") {
       const res: HiddenResponse = {
@@ -354,6 +385,7 @@ export function createFakeApi({
       const j = job(scoreMatch[1]!)!;
       if (outcome === "match") {
         j.unscored = null;
+        j.outOfDate = false;
         if (state.viewerKind === "demo") liveMatchesLeft--;
       }
       const res: ScoreResponse = { jobListing: jobDetails(j), refusal: outcome === "match" ? null : outcome };
@@ -388,6 +420,8 @@ export function createFakeApi({
             companyDomain: null,
             locationText: j.card.locationText,
             handAdded: !!j.handAdded,
+            closedAt: j.closedAt ?? null,
+            listingChangedAt: j.listingChangedAt ?? null,
           },
           matchLabel: j.handAdded ? null : (j.card.match?.label ?? null),
           lastNote: notes.at(-1)?.body ?? null,
@@ -461,9 +495,9 @@ export function createFakeApi({
       };
       return json(res);
     }
-    const input = body as Omit<SavedSearch, "id" | "newCount">;
+    const input = body as Omit<SavedSearch, "id" | "newCount" | "usaJobsNewestOnly">;
     if (!id) {
-      const made: SavedSearch = { ...input, id: newId("search"), newCount: 0 };
+      const made: SavedSearch = { ...input, id: newId("search"), newCount: 0, usaJobsNewestOnly: false };
       state.savedSearches.push(made);
       return json(made, 201);
     }

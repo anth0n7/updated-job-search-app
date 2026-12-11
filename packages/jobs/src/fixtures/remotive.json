@@ -1,0 +1,53 @@
+{
+  "00-warning": "Remotive main domain moved to remotive.com ! Please make your API calls on remotive.com/api/remote-jobs instead of remotive.io now ;) Legacy endpoint remotive.io/api/remote-jobs will be terminated in June 2022. Thank you!",
+  "0-legal-notice": "Legal warning - Hey, thanks for using Remotive's API, we appreciate it! Please note that API documentation and access is granted so that developers can share our jobs further. Please do not submit Remotive jobs to third Party websites, including but not limited to: Jooble, Neuvoo, Google Jobs, LinkedIn Jobs. Please link back to the URL found on Remotive AND mention Remotive as a source in order to Remotive to get traffic from your listing. If you don't do that, we'll terminate your API access, sorry! Jobs displayed are delayed by 24 hours, the goal being that jobs are attributed to Remotive on various platforms. Displaying our jobs in order to collect signups/email addresses to show a listing constitutes a breach of our terms of services. We offer a private, paid-for API, please email us at hello(at)remotive(dot)io for more information (starting budget is $5k/mo). Please find out terms of services on https://remotive.com/api-documentation. Please note that there is absolutely no need to request Remotive Job data too frequently. Typically, you only need to GET Remotive job data through this API a couple of times a day (we advise max. 4 times a day). Our data is not changing much faster than that anyway. Note that excessive requests will be blocked. Many thanks (Rodolphe & the Remotive team!)",
+  "job-count": 3,
+  "total-job-count": 3,
+  "jobs": [
+    {
+      "id": 2086540,
+      "url": "https://remotive.com/remote-jobs/sales/inside-sales-contractor-2086540",
+      "title": "Inside Sales Contractor",
+      "company_name": "Credit Wellness, LLC",
+      "company_logo": "https://remotive.com/job/2086540/logo",
+      "category": "Sales",
+      "tags": ["CRM", "google sheets", "financial services", "Inside Sales"],
+      "job_type": "full_time",
+      "publication_date": "2026-12-08T21:48:02",
+      "candidate_required_location": "Worldwide",
+      "salary": "OTE $25k - $35k",
+      "description": "<p><span>About Us</span></p>\n<p><span>We are a financial services start up focusing on helping to improve consumer credit profiles. We are currently seeking KPI driven sales representatives looking to earn up to 45K in their first year while working remotely. We offer comprehensive training and continuous sales coaching to help you meet your financial goals.</span></p>\n<p><span>During our training period we offer a guaranteed training stipend while our trainees are acclimating to the position (*see weekly pay below). If you are a seasoned sales professional looking for the autonomy of a remote position combined with great compensation, we want to hear from you!</span></p>",
+      "company_logo_url": "https://remotive.com/job/2086540/logo"
+    },
+    {
+      "id": 2091168,
+      "url": "https://remotive.com/remote-jobs/customer-service/us-remote-patient-care-advocate-customer-service-2091168",
+      "title": "US Remote Patient Care Advocate (Customer Service)",
+      "company_name": "VXI Global Solutions",
+      "company_logo": "https://remotive.com/job/2091168/logo",
+      "category": "Customer Service",
+      "tags": ["healthcare", "insurance"],
+      "job_type": "full_time",
+      "publication_date": "2026-12-05T15:00:35",
+      "candidate_required_location": "USA",
+      "salary": "$25k - $35k",
+      "description": "<p></p><p></p><p><span>Job Title: Patient Care Advocate</span>\u00a0</p><p><span></span></p><p><span>Job Location:</span> Remote</p><p><br></p><p></p><p><span>About Us:</span>\u00a0</p><p>We are a dedicated team focused on improving access to affordable prescription medications for patients. By partnering with insurance companies, healthcare providers, and pharmacies, we work to reduce the financial burden of medications, ensuring that patients can access the treatments they need without excessive costs.\u00a0</p>",
+      "company_logo_url": "https://remotive.com/job/2091168/logo"
+    },
+    {
+      "id": 2091212,
+      "url": "https://remotive.com/remote-jobs/customer-service/produktspezialist-in-german-speaking-2091212",
+      "title": "Produktspezialist:in (German-speaking)",
+      "company_name": "Creative Force ",
+      "company_logo": "https://remotive.com/job/2091212/logo",
+      "category": "Customer Service",
+      "tags": ["api", "CSS", "html", "javascript", "saas", "onboarding", "responsive"],
+      "job_type": "full_time",
+      "publication_date": "2026-11-25T11:26:35",
+      "candidate_required_location": "Europe, EMEA, Germany, European timezones",
+      "salary": "",
+      "description": "<p><strong>You know SaaS. You like helping people get it right. And you'd rather have a real conversation than a hard sell.</strong></p>\n<p>Do you speak German natively and want to help organisations get the most from a world-class SaaS platform? Then this might be the role you're looking for.</p>\n<p>Join a lean-by-design, globally recognised B2B SaaS company as the German-speaking specialist for our DACH+ markets. No cold calling, no quotas \u2014 just meaningful conversations that help interested people discover how our software makes their work easier, then supporting them brilliantly once they're on board.</p>",
+      "company_logo_url": "https://remotive.com/job/2091212/logo"
+    }
+  ]
+}

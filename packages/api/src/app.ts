@@ -32,6 +32,7 @@ import {
   setUpProfile,
   type ProfileResult,
   getJobDetails,
+  recheckWhenOpened,
   createSavedSearch,
   deleteSavedSearch,
   editSavedSearch,
@@ -46,18 +47,25 @@ import {
   setResumeSent,
   addResumeFile,
   addResumeText,
+  choosePrimaryResume,
+  deleteResume,
+  listProfileChanges,
+  updateProfileFromResume,
   listResumes,
   parseResume,
   readResumeFile,
   type AddResumeResult,
+  type ResumeEditResult,
   type ResumeFiles,
   type EditResult,
   type Clock,
   type Database,
+  type HttpFetcher,
   type Logger,
   type Viewer,
 } from "@ardua/core";
 import {
+  acceptChangesRequest,
   addElsewhereRequest,
   addNoteRequest,
   addStageChangeRequest,
@@ -72,10 +80,12 @@ import {
   pasteDescriptionRequest,
   preferencesInput,
   MAX_RESUME_BYTES,
+  MAX_RESUMES,
   pasteResumeRequest,
   RESUME_TOO_BIG,
   UNREADABLE_RESUME,
   type ParseResumeResponse,
+  type ProfileChangesResponse,
   type ResumesResponse,
   setupProfileRequest,
   type FactKind,
@@ -126,9 +136,21 @@ const PROFILE_REFUSALS = {
   not_found: { status: 404, body: { error: "Not found" } },
   resume_not_found: { status: 400, body: { error: "Resume not found" } },
   limit: { status: 422, body: { error: "You can't add more of these", code: "profile_limit" } },
+  not_read: { status: 409, body: { error: "We haven't read this Resume yet" } },
+  already_used: { status: 409, body: { error: "Your Profile was already updated from this Resume" } },
+  not_in_demo: { status: 403, body: { error: "Demo Accounts can't change their Resume" } },
 } as const;
 
 const RESUME_NOT_FOUND = { error: "Resume not found" };
+
+const RESUME_EDIT_REFUSALS = {
+  not_in_demo: { status: 403, body: { error: "Demo Accounts can't change their Resume" } },
+  not_found: { status: 404, body: RESUME_NOT_FOUND },
+  choose_primary: {
+    status: 409,
+    body: { error: "Choose another Primary Resume first", code: "choose_primary" },
+  },
+} as const;
 
 const RESUME_REFUSALS = {
   not_in_demo: { status: 403, body: { error: "Demo Accounts can't add a Resume" } },
@@ -140,6 +162,10 @@ const RESUME_REFUSALS = {
   unreadable: { status: 422, body: { error: UNREADABLE_RESUME } },
   too_short: { status: 422, body: { error: "That's too short to be a Resume. Paste all of its text." } },
   too_long: { status: 422, body: { error: "That's too long. A Resume can be up to 20,000 characters." } },
+  too_many: {
+    status: 422,
+    body: { error: `You can keep up to ${MAX_RESUMES} Resumes. Delete one to add another.` },
+  },
   no_storage: {
     status: 503,
     body: {
@@ -206,6 +232,8 @@ export interface AppDeps {
   anthropic?: AnthropicClients | null;
   // Where uploaded Resume files are kept; null (no store) refuses uploads.
   resumeFiles?: ResumeFiles | null;
+  // Reaches Job Sources, to re-check a Job Listing being opened; null never does.
+  jobSourceFetcher?: HttpFetcher | null;
   logger?: Logger;
 }
 
@@ -236,6 +264,7 @@ export function createApp({
   google = null,
   anthropic = null,
   resumeFiles = null,
+  jobSourceFetcher = null,
   logger = createLogger(),
 }: AppDeps) {
   const auth = createAuth({ db, clock, secret: authSecret, google });
@@ -406,12 +435,17 @@ export function createApp({
 
   api.get("/job-listings/:id", requireViewer, async (req, res) => {
     // One path segment, so always a string.
-    const details = await getJobDetails(db, viewerOf(res), String(req.params.id));
+    const id = String(req.params.id);
+    const details = await getJobDetails(db, viewerOf(res), id);
     if (!details) {
       res.status(404).json(JOB_LISTING_NOT_FOUND);
       return;
     }
-    res.json(details);
+    const rechecked =
+      jobSourceFetcher !== null &&
+      (await recheckWhenOpened({ db, clock, fetcher: jobSourceFetcher, logger }, viewerOf(res), details));
+    // It may have closed, but this viewer had it when they asked.
+    res.json((rechecked && (await getJobDetails(db, viewerOf(res), id))) || details);
   });
 
   // Opening an unscored Job Listing, or a visitor's Score this job. Being unable to score is an
@@ -698,6 +732,50 @@ export function createApp({
     }
     const body: ParseResumeResponse = { parse: read.parse, refusal: read.refusal };
     res.json(body);
+  });
+
+  const sendResumes = (res: Response, result: ResumeEditResult) => {
+    if (result.ok) {
+      const body: ResumesResponse = { resumes: result.resumes };
+      res.json(body);
+    } else
+      res.status(RESUME_EDIT_REFUSALS[result.refusal].status).json(RESUME_EDIT_REFUSALS[result.refusal].body);
+  };
+
+  api.put("/resumes/:id/primary", requireViewer, async (req, res) => {
+    sendResumes(res, await choosePrimaryResume(db, viewerOf(res), String(req.params.id)));
+  });
+
+  api.delete("/resumes/:id", requireViewer, async (req, res) => {
+    const { newPrimary } = req.query;
+    const deleted = await deleteResume(
+      { db, clock, files: resumeFiles },
+      viewerOf(res),
+      String(req.params.id),
+      typeof newPrimary === "string" ? newPrimary : null,
+    );
+    sendResumes(res, deleted);
+  });
+
+  // Updating the Profile from a later Resume, once: what it would change, then the ones ticked.
+  api.get("/resumes/:id/profile-changes", requireViewer, async (req, res) => {
+    const found = await listProfileChanges(db, viewerOf(res), String(req.params.id), clock.now());
+    if (!found.ok) {
+      res.status(PROFILE_REFUSALS[found.refusal].status).json(PROFILE_REFUSALS[found.refusal].body);
+      return;
+    }
+    const body: ProfileChangesResponse = { changes: found.changes };
+    res.json(body);
+  });
+
+  api.post("/resumes/:id/profile-changes", requireViewer, async (req, res) => {
+    const input = parse(acceptChangesRequest, req.body, res);
+    if (!input) return;
+    const viewer = viewerOf(res);
+    sendProfile(
+      res,
+      await updateProfileFromResume(db, viewer, String(req.params.id), input.accept, clock.now()),
+    );
   });
 
   // Profile -------------------------------------------------------------------

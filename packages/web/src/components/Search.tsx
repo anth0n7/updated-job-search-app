@@ -166,6 +166,7 @@ export function SavedSearchStrip({ id, onClose }: { id: string; onClose: () => v
         {describeCriteria(search)} · {checkedAgo(list.data.lastCheckedAt, new Date())}
       </span>
       {newCount > 0 ? <span className="font-medium">{newCount} new since your last visit</span> : null}
+      {search.usaJobsNewestOnly ? <NewestOnly /> : null}
       <span className="flex-1" />
       <Button size="xs" variant="ghost" onClick={() => setEditing(search)}>
         <Pencil /> Edit
@@ -184,6 +185,11 @@ export function SavedSearchStrip({ id, onClose }: { id: string; onClose: () => v
       ) : null}
     </section>
   );
+}
+
+// For a search USAJobs has more for than the app fetches.
+export function NewestOnly() {
+  return <span className="text-xs text-muted-foreground">USAJobs: Showing the newest 500</span>;
 }
 
 // "checked 2h ago": when there were last newly fetched Job Listings to look through.

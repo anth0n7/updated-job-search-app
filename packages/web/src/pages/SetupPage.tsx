@@ -1,9 +1,7 @@
 import {
   factKinds,
-  MAX_RESUME_BYTES,
   MAX_RESUME_CHARS,
   PROFILE_ENTRY_LIMITS,
-  RESUME_TOO_BIG,
   type FactKind,
   type Resume,
   type ResumeParse,
@@ -36,18 +34,18 @@ import {
   RequiredFields,
   type PreferencesDraft,
 } from "@/components/ProfileForms";
+import { RedactedCopyDialog } from "@/components/RedactedCopy";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import {
   ApiError,
-  useAddResume,
   useFinishSetup,
   useReadResume,
   useResumes,
   useSetUpProfile,
   type FinalRefusal,
 } from "@/lib/api";
+import { RESUME_TYPES, useResumeIntake } from "@/lib/resume-intake";
 import { cn } from "@/lib/utils";
 
 const STEPS = ["Resume", "Review", "Done"];
@@ -120,38 +118,24 @@ export function SetupPage({ onFinished }: { onFinished: () => void }) {
   );
 }
 
-const RESUME_TYPES = ".pdf,.docx,application/pdf";
-
 function ResumeStep({ onReview }: { onReview: (review: Review) => void }) {
   const resumes = useResumes();
-  const add = useAddResume();
+  const intake = useResumeIntake();
   const read = useReadResume();
   const fileInput = useRef<HTMLInputElement>(null);
   const [pasting, setPasting] = useState(false);
   const [text, setText] = useState("");
   const [dragging, setDragging] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const latest = resumes.data?.[0];
 
   const review = async (resume: Resume) => onReview({ resume, ...(await read.mutateAsync(resume.id)) });
   const start = async (from: File | string) => {
-    setError(null);
-    if (from instanceof File && from.size > MAX_RESUME_BYTES) {
-      setError(RESUME_TOO_BIG);
-      return;
-    }
-    let resume: Resume;
-    try {
-      resume = await add.mutateAsync(from);
-    } catch (err) {
-      const said = err instanceof ApiError ? err.serverMessage : null;
-      setError(said ?? "We couldn't add your Resume. Check your connection and try again.");
-      return;
-    }
-    await review(resume);
+    const resume = await intake.take(from);
+    if (resume) await review(resume);
   };
 
-  if (add.isPending || read.isPending || read.isSuccess) return <ReadingResume added={!add.isPending} />;
+  if (intake.isPending || read.isPending || read.isSuccess)
+    return <ReadingResume added={!intake.isPending} />;
   return (
     <>
       <h1 className="text-2xl font-semibold tracking-tight">Start with your Resume</h1>
@@ -159,12 +143,12 @@ function ResumeStep({ onReview }: { onReview: (review: Review) => void }) {
         Ardua reads it to fill in your Profile, then compares every Job Listing with it. Contact details we
         can detect are removed before any AI sees it.
       </p>
-      {error ? (
+      {intake.error ? (
         <p
           role="alert"
           className="mt-6 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-[13px] text-destructive"
         >
-          {error}
+          {intake.error}
         </p>
       ) : null}
       {latest ? (
@@ -325,24 +309,7 @@ function RedactedCopy({ resume }: { resume: Resume }) {
       >
         View the redacted copy
       </button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Your Resume, redacted</DialogTitle>
-            <DialogDescription>
-              This is the copy AI sees. We remove contact details we can detect, so some may be left.
-            </DialogDescription>
-          </DialogHeader>
-          <div
-            tabIndex={0}
-            role="region"
-            aria-label="Redacted copy"
-            className="max-h-[60vh] overflow-y-auto rounded-lg border border-border bg-muted/40 p-3 text-[12.5px] whitespace-pre-wrap"
-          >
-            {resume.redactedText}
-          </div>
-        </DialogContent>
-      </Dialog>
+      {open ? <RedactedCopyDialog resume={resume} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }

@@ -1,0 +1,1 @@
+{"root":["./e2e/api-server.ts","./e2e/demo.spec.ts","./e2e/fixtures.ts","./e2e/resume-reading.ts","./e2e/setup.spec.ts","./e2e/shell.spec.ts","./e2e/screenshots/views.shots.ts","./vitest.config.ts","./playwright.config.ts","./eslint-rules/lint-rules.test.ts"],"version":"6.0.3"}
