@@ -215,6 +215,28 @@ in Vercel: `gh secret set BLOB_READ_WRITE_TOKEN`. Without it, a run fails if fil
 To run it locally against the development database: `npm run job:hourly`. On a throwaway database:
 `npm run db:scratch -- npm run job:hourly`.
 
+## Fetch run
+
+`.github/workflows/fetch.yml` runs `npm run job:fetch` four times a day, at minute 17. It fetches
+every active Watched Company's Job Listings into production, through the same `DATABASE_URL` secret
+as the hourly job. Each run first adds any missing Watched Company from the seed list in
+`packages/core/src/fetching/watched-companies.ts`.
+
+**The schedule is off until the owner turns it on.** The job is skipped unless the repository
+variable `SCHEDULED_FETCH` is `on`. Run on demand from the Actions tab, it always fetches. To turn the
+schedule on, once this code is deployed (the deploy migrates production) and the repository is public:
+
+```sh
+gh variable set SCHEDULED_FETCH --body on     # and to turn it off again: --body off
+```
+
+A run goes red, and GitHub emails the owner, only when every board of one provider fails, over 25% of
+all boards fail, or the database can't be reached. One failed board shows on How it works. GitHub
+switches schedules off after 60 days without a commit; the app then warns that its Job Listings may
+be out of date, a day after the last fetch. Turn the workflow back on from the Actions tab.
+
+To fetch into a throwaway database instead: `npm run db:scratch -- npm run job:fetch`.
+
 ## Neon CLI
 
 `neon.ts` declares which Neon services the project uses (Postgres only: sign-in is Better Auth in the

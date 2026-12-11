@@ -30,7 +30,7 @@ export async function saveApplication(
 ): Promise<EditResult & { created?: boolean }> {
   let created = false;
   const result = await inTransaction(db, viewer, async (tx) => {
-    const listings = viewerJobListings(tx, viewer, { includeHidden: true });
+    const listings = viewerJobListings(tx, viewer, { includeHidden: true, closedToo: true });
     const [visible] = await tx
       .select({ id: listings.id })
       .from(listings)
@@ -349,7 +349,7 @@ async function touch(tx: Tx, applicationId: string, now: Date) {
 // The Applications page: every Application the viewer has, most recently changed first. Hiding a
 // Job Listing doesn't hide its Application.
 export async function listApplications(db: Database, viewer: Viewer): Promise<ApplicationRow[]> {
-  const listings = viewerJobListings(db, viewer, { includeHidden: true });
+  const listings = viewerJobListings(db, viewer, { includeHidden: true, closedToo: true });
   const lastNote = sql<string | null>`(
     select ${applicationNotes.body} from ${applicationNotes}
     where ${applicationNotes.applicationId} = ${applications.id}

@@ -1,0 +1,292 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://careers.duolingo.com/jobs/8851677002?gh_jid=8851677002",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 6543424002,
+      "location": {
+        "name": "New York, NY"
+      },
+      "metadata": [
+        {
+          "id": 10945305002,
+          "name": "Division",
+          "value": "Business",
+          "value_type": "single_select"
+        },
+        {
+          "id": 9700632002,
+          "name": "Req Type",
+          "value": "Industry",
+          "value_type": "single_select"
+        },
+        {
+          "id": 98443292002,
+          "name": "Featured Title",
+          "value": null,
+          "value_type": "short_text"
+        },
+        {
+          "id": 98445720002,
+          "name": "Featured City Name",
+          "value": null,
+          "value_type": "single_select"
+        }
+      ],
+      "id": 8851677002,
+      "updated_at": "2026-12-10T15:36:05-05:00",
+      "requisition_id": "R-01232",
+      "title": "Ad Sales Lead, Programmatic",
+      "company_name": "Duolingo",
+      "first_published": "2026-09-28T09:09:53-04:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;p&gt;Our mission at Duolingo is to develop the best education in the world and make it universally available. It’s a big mission, and that’s where you come in!&lt;/p&gt;\n&lt;p&gt;At Duolingo, you’ll join a team that cares about educating our users, experimenting with big ideas, making fact-based decisions, and finding innovative solutions to complex problems. You’ll have limitless learning opportunities and daily collaborations with world-class minds — while doing work that’s both meaningful and fun.&lt;/p&gt;\n&lt;p&gt;Join our life-changing mission to develop education for our half a billion (and growing!) learners around the world.&amp;nbsp;&lt;/p&gt;\n&lt;p&gt;Read &lt;a href=&quot;https://blog.duolingo.com/?utm_source=greenhouse.com&amp;amp;utm_medium=referral&amp;amp;utm_campaign=generalblog_gh_091224&quot;&gt;our blog&lt;/a&gt; to learn more.&lt;/p&gt;\n&lt;hr&gt;\n&lt;p style=&quot;text-align: left;&quot;&gt;&lt;strong&gt;About the role...&lt;/strong&gt;&lt;/p&gt;\n&lt;p style=&quot;text-align: left;&quot;&gt;Join us to build Duolingo Ads, Duolingo’s premium programmatic business. Most learners use our free, ad‑supported app—so great ads are core to our mission. Reporting into the Head of Ad Sales, the Ad Sales Lead, Programmatic will build a deal‑led book of business with agency holding companies, independent agencies, and advertisers who want access to Duolingo’s native formats, first‑party learner signals, and one of the most engaged mobile audiences in the world. You will own buy‑side relationships across holdco investment and programmatic teams, trading desks, curation and principal media groups, and premium programmatic buyers. This is a high‑ownership, high‑visibility, early‑stage opportunity to help define how programmatic can fuel high‑quality ads for millions of learners while driving outcomes for partners.&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;🧠&amp;nbsp; You will...&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Own a programmatic revenue target and forecast, and build a predictable pipeline across agency holding‑company programmatic and investment teams, trading desks, independent agencies, and premium programmatic buyers.&lt;/li&gt;\n&lt;li&gt;Lead our shift from open auction to premium, deal‑led PMP/PG by packaging Duolingo’s native formats and first‑party learner signals into always‑on and custom deals that buyers will pay a premium for, and negotiate annual and upfront commitments that make that revenue durable.&lt;/li&gt;\n&lt;li&gt;Become the person holdco programmatic teams call about mobile app inventory: run joint business planning; get Duolingo onto preferred supply paths, curated marketplaces, and principal/outcome‑based buys; and defen&lt;div class=&quot;title&quot;&gt;Salary Range: &lt;/div&gt;&lt;div class=&quot;pay-range&quot;&gt;&lt;span&gt;$152,000&lt;/span&gt;&lt;span class=&quot;divider&quot;&gt;&amp;mdash;&lt;/span&gt;&lt;span&gt;$228,000 USD&lt;/span&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 4049810002,
+          "name": "Business Development",
+          "child_ids": [],
+          "parent_id": 4077379002
+        }
+      ],
+      "offices": [
+        {
+          "id": 4017774002,
+          "name": "New York, NY",
+          "location": "New York, New York, United States",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    },
+    {
+      "absolute_url": "https://careers.duolingo.com/jobs/8883563002?gh_jid=8883563002",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 6557616002,
+      "location": {
+        "name": "Bangalore, India"
+      },
+      "metadata": [
+        {
+          "id": 10945305002,
+          "name": "Division",
+          "value": "Business",
+          "value_type": "single_select"
+        },
+        {
+          "id": 9700632002,
+          "name": "Req Type",
+          "value": "Industry",
+          "value_type": "single_select"
+        },
+        {
+          "id": 98443292002,
+          "name": "Featured Title",
+          "value": null,
+          "value_type": "short_text"
+        },
+        {
+          "id": 98445720002,
+          "name": "Featured City Name",
+          "value": null,
+          "value_type": "single_select"
+        }
+      ],
+      "id": 8883563002,
+      "updated_at": "2026-12-10T15:36:05-05:00",
+      "requisition_id": "R-01238",
+      "title": "General Manager, India",
+      "company_name": "Duolingo",
+      "first_published": "2026-10-12T12:20:24-04:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;p&gt;Our mission at Duolingo is to develop the best education in the world and make it universally available. It’s a big mission, and that’s where you come in!&lt;/p&gt;\n&lt;p&gt;At Duolingo, you’ll join a team that cares about educating our users, experimenting with big ideas, making fact-based decisions, and finding innovative solutions to complex problems. You’ll have limitless learning opportunities and daily collaborations with world-class minds — while doing work that’s both meaningful and fun.&lt;/p&gt;\n&lt;p&gt;Join our life-changing mission to develop education for our half a billion (and growing!) learners around the world.&amp;nbsp;&lt;/p&gt;\n&lt;p style=&quot;text-align: left;&quot;&gt;Read &lt;a href=&quot;https://blog.duolingo.com/?utm_source=greenhouse.com&amp;amp;utm_medium=referral&amp;amp;utm_campaign=generalblog_gh_091224&quot;&gt;our blog&lt;/a&gt; to learn more.&lt;/p&gt;\n&lt;hr&gt;\n&lt;p style=&quot;text-align: left;&quot;&gt;&lt;strong&gt;About the role...&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;India is one of Duolingo's most important growth markets. We've operated there for a while, but believe it has much more potential than we've realized so far. We're looking for a seasoned leader to own Duolingo's trajectory in India and build our business in the market. In addition to being a strategic, resourceful, high-influence generalist, we want someone with excellent product sense, built through leading or partnering closely with product teams at global consumer tech companies. You'll set the strategy, build and rally our team on the ground, and serve as India's bridge to our global teams and leaders.&amp;nbsp;&lt;/p&gt;\n&lt;p&gt;Your success will be measured on Duolingo's core metrics: user growth and monetization. Like most leaders at Duolingo, you'll work in a matrix. Team members report into their functions, and you'll lead them as one cross-functional team focused on India. Instead of managing a market P&amp;amp;L, you'll spend your time on things that move these core metrics.&lt;/p&gt;\n&lt;p&gt;This role is based in our Bangalore office and reports to the Asia Business Lead. We welcome candidates already in India as well as those willing to relocate.&lt;/p&gt;\n&lt;p style=&quot;text-align: left;&quot;&gt;&amp;nbsp;&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;🧠 You will...&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Be responsible for India's strategy and priorities, and accountable for results&lt;/li&gt;\n&lt;li&gt;Build and lead an India-based cross-functional team, as well as the culture and operating cadence that hold it together&lt;/li&gt;\n&lt;li&gt;Be the voice of India: bridge what's actually true in market and what our global leadership and teams understand about it, and translate company pr&lt;div class=&quot;title&quot;&gt;Salary Range: &lt;/div&gt;&lt;div class=&quot;pay-range&quot;&gt;&lt;span&gt;₹11,969,600&lt;/span&gt;&lt;span class=&quot;divider&quot;&gt;&amp;mdash;&lt;/span&gt;&lt;span&gt;₹17,954,400 INR&lt;/span&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 4049810002,
+          "name": "Business Development",
+          "child_ids": [],
+          "parent_id": 4077379002
+        }
+      ],
+      "offices": [
+        {
+          "id": 4089705002,
+          "name": "Bangalore, India",
+          "location": "Bengaluru, Karnataka, India",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    },
+    {
+      "absolute_url": "https://careers.duolingo.com/jobs/8881612002?gh_jid=8881612002",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "education": "education_required",
+      "internal_job_id": 6556764002,
+      "location": {
+        "name": "New York, NY; Pittsburgh, PA"
+      },
+      "metadata": [
+        {
+          "id": 10945305002,
+          "name": "Division",
+          "value": "Engineering",
+          "value_type": "single_select"
+        },
+        {
+          "id": 9700632002,
+          "name": "Req Type",
+          "value": "University - New Grad",
+          "value_type": "single_select"
+        },
+        {
+          "id": 98443292002,
+          "name": "Featured Title",
+          "value": null,
+          "value_type": "short_text"
+        },
+        {
+          "id": 98445720002,
+          "name": "Featured City Name",
+          "value": null,
+          "value_type": "single_select"
+        }
+      ],
+      "id": 8881612002,
+      "updated_at": "2026-12-10T15:36:05-05:00",
+      "requisition_id": "R-01236",
+      "title": "AI Research Engineer, New PhD Graduate ",
+      "company_name": "Duolingo",
+      "first_published": "2026-10-12T12:00:11-04:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;p&gt;Our mission at Duolingo is to develop the best education in the world and make it universally available. It’s a big mission, and that’s where you come in!&lt;/p&gt;\n&lt;p&gt;At Duolingo, you’ll join a team that cares about educating our users, experimenting with big ideas, making fact-based decisions, and finding innovative solutions to complex problems. You’ll have limitless learning opportunities and daily collaborations with world-class minds — while doing work that’s both meaningful and fun.&lt;/p&gt;\n&lt;p&gt;Join our life-changing mission to develop education for our half a billion (and growing!) learners around the world.&amp;nbsp;&lt;/p&gt;\n&lt;p&gt;Read &lt;a href=&quot;https://blog.duolingo.com/?utm_source=greenhouse.com&amp;amp;utm_medium=referral&amp;amp;utm_campaign=generalblog_gh_091224&quot;&gt;our blog&lt;/a&gt; to learn more.&lt;/p&gt;\n&lt;hr&gt;\n&lt;p style=&quot;text-align: left;&quot;&gt;&lt;strong&gt;About the role...&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;🧠&amp;nbsp; You will...&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Solve our most ambitious problems with the right tool for the task&lt;/li&gt;\n&lt;li&gt;Collaborate cross-functionally to bring your ideas to life in the product&lt;/li&gt;\n&lt;li&gt;Identify problems, prototype solutions, evaluate their return on investment, and then implement the best solution at scale to improve the lives of our millions of learners each day&lt;/li&gt;\n&lt;li&gt;Share your findings both within Duolingo as well as to the broader research community&lt;/li&gt;\n&lt;/ul&gt;&lt;div class=&quot;title&quot;&gt;Salary Range: &lt;/div&gt;&lt;div class=&quot;pay-range&quot;&gt;&lt;span&gt;$137,700&lt;/span&gt;&lt;span class=&quot;divider&quot;&gt;&amp;mdash;&lt;/span&gt;&lt;span&gt;$186,300 USD&lt;/span&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 4063987002,
+          "name": "University",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 4017774002,
+          "name": "New York, NY",
+          "location": "New York, New York, United States",
+          "child_ids": [],
+          "parent_id": null
+        },
+        {
+          "id": 4017771002,
+          "name": "Pittsburgh, PA",
+          "location": "Pittsburgh, Pennsylvania, United States",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    },
+    {
+      "absolute_url": "https://careers.duolingo.com/jobs/8974212002?gh_jid=8974212002",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "education": "education_required",
+      "internal_job_id": 6597019002,
+      "location": {
+        "name": "Detroit, MI"
+      },
+      "metadata": [
+        {
+          "id": 10945305002,
+          "name": "Division",
+          "value": "Design",
+          "value_type": "single_select"
+        },
+        {
+          "id": 9700632002,
+          "name": "Req Type",
+          "value": "University - Thrive Intern",
+          "value_type": "single_select"
+        },
+        {
+          "id": 98443292002,
+          "name": "Featured Title",
+          "value": null,
+          "value_type": "short_text"
+        },
+        {
+          "id": 98445720002,
+          "name": "Featured City Name",
+          "value": null,
+          "value_type": "single_select"
+        }
+      ],
+      "id": 8974212002,
+      "updated_at": "2026-12-10T15:36:05-05:00",
+      "requisition_id": "1285",
+      "title": "Motion Designer Thrive Intern",
+      "company_name": "Duolingo",
+      "first_published": "2026-12-07T15:00:03-05:00",
+      "language": "en",
+      "application_deadline": "2027-01-07T00:00:00-05:00",
+      "content": "&lt;p class=&quot;Z7ph2&quot;&gt;Our mission at Duolingo is to develop the best education in the world and make it universally available. It’s a big mission, and even though we've made a lot of headway, we still have work to do — and that’s where you come in!&lt;/p&gt;\n&lt;p class=&quot;Z7ph2&quot;&gt;Duolingo’s designers care about creating high-quality&amp;nbsp;&lt;a class=&quot;Z7ph2&quot; href=&quot;https://www.instagram.com/duolingodesign/?utm_source=greenhouse.com&amp;amp;utm_medium=referral&amp;amp;utm_campaign=designig_gh_091224&quot;&gt;experiences that look and feel fun&lt;/a&gt;. From animators to writers, product designers to researchers, Design brings purpose, feeling, and delight to every interaction with our brand, inside the app and out. As a designer, you’ll join a culture of creativity and craft, where we have a high bar for excellence and an endless curiosity about how to bring more unexpected quirk and fun to the pursuit of learning.&amp;nbsp;&lt;/p&gt;\n&lt;p class=&quot;Z7ph2&quot;&gt;Join us in our mission to develop education for our half a billion (and growing!) learners around the world.&lt;/p&gt;\n&lt;hr&gt;\n&lt;p style=&quot;text-align: left;&quot;&gt;&lt;strong&gt;About the role...&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;Application Deadline: January 6, 2027&lt;/p&gt;\n&lt;p&gt;Note: A portfolio is required to apply for this position.&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;🧠&amp;nbsp; You will...&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Work independently and in small groups to complete challenging motion design&amp;nbsp; projects.&lt;/li&gt;\n&lt;li&gt;Develop your technical skills through hands-on training, workshops, and lectures from Duolingo artists.&lt;/li&gt;\n&lt;li&gt;Receive coaching and mentorship from a Duolingo Studio Artist.&lt;/li&gt;\n&lt;li&gt;Partner with others who share a passion for making the best education universally available.&lt;/li&gt;\n&lt;/ul&gt;&lt;div class=&quot;pay-range&quot;&gt;&lt;span&gt;$34&lt;/span&gt;&lt;span class=&quot;divider&quot;&gt;&amp;mdash;&lt;/span&gt;&lt;span&gt;$36 USD&lt;/span&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 4063987002,
+          "name": "University",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 4058537002,
+          "name": "Detroit, MI",
+          "location": "Detroit, Michigan, United States",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "total": 4
+  }
+}

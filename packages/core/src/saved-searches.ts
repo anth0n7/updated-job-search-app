@@ -1,8 +1,9 @@
 import { searchCriteria, type SavedSearch, type SavedSearchInput, type SearchCriteria } from "@ardua/shared";
-import { and, asc, count, desc, eq, gt, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, gt, ne, sql, type SQL } from "drizzle-orm";
 import { DEMO_ROW_LIMITS } from "./applications.ts";
 import type { Database, Tx } from "./db/client.ts";
 import { savedSearches, users } from "./db/schema.ts";
+import { lastFetch } from "./fetching/fetch-records.ts";
 import { fitsSearch } from "./search.ts";
 import type { Viewer } from "./viewer.ts";
 import { viewerJobListings } from "./viewer-job-listings.ts";
@@ -63,21 +64,9 @@ export async function listSavedSearches(
   const newCounts = await countNew(db, viewer, rows, now);
   return {
     savedSearches: rows.map((row, i) => toSavedSearch(row, newCounts[i]!)),
-    lastCheckedAt: await lastCheckedAt(db, viewer),
+    // A Saved Search looks through every fetch.
+    lastCheckedAt: (await lastFetch(db))?.at ?? null,
   };
-}
-
-// A Saved Search looks through every fetch. Fetches aren't recorded yet (#23), so this is when
-// the latest fetched Job Listing arrived.
-async function lastCheckedAt(db: Database, viewer: Viewer): Promise<Date | null> {
-  const listings = viewerJobListings(db, viewer, { includeHidden: true });
-  const [latest] = await db
-    .select({ at: listings.arrivedAt })
-    .from(listings)
-    .where(eq(listings.kind, "fetched"))
-    .orderBy(desc(listings.arrivedAt))
-    .limit(1);
-  return latest?.at ?? null;
 }
 
 // The criteria of one of the viewer's Saved Searches, or null when it isn't theirs.

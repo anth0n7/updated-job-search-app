@@ -1,6 +1,8 @@
-import { jobListings } from "@ardua/core/schema";
+import { createLogger, fetchAll } from "@ardua/core";
+import { jobListings, watchedCompanies } from "@ardua/core/schema";
 import {
   createFakeClock,
+  createFakeJobSources,
   createTestDatabase,
   createUserWithSession,
   type TestDatabase,
@@ -290,8 +292,24 @@ describe("Saved Searches", () => {
     const { cookie } = await signIn();
     expect((await list(cookie)).lastCheckedAt).toBeNull();
 
-    await fetched("Welder");
-    expect((await list(cookie)).lastCheckedAt).toBe(clock.now().toISOString());
+    const sources = createFakeJobSources();
+    sources.answer("acme", { json: { jobs: [] } });
+    await testDb.db
+      .insert(watchedCompanies)
+      .values({ provider: "greenhouse", board: "acme", companyName: "Acme" });
+    await fetchAll({
+      db: testDb.db,
+      clock,
+      fetcher: sources.fetcher,
+      wait: async () => {},
+      logger: createLogger(() => {}),
+      runUrl: null,
+    });
+    const fetchedAt = clock.now().toISOString();
+    clock.advance(HOUR_MS);
+
+    // Even a fetch that found nothing new.
+    expect((await list(cookie)).lastCheckedAt).toBe(fetchedAt);
   });
 
   it("starts the demo with two, whose sample Job Listings count as new", async () => {
