@@ -122,6 +122,17 @@ describe("opening one that hasn't been checked for 7 days", () => {
     expect(saved!.wordingChangedAt).toEqual(clock.now());
   });
 
+  it("shows it closed at once when the new fetch closes it", async () => {
+    listRemoteok();
+    clock.advance(31 * DAY_MS);
+    const { cookie } = await signIn();
+
+    const details = await open(await onlyId(), cookie);
+
+    expect(details.closedAt).toBe(clock.now().toISOString());
+    expect(sources.requests.map((r) => r.board)).toEqual(["remoteok"]);
+  });
+
   it("doesn't fetch one checked more recently", async () => {
     clock.advance(7 * DAY_MS - HOUR_MS);
     const { cookie } = await signIn();

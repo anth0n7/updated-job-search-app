@@ -121,6 +121,7 @@ import {
   type AddCompanyResponse,
   type ApplicationsResponse,
   type FindCompanyResponse,
+  type JobDetails,
   type WatchedCompaniesResponse,
   type DeleteApplicationResponse,
   type DemoStatusResponse,
@@ -527,8 +528,17 @@ export function createApp({
     const rechecked =
       jobSourceFetcher !== null &&
       (await recheckWhenOpened({ db, clock, fetcher: jobSourceFetcher, logger }, viewerOf(res), details));
-    // It may have closed, but this viewer had it when they asked.
-    res.json((rechecked && (await getJobDetails(db, viewerOf(res), id))) || details);
+    if (!rechecked) {
+      res.json(details);
+      return;
+    }
+    // Gone now only if the re-check has just closed it. This viewer had it when they asked, so it's
+    // shown, as closed.
+    const body: JobDetails = (await getJobDetails(db, viewerOf(res), id)) ?? {
+      ...details,
+      closedAt: clock.now().toISOString(),
+    };
+    res.json(body);
   });
 
   // Opening an unscored Job Listing, or a visitor's Score this job. Being unable to score is an
