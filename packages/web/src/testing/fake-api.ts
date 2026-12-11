@@ -297,6 +297,10 @@ export function createFakeApi({
       state.viewerKind = null;
       return json({ signedOut: true });
     }
+    if (path === "/api/account" && method === "DELETE") {
+      state.viewerKind = null;
+      return json({ deleted: true });
+    }
     if (path === "/api/demo" && method === "GET") {
       const res: DemoStatusResponse = {
         expiresAt: "2026-12-02T12:00:00.000Z",

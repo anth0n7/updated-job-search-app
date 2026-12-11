@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Page } from "@/components/Page";
 
-// Where questions and deletion requests go. Shown publicly on this page.
+// Where questions go. Shown publicly on this page.
 const CONTACT_EMAIL = "aethomas1028@gmail.com";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -48,11 +48,9 @@ export function PrivacyPage() {
       </Section>
       <Section title="Deleting your account">
         <p>
-          Email{" "}
-          <a className="text-primary underline underline-offset-2" href={`mailto:${CONTACT_EMAIL}`}>
-            {CONTACT_EMAIL}
-          </a>{" "}
-          from the address you sign in with, and your account and everything in it will be deleted.
+          Choose Delete account in Settings. Your account and everything personal in it, Resume files
+          included, is deleted for good. Shared things stay, without saying whose they were: how much AI was
+          used, fetched Job Listings, and companies you added for Ardua to watch.
         </p>
       </Section>
       <Section title="Questions">

@@ -11,6 +11,7 @@ import {
   addNote,
   addStageChange,
   deleteAccount,
+  deleteUserAccount,
   deleteApplication,
   deleteNote,
   editNote,
@@ -105,6 +106,7 @@ import {
   type DeleteApplicationResponse,
   type DemoStatusResponse,
   type SignInError,
+  type DeleteAccountResponse,
   type SignOutResponse,
   type StartDemoResponse,
   type ViewerResponse,
@@ -383,6 +385,23 @@ export function createApp({
     });
     sendCookies(res, headers.getSetCookie());
     const body: SignOutResponse = { signedOut: true };
+    res.json(body);
+  });
+
+  // Delete account: everything personal in it, for good. Its sessions go with it, so signing out is
+  // only to clear this browser's cookie.
+  api.delete("/account", requireViewer, async (req, res) => {
+    const deleted = await deleteUserAccount({ db, clock, files: resumeFiles }, viewerOf(res));
+    if (!deleted.ok) {
+      res.status(403).json({ error: "Demo Accounts are deleted automatically" });
+      return;
+    }
+    const { headers } = await auth.api.signOut({
+      headers: fromNodeHeaders(req.headers),
+      returnHeaders: true,
+    });
+    sendCookies(res, headers.getSetCookie());
+    const body: DeleteAccountResponse = { deleted: true };
     res.json(body);
   });
 

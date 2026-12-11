@@ -34,6 +34,7 @@ export {
   type AddResumeResult,
   type ResumeEditResult,
 } from "./resumes.ts";
+export { deleteUserAccount } from "./account-deletion.ts";
 export { deleteQueuedFiles, queueFileDeletions } from "./file-deletions.ts";
 export { resumeFilesFromEnv, type ResumeFiles } from "./resume-files.ts";
 export { normalizedCompanyName } from "./company-name.ts";

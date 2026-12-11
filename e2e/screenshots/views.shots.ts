@@ -418,6 +418,8 @@ test("Match scoring views", async ({ page }) => {
     await expect(page.getByRole("region", { name: "AI usage this month" })).toContainText("$0.42");
     await shoot(page, `settings-ai-usage-${theme}`);
   }
+  await page.getByRole("button", { name: "Delete account" }).click();
+  await shoot(page, "settings-delete-account");
 });
 
 // Nothing has been fetched on the screenshot server, so these views supply the numbers.
