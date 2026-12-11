@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Briefcase, Building2, RotateCw, SearchX } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
+import { BeingChecked } from "@/components/BeingChecked";
 import { useHiding } from "@/components/Hiding";
 import { JobCard } from "@/components/JobCard";
 import { JobDetailsPanel } from "@/components/JobDetailsPanel";
@@ -154,6 +155,8 @@ function Feed() {
       </div>
 
       {savedSearchId ? <SavedSearchStrip key={savedSearchId} id={savedSearchId} onClose={showAll} /> : null}
+
+      {search || tab === "not-for-you" ? null : <BeingChecked />}
 
       <div role="tabpanel" aria-label={TAB_NAMES[tab]}>
         {query.isPending ? (

@@ -160,7 +160,7 @@ export function JobCard({
           {job.match ? (
             <SignalLabel label={job.match.label} className="shrink-0 pt-0.5" />
           ) : (
-            <span className="shrink-0 pt-0.5 text-[13px] text-muted-foreground">No Match yet</span>
+            <span className="shrink-0 pt-0.5 text-[13px] text-muted-foreground">Not scored yet</span>
           )}
         </div>
 

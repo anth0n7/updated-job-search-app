@@ -18,6 +18,21 @@ export function outsideProfile(listing: FilteredListing, prefs: Preferences): st
   return wrongEmploymentType(listing, prefs) ?? wrongLevel(listing, prefs) ?? wrongPlace(listing, prefs);
 }
 
+// Whether a Profile changed to look for, or let through, Job Listings it didn't before.
+export function letsMoreThrough(before: Preferences, after: Preferences): boolean {
+  const gained = (a: readonly string[], b: readonly string[]) => b.some((value) => !a.includes(value));
+  return (
+    gained(before.targetTitles, after.targetTitles) ||
+    gained(before.workModes, after.workModes) ||
+    gained(before.acceptablePlaces, after.acceptablePlaces) ||
+    gained(before.employmentTypes, after.employmentTypes) ||
+    before.level !== after.level ||
+    before.homeCity !== after.homeCity ||
+    before.homeState !== after.homeState ||
+    (after.relatedRolesAllowed && !before.relatedRolesAllowed)
+  );
+}
+
 // Employment type --------------------------------------------------------------
 
 const EMPLOYMENT_TYPE_NAMES: Record<EmploymentType, string> = {

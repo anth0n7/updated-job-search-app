@@ -1,6 +1,6 @@
 name: Fetch run
 
-# Fetches Job Listings into production (packages/jobs/src/fetch-run.ts). The schedule does nothing
+# Fetches Job Listings into production and sends them to be scored (packages/jobs/src/fetch-run.ts). The schedule does nothing
 # until the repository variable SCHEDULED_FETCH is "on" (docs/deploy.md); running it by hand from the
 # Actions tab always works.
 on:
@@ -32,6 +32,8 @@ jobs:
         env:
           # Production's pooled URL (ardua-prod), a repository secret.
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # Optional: without it, no Matches are scored ahead of time.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           # Optional: without these, USAJobs is left out.
           USAJOBS_API_KEY: ${{ secrets.USAJOBS_API_KEY }}
           USAJOBS_EMAIL: ${{ secrets.USAJOBS_EMAIL }}

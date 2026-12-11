@@ -605,3 +605,22 @@ test("Watched Companies views", async ({ page }) => {
   await expect(page.getByRole("tabpanel", { name: "For you" }).getByRole("listitem").first()).toBeVisible();
   await shoot(page, "jobs-tabs-phone");
 });
+
+test("Job Listings not scored yet", async ({ page }) => {
+  let standing = "ok";
+  await page.route("**/api/scoring", (route) => route.fulfill({ json: { waiting: 12, standing } }));
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  await expect(page.getByText("12 new Job Listings are being checked")).toBeVisible();
+  for (const theme of themes) {
+    await useTheme(page, theme);
+    await expect(page.getByText("12 new Job Listings are being checked")).toBeVisible();
+    await expect(page.getByRole("tabpanel").getByRole("listitem").first()).toBeVisible();
+    await shoot(page, `jobs-being-checked-${theme}`);
+  }
+  standing = "capped";
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(page.getByText("12 new Job Listings not scored yet")).toBeVisible();
+  await shoot(page, "jobs-at-limit-phone");
+});

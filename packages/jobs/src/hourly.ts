@@ -1,9 +1,13 @@
 import {
+  collectMatchBatches,
+  createAiGateway,
+  sendMatchBatches,
   createLogger,
   deleteExpiredDemoAccounts,
   deleteLongClosedJobListings,
   deleteOldDemoIpCounts,
   deleteQueuedFiles,
+  type AnthropicClients,
   type Clock,
   type Database,
   type Logger,
@@ -15,15 +19,18 @@ export interface HourlyJobDeps {
   clock: Clock;
   // Where uploaded Resume files are kept. Null when this run can't reach it.
   files?: ResumeFiles | null;
+  // Anthropic, for scoring Matches. Null (no key) leaves them for a later run.
+  anthropic?: AnthropicClients | null;
   logger?: Logger;
 }
 
-// The hourly job (GitHub Actions, .github/workflows/hourly.yml). A later ticket adds
-// collecting Match batches.
+// The hourly job (GitHub Actions, .github/workflows/hourly.yml): tidies up, then
+// collects Match batches that are ready and sends any more that are needed.
 export async function runHourlyJob({
   db,
   clock,
   files = null,
+  anthropic = null,
   logger = createLogger(),
 }: HourlyJobDeps): Promise<void> {
   const now = clock.now();
@@ -39,6 +46,9 @@ export async function runHourlyJob({
     filesDeleted: queued.deleted,
     filesLeft: queued.left,
   });
+  const ai = createAiGateway({ db, clock, clients: anthropic, logger });
+  if (anthropic) await collectMatchBatches({ db, clock, ai, logger });
+  await sendMatchBatches({ db, clock, ai, logger });
   // Files someone deleted would otherwise wait for ever without anyone knowing.
   if (queued.left > 0 && !files) {
     throw new Error("Files are waiting to be deleted, but BLOB_READ_WRITE_TOKEN isn't set");

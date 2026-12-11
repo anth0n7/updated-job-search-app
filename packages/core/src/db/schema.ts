@@ -595,6 +595,8 @@ export const aiUsage = pgTable(
     cachedInputTokens: integer("cached_input_tokens"),
     outputTokens: integer("output_tokens"),
     isBatch: boolean("is_batch").notNull().default(false),
+    // Scored right away, ahead of time: limited per User per day.
+    isRightAway: boolean("is_right_away").notNull().default(false),
     // Costs in millionths of a US dollar.
     reservedCostMicroUsd: integer("reserved_cost_micro_usd").notNull(),
     actualCostMicroUsd: integer("actual_cost_micro_usd"),
@@ -603,6 +605,53 @@ export const aiUsage = pgTable(
     anthropicId: text("anthropic_id"),
   },
   (t) => [index("ai_usage_user_id_idx").on(t.userId), index("ai_usage_at_idx").on(t.at)],
+);
+
+// A batch of Match questions sent to Anthropic for one User, until its answers are collected.
+export const matchBatches = pgTable("match_batches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: ownedBy(),
+  // Anthropic's id for it; null until it's sent.
+  anthropicId: text("anthropic_id"),
+  sentAt: timestamptz("sent_at").notNull(),
+  // When its newest were scored right away instead, for taking too long.
+  fellBackAt: timestamptz("fell_back_at"),
+  // When its answers were collected.
+  collectedAt: timestamptz("collected_at"),
+});
+
+// pending → scored (its Match is saved, unless there was already a newer one), failed (no usable
+// answer), or asked_again (it expired, or what it was judged from has changed: the queue has it again).
+export const matchBatchItemStatuses = ["pending", "scored", "failed", "asked_again"] as const;
+
+// One Job Listing in a batch. Its id is what Anthropic's answer names it by.
+export const matchBatchItems = pgTable(
+  "match_batch_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    batchId: uuid("batch_id")
+      .notNull()
+      .references(() => matchBatches.id, { onDelete: "cascade" }),
+    userId: ownedBy(),
+    jobListingId: uuid("job_listing_id")
+      .notNull()
+      .references(() => jobListings.id, { onDelete: "cascade" }),
+    // Its cost in the AI usage ledger.
+    usageId: uuid("usage_id")
+      .notNull()
+      .references(() => aiUsage.id, { onDelete: "cascade" }),
+    // A hash of the question, to tell whether the same one would be asked now.
+    questionHash: text("question_hash").notNull(),
+    status: text("status", { enum: matchBatchItemStatuses }).notNull().default("pending"),
+    at: timestamptz("at").notNull(),
+  },
+  (t) => [
+    index("match_batch_items_batch_id_idx").on(t.batchId),
+    // A User's Job Listing is in one batch at a time.
+    uniqueIndex("match_batch_items_pending_unique")
+      .on(t.userId, t.jobListingId)
+      .where(sql`${t.status} = 'pending'`),
+  ],
 );
 
 export const demoIpUse = pgEnum("demo_ip_use", ["demo_creation", "live_match"]);

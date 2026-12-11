@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type {
   FactKind,
   ParsedFact,
@@ -22,6 +23,7 @@ import {
   skills,
 } from "./db/schema.ts";
 import { experienceYears } from "./experience-years.ts";
+import { markForRescoring } from "./matches.ts";
 import { setPrimaryResume } from "./primary-resume.ts";
 import { profileChanges } from "./profile-changes.ts";
 import { quoteAppears } from "./verify-quote.ts";
@@ -252,8 +254,8 @@ type FactTable = {
 
 const factTable = (kind: FactKind) => FACTS[kind] as unknown as FactTable;
 
-// Marks the Profile changed, refusing when setup isn't finished. A Demo Account's Matches aren't
-// scored again after an edit, so each one is marked as scored before it.
+// Marks the Profile changed, refusing when setup isn't finished. Every Match is judged from it, so
+// they all need scoring again. A Demo Account's aren't, so each is marked as scored before it.
 async function touchProfile(tx: Tx, viewer: Viewer, now: Date) {
   const touched = await tx
     .update(profiles)
@@ -266,6 +268,8 @@ async function touchProfile(tx: Tx, viewer: Viewer, now: Date) {
       .update(matches)
       .set({ scoredBeforeProfileChange: true })
       .where(eq(matches.userId, viewer.userId));
+  } else {
+    await markForRescoring(tx, viewer.userId);
   }
 }
 
@@ -277,6 +281,8 @@ export async function savePreferences(
   now: Date,
 ): Promise<ProfileResult> {
   return inTransaction(db, viewer, now, async (tx) => {
+    // Saved without changing anything.
+    if (isDeepStrictEqual(await getPreferences(tx, viewer), prefs)) return;
     await touchProfile(tx, viewer, now);
     await tx.update(profiles).set(prefs).where(eq(profiles.userId, viewer.userId));
   });

@@ -8,6 +8,8 @@ import {
   hiddenJobListings,
   jobListings,
   jobListingSources,
+  matchBatches,
+  matchBatchItems,
   matches,
   pastedDescriptions,
   resumes,
@@ -77,6 +79,28 @@ async function userWithEverything(jobListingId: string) {
   await testDb.db
     .insert(pastedDescriptions)
     .values({ userId, jobListingId, description: "Pasted.", pastedAt: now });
+  const [usage] = await testDb.db
+    .insert(aiUsage)
+    .values({
+      at: now,
+      userId,
+      accountKind: "real",
+      purpose: "match",
+      model: "m",
+      reservedCostMicroUsd: 5,
+      status: "reserved",
+      isBatch: true,
+    })
+    .returning();
+  const [batch] = await testDb.db.insert(matchBatches).values({ userId, sentAt: now }).returning();
+  await testDb.db.insert(matchBatchItems).values({
+    batchId: batch!.id,
+    userId,
+    jobListingId,
+    usageId: usage!.id,
+    questionHash: "x",
+    at: now,
+  });
   return { userId, cookie };
 }
 
@@ -164,7 +188,7 @@ it("deletes everything personal and its files, and leaves what's shared", async 
   expect(
     await testDb.db.select().from(watchedCompanies).where(eq(watchedCompanies.id, company!.id)),
   ).toMatchObject([{ companyName: "Acme", addedByUserId: null }]);
-  const ledger = await testDb.db.select().from(aiUsage);
+  const ledger = await testDb.db.select().from(aiUsage).where(eq(aiUsage.isBatch, false));
   expect(ledger).toHaveLength(2);
   for (const row of ledger) expect(row).toMatchObject({ userId: null, actualCostMicroUsd: 3 });
   expect(ledger.map((row) => row.jobListingId)).toEqual(expect.arrayContaining([fetched, null]));
