@@ -68,7 +68,7 @@ type Queued = { id: string; isUnscored: boolean; needsRescoring: boolean };
 // A User's Job Listings to score ahead of time, newest first. Those the Profile filters let through
 // whose title is close to a target title, or that fit a Saved Search, if they have no Match yet or an
 // out of date one. A Saved Search that takes too long to look through is left out: the rest are looked
-// through each on its own.
+// through each on its own. Throws when even the target titles alone take too long.
 async function scoringQueue(
   db: Database,
   viewer: Viewer,
@@ -89,7 +89,10 @@ async function scoringQueue(
 
   let rows = await queued(prefs.targetTitles, searches);
   if (!rows) {
-    const each = [await queued(prefs.targetTitles, []), ...(await inTurn(searches, (s) => queued([], [s])))];
+    const byTitle = await queued(prefs.targetTitles, []);
+    // Then it isn't a Saved Search that's slow, but the database: trying each would only wait longer.
+    if (!byTitle) throw new Error("Choosing what to score took too long");
+    const each = [byTitle, ...(await inTurn(searches, (s) => queued([], [s])))];
     const byId = new Map(each.flatMap((found) => found ?? []).map((row) => [row.id, row]));
     rows = [...byId.values()].sort(
       (a, b) => b.postedAt.getTime() - a.postedAt.getTime() || (a.id < b.id ? -1 : 1),

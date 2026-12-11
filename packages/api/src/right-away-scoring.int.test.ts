@@ -215,6 +215,24 @@ describe("scoring right away", () => {
     expect(await scoring(cookie, null)).toEqual({ waiting: 2, standing: "paused" });
   });
 
+  it("gives up counting what's waiting when the database itself is slow, not trying each Saved Search", async () => {
+    await testDb.db.update(users).set({ monthlyAiLimitMicroUsd: 0 });
+    await setUp();
+    for (let i = 0; i < 3; i++) await send("post", "/saved-searches", SEARCH);
+    const holder = await testDb.db.$client.connect();
+    try {
+      await holder.query("begin; lock table job_listings in access exclusive mode");
+      const started = Date.now();
+      const res = await request(app()).get("/api/scoring").set("Cookie", cookie);
+      expect(res.status).toBe(500);
+      // Once together, then without the Saved Searches: 3 seconds each.
+      expect(Date.now() - started).toBeLessThan(9000);
+    } finally {
+      await holder.query("rollback");
+      holder.release();
+    }
+  }, 30_000);
+
   it("counts only new ones as waiting, though older ones are scored too", async () => {
     await testDb.db.update(users).set({ monthlyAiLimitMicroUsd: 0 });
     await setUp();
