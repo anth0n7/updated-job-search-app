@@ -145,7 +145,7 @@ describe("Paste full description", () => {
   });
 
   it("replaces one that's still being scored", async () => {
-    const { user } = openJob(READY, {
+    const { api, user } = openJob(READY, {
       viewerKind: "real",
       pasted: "The wrong text.",
       scoring: ["in_progress", "in_progress"],
@@ -156,6 +156,9 @@ describe("Paste full description", () => {
       await (await panel()).findByText("Why Ward Nurse is good.", undefined, { timeout: 4000 }),
     ).toBeTruthy();
     expect((await panel()).getByText(NEW_TEXT)).toBeTruthy();
+    // Both texts' scoring must finish, or a late request lands in the next test's fake API.
+    const scores = () => api.writes.filter((w) => w.path === SCORE.path);
+    await vi.waitFor(() => expect(scores()).toHaveLength(4), { timeout: 4000 });
   });
 
   it("isn't offered for a Job Listing that came with its full description", async () => {
