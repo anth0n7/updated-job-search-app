@@ -88,4 +88,10 @@ export { fetchStatus, howItWorksStats } from "./fetching/fetch-records.ts";
 export { addRemoteSources, recheckWhenOpened } from "./fetching/fetch-remote-source.ts";
 export { usaJobsFromEnv } from "./fetching/usajobs.ts";
 export type { HttpFetcher } from "./fetching/source-client.ts";
+export {
+  addWatchedCompany,
+  findCompanyBoards,
+  listWatchedCompanies,
+  type AddCompanyRefusal,
+} from "./fetching/add-company.ts";
 export { addSeedCompanies } from "./fetching/watched-companies.ts";

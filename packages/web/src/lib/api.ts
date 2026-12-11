@@ -24,6 +24,10 @@ import {
   savedSearchesResponse,
   startDemoResponse,
   viewerResponse,
+  watchedCompaniesResponse,
+  findCompanyResponse,
+  addCompanyResponse,
+  type AddCompanyRequest,
   type AddElsewhereRequest,
   type AddNoteRequest,
   type AddStageChangeRequest,
@@ -508,6 +512,37 @@ export function useSaveSavedSearch() {
 
 export function useDeleteSavedSearch() {
   return useSavedSearchMutation((id: string) => request(savedSearchUrl(id), sendJson("DELETE")));
+}
+
+// Watched Companies -------------------------------------------------------------
+
+export function useWatchedCompanies() {
+  return useQuery({
+    queryKey: ["watched-companies"],
+    queryFn: async () => watchedCompaniesResponse.parse(await request("/api/watched-companies")),
+  });
+}
+
+export function useFindCompany() {
+  return useMutation({
+    mutationFn: async (query: string) =>
+      findCompanyResponse.parse(await request("/api/watched-companies/find", sendJson("POST", { query }))),
+  });
+}
+
+// Its Job Listings are in the Jobs feed at once.
+export function useAddCompany() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (company: AddCompanyRequest) =>
+      addCompanyResponse.parse(await request("/api/watched-companies", sendJson("POST", company))),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["watched-companies"] }),
+        queryClient.invalidateQueries({ queryKey: ["job-listings", "feed"] }),
+      ]);
+    },
+  });
 }
 
 // Hiding ----------------------------------------------------------------------

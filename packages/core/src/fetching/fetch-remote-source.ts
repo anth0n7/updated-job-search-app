@@ -8,7 +8,7 @@ import type { Viewer } from "../viewer.ts";
 import { JOB_SOURCES, type CompanyFetch } from "./fetch-company.ts";
 import { JobSourceError, type SourceListing } from "./job-source.ts";
 import { saveRemoteSource } from "./save-remote-source.ts";
-import { createSourceClient, type HttpFetcher, type SourceClient } from "./source-client.ts";
+import { createImpatientClient, type HttpFetcher, type SourceClient } from "./source-client.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // A Job Listing not checked for this long is checked again when someone opens it.
@@ -76,12 +76,7 @@ export async function recheckWhenOpened(
         ),
       )
       .returning({ provider: remoteSources.provider });
-    const client = createSourceClient({
-      fetcher: (url, init) => fetcher(url, { ...init, signal: AbortSignal.timeout(RECHECK_TIMEOUT_MS) }),
-      clock,
-      // Someone is waiting, so it isn't tried again.
-      wait: () => Promise.reject(new JobSourceError("unreachable", "No answer")),
-    });
+    const client = createImpatientClient({ fetcher, clock }, RECHECK_TIMEOUT_MS);
     const results = await Promise.all(
       claimed.map(async ({ provider }) => {
         const result = await fetchRemoteSource({ db, clock, client }, provider);

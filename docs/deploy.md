@@ -164,6 +164,8 @@ npm run accounts -- disable friend@example.com   # ends their sessions now and b
 npm run accounts -- enable friend@example.com
 npm run accounts -- ai-limit friend@example.com 2   # dollars of AI a month; new accounts get $1
 npm run accounts -- owner you@example.com           # the owner's account: $3 a month
+npm run accounts -- companies                    # Watched Companies that Users added
+npm run accounts -- remove-company lever/acme    # stop watching one; its Job Listings close
 ```
 
 For production, point it at `ardua-prod` for one command:

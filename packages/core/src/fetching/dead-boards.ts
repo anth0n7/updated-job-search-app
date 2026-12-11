@@ -1,5 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
-import type { Database } from "../db/client.ts";
+import type { Database, Tx } from "../db/client.ts";
 import { jobListingSources, watchedCompanies } from "../db/schema.ts";
 import { closeSources, takeTurnsSaving } from "./closing.ts";
 import type { WatchedCompany } from "./save-board.ts";
@@ -21,24 +21,28 @@ export function recordNotFound(
     const [company] = await tx.select().from(watchedCompanies).where(isCompany).for("update");
     const notFoundSince = company!.notFoundSince ?? now;
     const dead = now.getTime() - notFoundSince.getTime() >= DEAD_AFTER_MS;
-    await tx
-      .update(watchedCompanies)
-      .set({ notFoundSince, ...(dead ? { status: "inactive" as const } : {}) })
-      .where(isCompany);
-    if (!dead) return { dead, closed: 0 };
-
-    const { provider, board } = company!;
-    const open = await tx
-      .select({ id: jobListingSources.id, jobListingId: jobListingSources.jobListingId })
-      .from(jobListingSources)
-      .where(
-        and(
-          eq(jobListingSources.provider, provider),
-          eq(jobListingSources.board, board),
-          isNull(jobListingSources.closedAt),
-        ),
-      );
-    await closeSources(tx, open, now);
-    return { dead, closed: open.length };
+    await tx.update(watchedCompanies).set({ notFoundSince }).where(isCompany);
+    return { dead, closed: dead ? await stopWatching(tx, company!, now) : 0 };
   });
+}
+
+// Makes a company inactive, so it's no longer fetched, and closes its Job Listings. Returns how many.
+export async function stopWatching(
+  tx: Tx,
+  { id, provider, board }: Pick<WatchedCompany, "id" | "provider" | "board">,
+  now: Date,
+): Promise<number> {
+  await tx.update(watchedCompanies).set({ status: "inactive" }).where(eq(watchedCompanies.id, id));
+  const open = await tx
+    .select({ id: jobListingSources.id, jobListingId: jobListingSources.jobListingId })
+    .from(jobListingSources)
+    .where(
+      and(
+        eq(jobListingSources.provider, provider),
+        eq(jobListingSources.board, board),
+        isNull(jobListingSources.closedAt),
+      ),
+    );
+  await closeSources(tx, open, now);
+  return open.length;
 }

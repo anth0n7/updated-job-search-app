@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { users } from "./db/schema.ts";
+import { jobListings, jobListingSources, users, watchedCompanies } from "./db/schema.ts";
 import {
   createFakeClock,
   createTestDatabase,
@@ -74,6 +74,40 @@ describe("npm run accounts", () => {
     }
     expect((await accounts("ai-limit", "me@example.com")).code).toBe(1);
     expect(await account()).toEqual([[true, 3_000_000]]);
+  });
+
+  it("lists the Watched Companies Users added, and stops watching one", async () => {
+    const { userId } = await createUserWithSession(testDb.db, createFakeClock(new Date()), {
+      email: "adder@example.com",
+    });
+    const provider = "lever" as const;
+    await testDb.db.insert(watchedCompanies).values([
+      { provider, board: "acme", companyName: "Acme", addedByUserId: userId, addedAt: new Date() },
+      { provider, board: "seeded", companyName: "Seeded" },
+    ]);
+    const added = await testDb.db
+      .insert(jobListings)
+      .values({ kind: "fetched", title: "Welder", companyName: "Acme" })
+      .returning();
+    await testDb.db.insert(jobListingSources).values({
+      jobListingId: added[0]!.id,
+      provider,
+      board: "acme",
+      externalId: "1",
+      url: "https://jobs.example.test/1",
+      firstSeenAt: new Date(),
+      lastSeenAt: new Date(),
+    });
+
+    const { output } = await accounts("companies");
+    expect(output).toContain("lever/acme  Acme  added by adder@example.com");
+    expect(output).not.toContain("seeded");
+
+    expect((await accounts("remove-company", "lever/acme")).output).toContain("1 Job Listings closed");
+    expect((await accounts("companies")).output).not.toContain("lever/acme");
+    const closed = await testDb.db.select().from(jobListings).where(eq(jobListings.id, added[0]!.id));
+    expect(closed[0]!.closedAt).not.toBeNull();
+    expect((await accounts("remove-company", "lever/nobody")).code).toBe(1);
   });
 
   it("fails on an unknown account or command", async () => {

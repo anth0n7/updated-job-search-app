@@ -95,6 +95,18 @@ export function createSourceClient({ fetcher, clock, wait }: SourceClientDeps): 
   };
 }
 
+// For when someone is waiting: gives up after `timeoutMs`, and doesn't try again.
+export function createImpatientClient(
+  { fetcher, clock }: Pick<SourceClientDeps, "fetcher" | "clock">,
+  timeoutMs: number,
+): SourceClient {
+  return createSourceClient({
+    fetcher: (url, init) => fetcher(url, { ...init, signal: AbortSignal.timeout(timeoutMs) }),
+    clock,
+    wait: () => Promise.reject(new JobSourceError("unreachable", "No answer")),
+  });
+}
+
 // The Retry-After header: seconds, or a date. As a time in milliseconds.
 function retryAfter(header: string | null, now: Date): number | null {
   if (!header) return null;

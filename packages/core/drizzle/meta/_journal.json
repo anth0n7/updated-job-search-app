@@ -120,6 +120,13 @@
       "when": 1797006182988,
       "tag": "0016_board_cut_off",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797007362980,
+      "tag": "0017_added_companies",
+      "breakpoints": true
     }
   ]
 }

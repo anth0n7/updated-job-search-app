@@ -369,7 +369,8 @@ export function ApplicationsPage() {
   const viewer = useViewer();
   const applications = useApplications(!!viewer.data);
   const [params] = useSearchParams();
-  const [adding, setAdding] = useState(false);
+  // ?add is the way here from Watched Companies, for a company that can't be watched.
+  const [adding, setAdding] = useState(params.has("add"));
   const rows = applications.data ?? [];
   const active = rows.filter((r) => !COLLAPSED_AT_FIRST.includes(r.stage)).length;
   const description = applications.data

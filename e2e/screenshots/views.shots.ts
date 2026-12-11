@@ -548,3 +548,60 @@ test("Search and Saved Searches views", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Open Columbus area" })).toBeVisible();
   await shoot(page, "saved-searches-phone");
 });
+
+test("Watched Companies views", async ({ page }) => {
+  // The screenshot server reaches no Job Sources and a visitor can't add any, so both are made up.
+  await page.route("**/api/session", async (route) => {
+    const response = await route.fetch();
+    const session = await response.json();
+    if (session.viewer) session.viewer.kind = "real";
+    await route.fulfill({ response, json: session });
+  });
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  await expect(page.getByRole("tabpanel", { name: "For you" })).toBeVisible();
+  const names = ["Acme Robotics", "Bluebonnet Health", "Cedar & Pine", "Larkspur", "Riverbend Schools"];
+  await page.route("**/api/watched-companies", (route) =>
+    route.fulfill({
+      json: {
+        companies: names.map((companyName, i) => ({ id: `${i}`, companyName, provider: "greenhouse" })),
+        additionsLeft: 9,
+      },
+    }),
+  );
+  await page.route("**/api/watched-companies/find", (route) =>
+    route.fulfill({
+      json: {
+        boards: [
+          {
+            provider: "lever",
+            board: "meadowlark",
+            companyName: "Meadowlark Clinics",
+            jobListings: 24,
+            sampleTitles: ["Registered Nurse", "Front Desk Coordinator", "Data Analyst"],
+            alreadyWatched: false,
+          },
+        ],
+        problem: null,
+      },
+    }),
+  );
+  for (const theme of themes) {
+    await page.goto("/jobs/companies");
+    await useTheme(page, theme);
+    await expect(page.getByText("Riverbend Schools")).toBeVisible();
+    await shoot(page, `watched-companies-${theme}`);
+  }
+  await page.getByRole("button", { name: "Add a Watched Company" }).click();
+  await page.getByRole("textbox", { name: "Company name or link" }).fill("Meadowlark Clinics");
+  await page.getByRole("button", { name: "Find" }).click();
+  await expect(page.getByText("Registered Nurse")).toBeVisible();
+  await shootElement(page.getByRole("dialog"), "watched-company-dialog");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/jobs/companies");
+  await expect(page.getByText("Riverbend Schools")).toBeVisible();
+  await shoot(page, "watched-companies-phone");
+  await page.goto("/jobs");
+  await expect(page.getByRole("tabpanel", { name: "For you" }).getByRole("listitem").first()).toBeVisible();
+  await shoot(page, "jobs-tabs-phone");
+});
