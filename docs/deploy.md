@@ -237,6 +237,11 @@ generated SQL, and commit it.
 
 ## Checks
 
+`npm run proof` runs every check below except `smoke:scoring`, carries on past a failure, and exits
+non-zero if any failed. Its raw output is `proof/<commit hash>.log` in the checkout that ran it
+(`git worktree list` finds the others), which says if the working tree was dirty. Read that log
+before running the checks again on the same commit. The pre-push hook runs the types and unit tests.
+
 ```sh
 npm run lint && npm run format:check && npm run typecheck
 npm run test:unit

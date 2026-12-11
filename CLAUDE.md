@@ -14,6 +14,8 @@ Single-context: `GLOSSARY.md` at the repo root. See `docs/agents/domain.md`.
 
 `docs/deploy.md`. Read it before running `npm run db:migrate`: in this checkout, `.env` points at the shared Neon `ardua-dev` database. To try a script on a throwaway database, run `npm run db:scratch -- <command>`.
 
+`npm run proof` runs every check. Its raw output for a commit is in `proof/<commit hash>.log`.
+
 ### Reviewing code
 
 Review diffs against `CODING_STANDARDS.md`.

@@ -28,6 +28,7 @@
     "accounts": "tsx packages/core/src/accounts-cli.ts",
     "job:hourly": "npm run hourly -w @ardua/jobs",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
+    "proof": "bash scripts/proof.sh",
     "check:env-files": "bash scripts/check-env-files.sh"
   },
   "devDependencies": {
