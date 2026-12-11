@@ -16,6 +16,7 @@ const NURSING: SavedSearch = {
   workModes: ["on_site"],
   postedWithinDays: 14,
   newCount: 5,
+  tooBroad: false,
   usaJobsNewestOnly: false,
 };
 
@@ -160,6 +161,18 @@ describe("Saved Searches", () => {
 
     renderAt("/jobs?search=s1", [NURSING]);
     expect((await strip()).textContent).not.toContain("USAJobs");
+  });
+
+  it("says on its row when one is too broad to count", async () => {
+    const welding = { ...NURSING, id: "s2", name: "Welding", newCount: 2 };
+    renderAt("/jobs/saved-searches", [{ ...NURSING, newCount: 0, tooBroad: true }, welding]);
+    const row = (name: string) => screen.getByRole("button", { name: `Open ${name}` }).closest("li")!;
+    await screen.findByText("Too broad to count. Try fewer or simpler words.");
+    expect(
+      within(row("Nursing")).queryByText("Too broad to count. Try fewer or simpler words."),
+    ).not.toBeNull();
+    expect(within(row("Welding")).queryByText(/Too broad/)).toBeNull();
+    expect(within(row("Welding")).getByText("2 new")).toBeDefined();
   });
 
   it("edits one from its strip", async () => {

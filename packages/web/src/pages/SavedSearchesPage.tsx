@@ -103,6 +103,11 @@ function SavedSearchRow({
           </div>
           <div className="truncate text-[12.5px] text-muted-foreground">{describeCriteria(search)}</div>
           {search.usaJobsNewestOnly ? <NewestOnly /> : null}
+          {search.tooBroad ? (
+            <span className="text-xs text-muted-foreground">
+              Too broad to count. Try fewer or simpler words.
+            </span>
+          ) : null}
         </div>
         <span className="hidden shrink-0 text-xs text-muted-foreground first-letter:uppercase sm:block">
           {checked}

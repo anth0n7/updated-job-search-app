@@ -5,7 +5,7 @@ import type { Database, Tx } from "./db/client.ts";
 import { savedSearches, users } from "./db/schema.ts";
 import { lastFetch } from "./fetching/fetch-records.ts";
 import { showNewestOnly } from "./fetching/usajobs-queries.ts";
-import { fitsSearch } from "./search.ts";
+import { fitsSearch, SearchTooBroadError, withSearchTimeout } from "./search.ts";
 import type { Viewer } from "./viewer.ts";
 import { viewerJobListings } from "./viewer-job-listings.ts";
 
@@ -21,11 +21,11 @@ const own = (viewer: Viewer, id: string) =>
 
 const criteriaOf = (row: Row): SearchCriteria => searchCriteria.parse(row);
 
-const toSavedSearch = (row: Row, newCount: number, usaJobsNewestOnly: boolean): SavedSearch => ({
+const toSavedSearch = (row: Row, found: NewCount, usaJobsNewestOnly: boolean): SavedSearch => ({
   ...criteriaOf(row),
   id: row.id,
   name: row.name,
-  newCount,
+  ...found,
   usaJobsNewestOnly,
 });
 
@@ -34,28 +34,49 @@ async function usaJobsNewestOnly(db: Database | Tx, viewer: Viewer, rows: Row[])
   return viewer.kind === "demo" ? rows.map(() => false) : showNewestOnly(db, rows.map(criteriaOf));
 }
 
+type NewCount = { newCount: number; tooBroad: boolean };
+
 // How many Job Listings fit each Saved Search and arrived since it was last opened. One the
-// viewer added by hand is no news to them.
-async function countNew(db: Database | Tx, viewer: Viewer, rows: Row[], now: Date): Promise<number[]> {
-  if (rows.length === 0) return [];
-  const listings = viewerJobListings(db, viewer);
-  const isNew = (row: Row): SQL =>
-    and(
-      ne(listings.kind, "hand_added"),
-      gt(listings.arrivedAt, row.lastViewedAt ?? row.createdAt),
-      fitsSearch(listings, viewer, criteriaOf(row), now),
-    )!;
-  const counts = Object.fromEntries(
-    rows.map((row) => [row.id, sql<number>`count(*) filter (where ${isNew(row)})`.mapWith(Number)]),
-  );
-  const [counted] = await db.select(counts).from(listings);
-  return rows.map((row) => counted![row.id]!);
+// viewer added by hand is no news to them. Counted together; when that takes too long, each on its
+// own, so that one too broad to count doesn't keep the others from being counted.
+async function countNew(db: Database, viewer: Viewer, rows: Row[], now: Date): Promise<NewCount[]> {
+  const counted = await counting(db, viewer, rows, now);
+  if (counted) return counted.map((newCount) => ({ newCount, tooBroad: false }));
+  if (rows.length === 1) return [{ newCount: 0, tooBroad: true }];
+  const each: NewCount[] = [];
+  for (const row of rows) each.push((await countNew(db, viewer, [row], now))[0]!);
+  return each;
 }
 
-async function withNewCount(db: Database | Tx, viewer: Viewer, row: Row, now: Date): Promise<SavedSearch> {
-  const [newCount] = await countNew(db, viewer, [row], now);
+// Null when the count takes too long.
+async function counting(db: Database, viewer: Viewer, rows: Row[], now: Date): Promise<number[] | null> {
+  if (rows.length === 0) return [];
+  const count = (tx: Tx) => {
+    const listings = viewerJobListings(tx, viewer);
+    const isNew = (row: Row): SQL =>
+      and(
+        ne(listings.kind, "hand_added"),
+        gt(listings.arrivedAt, row.lastViewedAt ?? row.createdAt),
+        fitsSearch(listings, viewer, criteriaOf(row), now),
+      )!;
+    const counts = Object.fromEntries(
+      rows.map((row) => [row.id, sql<number>`count(*) filter (where ${isNew(row)})`.mapWith(Number)]),
+    );
+    return tx.select(counts).from(listings);
+  };
+  try {
+    const [counted] = await withSearchTimeout(db, count);
+    return rows.map((row) => counted![row.id]!);
+  } catch (err) {
+    if (err instanceof SearchTooBroadError) return null;
+    throw err;
+  }
+}
+
+async function withNewCount(db: Database, viewer: Viewer, row: Row, now: Date): Promise<SavedSearch> {
+  const [found] = await countNew(db, viewer, [row], now);
   const [newestOnly] = await usaJobsNewestOnly(db, viewer, [row]);
-  return toSavedSearch(row, newCount!, newestOnly!);
+  return toSavedSearch(row, found!, newestOnly!);
 }
 
 // The viewer's Saved Searches, oldest first, then by name.
@@ -111,7 +132,7 @@ export async function createSavedSearch(
       .values({ ...input, userId: viewer.userId, lastViewedAt: now, createdAt: now })
       .returning();
     const [newestOnly] = await usaJobsNewestOnly(tx, viewer, [row!]);
-    return toSavedSearch(row!, 0, newestOnly!);
+    return toSavedSearch(row!, { newCount: 0, tooBroad: false }, newestOnly!);
   });
 }
 
@@ -136,12 +157,12 @@ export async function viewSavedSearch(
   now: Date,
 ): Promise<SavedSearch | null> {
   if (!UUID.test(id)) return null;
-  return db.transaction(async (tx) => {
+  const before = await db.transaction(async (tx) => {
     const [row] = await tx.select().from(savedSearches).where(own(viewer, id)).for("update");
-    if (!row) return null;
-    await tx.update(savedSearches).set({ lastViewedAt: now }).where(own(viewer, id));
-    return withNewCount(tx, viewer, row, now);
+    if (row) await tx.update(savedSearches).set({ lastViewedAt: now }).where(own(viewer, id));
+    return row;
   });
+  return before ? withNewCount(db, viewer, before, now) : null;
 }
 
 export async function deleteSavedSearch(db: Database, viewer: Viewer, id: string): Promise<boolean> {

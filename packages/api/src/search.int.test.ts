@@ -52,6 +52,20 @@ async function fetched(title: string, rest: Partial<typeof jobListings.$inferIns
     .values({ title, companyName: "Acme", postedAt: clock.now(), createdAt: clock.now(), ...rest });
 }
 
+// Keywords that can't be looked up in the index of words: each letter has an accent mark of its own,
+// which no letter is written with. With slowToRead's Job Listings, they take over 3 seconds to read for.
+const SLOW_KEYWORDS = Array.from({ length: 66 }, (_, i) => `${"qxz"[i % 3]}\u0303`).join(",");
+
+// Job Listings whose descriptions take seconds to read through for SLOW_KEYWORDS.
+async function slowToRead() {
+  await testDb.db.$client.query(
+    `insert into job_listings (title, company_name, description, posted_at, created_at)
+     select 'Long read ' || n, 'Acme', repeat('lorem ipsum dolor sit amet ', 40000), $1, $1
+     from generate_series(1, 30) as n`,
+    [clock.now()],
+  );
+}
+
 type Query = Record<string, string | string[]>;
 
 async function feed(cookie: string, query: Query): Promise<JobListingsResponse> {
@@ -343,7 +357,7 @@ describe("Saved Searches", () => {
 
     const made = await create(cookie);
     expect((await list(cookie)).savedSearches).toEqual([
-      { ...WELDING, id: made.id, newCount: 0, usaJobsNewestOnly: false },
+      { ...WELDING, id: made.id, newCount: 0, tooBroad: false, usaJobsNewestOnly: false },
     ]);
 
     const edited = {
@@ -355,7 +369,7 @@ describe("Saved Searches", () => {
     };
     expect((await send("put", cookie, `/${made.id}`, edited)).status).toBe(200);
     expect((await list(cookie)).savedSearches).toEqual([
-      { ...edited, id: made.id, newCount: 0, usaJobsNewestOnly: false },
+      { ...edited, id: made.id, newCount: 0, tooBroad: false, usaJobsNewestOnly: false },
     ]);
 
     expect((await send("delete", cookie, `/${made.id}`)).status).toBe(200);
@@ -493,6 +507,31 @@ describe("Saved Searches", () => {
       expect((await send("post", cookie, "", bad)).status).toBe(400);
     }
   });
+
+  it("counts each on its own, saying which is too broad to count", async () => {
+    const { cookie } = await signIn();
+    const ohio = await create(cookie, { ...WELDING, name: "Ohio", keywords: "", places: ["Ohio"] });
+    const slow = await create(cookie, { ...WELDING, name: "Slow", keywords: SLOW_KEYWORDS });
+    clock.advance(HOUR_MS);
+    await fetched("Welder", { locationText: "Columbus, OH" });
+    await slowToRead();
+
+    const started = Date.now();
+    const { savedSearches } = await list(cookie);
+    expect(savedSearches).toEqual([
+      expect.objectContaining({ id: ohio.id, newCount: 1, tooBroad: false }),
+      expect.objectContaining({ id: slow.id, newCount: 0, tooBroad: true }),
+    ]);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(3000);
+
+    // Opening it says so too, and its Job Listings can't be shown.
+    const opened = await send("post", cookie, `/${slow.id}/view`);
+    expect(opened.body).toMatchObject({ newCount: 0, tooBroad: true });
+    const feedRes = await request(app())
+      .get(`/api/job-listings?savedSearch=${slow.id}`)
+      .set("Cookie", cookie);
+    expect(feedRes.status).toBe(422);
+  }, 60_000);
 
   it("stops a Demo Account at 20, however fast they're added, but not a real User", async () => {
     const demo = await startDemo(app());

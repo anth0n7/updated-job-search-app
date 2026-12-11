@@ -528,9 +528,15 @@ export function createFakeApi({
       };
       return json(res);
     }
-    const input = body as Omit<SavedSearch, "id" | "newCount" | "usaJobsNewestOnly">;
+    const input = body as Omit<SavedSearch, "id" | "newCount" | "tooBroad" | "usaJobsNewestOnly">;
     if (!id) {
-      const made: SavedSearch = { ...input, id: newId("search"), newCount: 0, usaJobsNewestOnly: false };
+      const made: SavedSearch = {
+        ...input,
+        id: newId("search"),
+        newCount: 0,
+        tooBroad: false,
+        usaJobsNewestOnly: false,
+      };
       state.savedSearches.push(made);
       return json(made, 201);
     }
