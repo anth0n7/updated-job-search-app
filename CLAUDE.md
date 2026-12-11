@@ -8,7 +8,7 @@ Issues and the wayfinder map live in GitHub Issues on anth0n7/updated-job-search
 
 ### Domain docs
 
-Single-context: `GLOSSARY.md` at the repo root. See `docs/agents/domain.md`.
+`GLOSSARY.md` holds the domain words and `docs/adr` the decisions. `docs/agents/domain.md` says when to read each.
 
 ### Running, testing, databases and deploys
 
