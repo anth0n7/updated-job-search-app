@@ -181,19 +181,21 @@ test("Setup views", async ({ page, signInAsNewUser }) => {
     await held;
     await route.continue();
   });
+  const reading = page.waitForRequest("**/api/resumes/*/parse");
   await page.getByLabel("Resume file").setInputFiles("packages/core/src/fixtures/resumes/nurse.pdf");
-  await expect(page.getByText("Filling in your Profile")).toBeVisible();
+  await reading;
   await shoot(page, "setup-reading");
   carryOn();
 
   const review = page.getByRole("heading", { name: "Check your Profile" });
+  await expect(review).toBeVisible();
   for (const theme of themes) {
+    await useTheme(page, theme);
+    // What was read is kept, so the Review opens again after the reload.
+    await page.getByRole("button", { name: "Continue with this Resume" }).click();
     await expect(review).toBeVisible();
     // Whole page: what matters here runs below the fold.
     await page.screenshot({ path: path.join(dir, `setup-review-${theme}.png`), fullPage: true });
-    // What was read is kept, so the Review opens again after the reload.
-    await useTheme(page, theme === "light" ? "dark" : "light");
-    await page.getByRole("button", { name: "Continue with this Resume" }).click();
   }
   await page.getByRole("button", { name: "View the redacted copy" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
