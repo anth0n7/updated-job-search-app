@@ -25,6 +25,11 @@ Express API as one function under `/api`. Postgres is on Neon Free.
 
 Rewrites send `/api/*` to the function and every other path to `index.html`.
 
+**Production logs** only go back about an hour on the Hobby plan; an older `--since` is refused.
+`npx vercel logs --environment production --json` shows the events the app logs, such as
+`company_find`. `npx vercel logs requests --environment production --json` shows every request's
+path and status code.
+
 Migrations are add-before-remove: add a column or table in one deploy, start using it, and remove the old
 one in a later deploy. That way the code that's live during a migration still works.
 
