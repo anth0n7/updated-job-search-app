@@ -78,6 +78,12 @@ export async function copyDemoSeed(db: Database, userId: string, now: Date): Pro
 
 // The Demo Account's own rows. Expects the shared sample Job Listings to exist already.
 async function seedPersonalRows(tx: Tx, userId: string, now: Date): Promise<void> {
+  const resumeId = await seedSampleProfile(tx, userId, now);
+  await seedJobSearch(tx, userId, resumeId, now);
+}
+
+// The sample User's Profile and Primary Resume, with what the Resume says. Returns the Resume's id.
+export async function seedSampleProfile(tx: Tx, userId: string, now: Date): Promise<string> {
   await tx.insert(profiles).values({ userId, ...sample.PROFILE, updatedAt: daysAgo(now, 7) });
 
   const [resume] = await tx
@@ -107,7 +113,11 @@ async function seedPersonalRows(tx: Tx, userId: string, now: Date): Promise<void
   await tx
     .insert(projects)
     .values(sample.PROJECTS.map(({ quote, ...p }) => ({ userId, ...p, ...fromResume(quote) })));
+  return resumeId;
+}
 
+// The sample User's Saved Searches, hand-added Job Listings, Applications and Matches.
+async function seedJobSearch(tx: Tx, userId: string, resumeId: string, now: Date): Promise<void> {
   await tx.insert(savedSearches).values(
     sample.SAVED_SEARCHES.map(({ lastViewedDaysAgo, ...s }) => ({
       userId,
