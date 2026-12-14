@@ -23,7 +23,8 @@ export { expect } from "@playwright/test";
 
 // The demo's real Job Listings change with each snapshot (npm run demo:snapshot), so tests pick cards
 // by what they show, never by title.
-const STAGE_ON_CARD = /\b(Saved|Applied|Interviewing|Offer|Rejected|Withdrawn)\b/;
+// A card's text runs together ("2d agoOffer"), so no word boundaries.
+const STAGE_ON_CARD = /Saved|Applied|Interviewing|Offer|Rejected|Withdrawn/;
 
 // The first card in a feed tab without an Application, as the button that opens it, with its title
 // and company.
