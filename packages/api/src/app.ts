@@ -641,10 +641,16 @@ export function createApp({
     const input = parse(findCompanyRequest, req.body, res);
     if (!input) return;
     const found = await findCompanyBoards(companyDeps, viewerOf(res), input.query);
+    // What was typed stays out of the log: it can be anything.
     if (!found.ok) {
+      logger.info("company_find", { outcome: found.refusal });
       refuseCompany(res, found.refusal);
       return;
     }
+    logger.info("company_find", {
+      outcome: found.problem ?? "found",
+      providers: found.boards.map((b) => b.provider),
+    });
     const body: FindCompanyResponse = { boards: found.boards, problem: found.problem };
     res.json(body);
   });

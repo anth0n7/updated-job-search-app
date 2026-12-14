@@ -9,11 +9,12 @@ import {
   leverJob,
   type TestDatabase,
 } from "@ardua/core/testing";
+import { createLogger } from "@ardua/core";
 import { eq } from "drizzle-orm";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
-import { sessionCookieFor, startDemo, TEST_AUTH_SECRET, testLogger } from "./testing.ts";
+import { sessionCookieFor, startDemo, TEST_AUTH_SECRET } from "./testing.ts";
 
 // Users adding Watched Companies, with Greenhouse, Lever and Ashby faked.
 
@@ -22,11 +23,13 @@ let clock: ReturnType<typeof createFakeClock>;
 let sources: ReturnType<typeof createFakeJobSources>;
 let cookie: string;
 let userId: string;
+let logs: string[];
 
 beforeEach(async () => {
   testDb = await createTestDatabase();
   clock = createFakeClock(new Date("2026-12-11T06:17:00Z"));
   sources = createFakeJobSources();
+  logs = [];
   ({ userId, cookie } = await signIn());
 });
 afterEach(async () => {
@@ -44,8 +47,10 @@ const app = () =>
     clock,
     authSecret: TEST_AUTH_SECRET,
     jobSourceFetcher: sources.fetcher,
-    logger: testLogger,
+    logger: createLogger((line) => logs.push(line), { codedErrorMessages: true }),
   });
+const logged = (event: string) =>
+  logs.map((line) => JSON.parse(line) as Record<string, unknown>).filter((l) => l.event === event);
 const list = (as = cookie) => request(app()).get("/api/watched-companies").set("Cookie", as);
 const find = (query: string, as = cookie) =>
   request(app()).post("/api/watched-companies/find").set("Cookie", as).send({ query });
@@ -125,6 +130,22 @@ describe("finding a company", () => {
     expect(sources.requests).toEqual([]);
     sources.answer("acme", { noAnswer: true });
     expect((await find("jobs.lever.co/acme").expect(200)).body.problem).toBe("unreachable");
+  });
+
+  it("logs what each lookup found, but not what was typed", async () => {
+    sources.answer("acme", { json: [leverJob("1")] });
+    await find("jobs.lever.co/acme").expect(200);
+    await find("Initech").expect(200);
+    for (let i = 0; i < 18; i++) await find("jobs.lever.co/acme").expect(200);
+    await find("jobs.lever.co/acme").expect(429);
+
+    const lookups = logged("company_find");
+    expect(lookups.slice(0, 2)).toEqual([
+      { level: "info", event: "company_find", outcome: "found", providers: ["lever"] },
+      { level: "info", event: "company_find", outcome: "not_found", providers: [] },
+    ]);
+    expect(lookups.at(-1)).toEqual({ level: "info", event: "company_find", outcome: "too_many_lookups" });
+    expect(logs.join("\n")).not.toMatch(/initech/i);
   });
 
   it("says when it's already watched, whatever its capital letters", async () => {
