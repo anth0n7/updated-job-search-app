@@ -650,6 +650,7 @@ export function createApp({
     logger.info("company_find", {
       outcome: found.problem ?? "found",
       providers: found.boards.map((b) => b.provider),
+      unreachable: found.unreachable,
     });
     const body: FindCompanyResponse = { boards: found.boards, problem: found.problem };
     res.json(body);
@@ -659,6 +660,7 @@ export function createApp({
     const input = parse(addCompanyRequest, req.body, res);
     if (!input) return;
     const added = await addWatchedCompany(companyDeps, viewerOf(res), input);
+    logger.info("company_add", { outcome: added.ok ? "added" : added.refusal, provider: input.provider });
     if (!added.ok) {
       refuseCompany(res, added.refusal);
       return;

@@ -106,12 +106,13 @@ const isBoard = ({ provider, board }: { provider: BoardProvider; board: string }
   );
 
 // Finds the board a link is to, or the boards a company by this name seems to have. Only a guess
-// for a name, so the User confirms it.
+// for a name, so the User confirms it. unreachable says a site couldn't be asked, even when another
+// found the company.
 export async function findCompanyBoards(
   { db, clock, fetcher }: AddCompanyDeps,
   viewer: Viewer,
   query: string,
-): Promise<({ ok: true } & FindCompanyResponse) | Refused> {
+): Promise<({ ok: true; unreachable: boolean } & FindCompanyResponse) | Refused> {
   const refusal = await whyRefused(db, viewer, clock.now());
   if (refusal) return { ok: false, refusal };
   if (!fetcher) return { ok: false, refusal: "unavailable" };
@@ -120,7 +121,7 @@ export async function findCompanyBoards(
 
   const url = linkIn(query);
   const linked = url && boardInLink(url);
-  if (url && !linked) return { ok: true, boards: [], problem: "unsupported" };
+  if (url && !linked) return { ok: true, boards: [], problem: "unsupported", unreachable: false };
 
   let unreachable = false;
   const look = async (provider: BoardProvider, board: string): Promise<FoundBoard | null> => {
@@ -152,7 +153,7 @@ export async function findCompanyBoards(
       );
   const boards = found.filter((b) => b !== null);
   const problem = boards.length > 0 ? null : unreachable ? "unreachable" : "not_found";
-  return { ok: true, boards, problem };
+  return { ok: true, boards, problem, unreachable };
 }
 
 // What a board's company is called, everywhere: the name it has already, Greenhouse's name for it,
