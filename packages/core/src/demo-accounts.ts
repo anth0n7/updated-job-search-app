@@ -1,4 +1,4 @@
-import { and, count, eq, gt, lt, lte, sql } from "drizzle-orm";
+import { and, count, eq, gt, isNull, lt, lte, notExists, notInArray, sql } from "drizzle-orm";
 import type { Database, Tx } from "./db/client.ts";
 import {
   applicationNotes,
@@ -20,7 +20,7 @@ import {
   stageChanges,
   users,
 } from "./db/schema.ts";
-import { SAMPLE_JOB_LISTINGS, type SampleListing } from "./demo-seed/sample-job-listings.ts";
+import type { DemoSeed } from "./demo-seed/seeds.ts";
 import * as sample from "./demo-seed/sample-user.ts";
 import { freezeToSuitStage } from "./frozen-applications.ts";
 import { saveMatch } from "./matches.ts";
@@ -43,43 +43,63 @@ const HOUR_MS = 60 * 60 * 1000;
 const hoursAgo = (now: Date, h: number) => new Date(now.getTime() - h * HOUR_MS);
 const daysAgo = (now: Date, d: number) => hoursAgo(now, d * 24);
 
-// Writes the shared sample Job Listings, dated relative to SAMPLE_DATES_ANCHOR. Fixed ids make this an update after the
-// first time, which keeps the set in step with the seed file; the update never
-// changes what another Demo Account sees, because the dates are fixed.
-async function upsertSampleJobListings(tx: Tx) {
-  const rows = Object.values(SAMPLE_JOB_LISTINGS).map((l: SampleListing) => ({
-    id: l.id,
-    kind: "sample" as const,
-    ownerUserId: null,
-    title: l.title,
-    companyName: l.companyName,
-    companyDomain: null,
-    locationText: l.locationText,
-    workMode: l.workMode,
-    salaryText: l.salaryText,
-    description: l.description,
-    postedAt: hoursAgo(SAMPLE_DATES_ANCHOR, l.postedHoursAgo),
-  }));
-  for (const row of rows) {
-    const { id: _id, ...rest } = row;
-    await tx.insert(jobListings).values(row).onConflictDoUpdate({ target: jobListings.id, set: rest });
+// Writes the shared sample Job Listings, dated relative to SAMPLE_DATES_ANCHOR. Fixed ids make this an
+// update after the first time, which keeps the set in step with the seed file; the update never changes
+// what another Demo Account sees, because the dates are fixed. Sample Job Listings no longer in the seed
+// leave every feed: deleted, or closed while a Demo Account's Application still holds one.
+async function upsertSampleJobListings(tx: Tx, seed: DemoSeed, now: Date) {
+  for (const l of seed.listings) {
+    const row = {
+      kind: "sample" as const,
+      ownerUserId: null,
+      title: l.title,
+      companyName: l.companyName,
+      companyDomain: l.companyDomain,
+      locationText: l.locationText,
+      workMode: l.workMode,
+      salaryText: l.salaryText,
+      description: l.description,
+      postedAt: hoursAgo(SAMPLE_DATES_ANCHOR, l.postedHoursAgo),
+      closedAt: null,
+    };
+    await tx
+      .insert(jobListings)
+      .values({ id: l.id, ...row })
+      .onConflictDoUpdate({ target: jobListings.id, set: row });
   }
+
+  const retired = and(
+    eq(jobListings.kind, "sample"),
+    notInArray(
+      jobListings.id,
+      seed.listings.map((l) => l.id),
+    ),
+  );
+  const held = tx
+    .select({ id: applications.id })
+    .from(applications)
+    .where(eq(applications.jobListingId, jobListings.id));
+  await tx.delete(jobListings).where(and(retired, notExists(held)));
+  await tx
+    .update(jobListings)
+    .set({ closedAt: now })
+    .where(and(retired, isNull(jobListings.closedAt)));
 }
 
 // Gives a new Demo Account its own copy of the sample User's personal rows:
 // Profile, Primary Resume, Saved Searches, hand-added Job Listings, Applications,
-// and the stored Matches from the sample data. Every date is relative to `now`.
-export async function copyDemoSeed(db: Database, userId: string, now: Date): Promise<void> {
+// and the stored Matches from the seed. Every date is relative to `now`.
+export async function copyDemoSeed(db: Database, userId: string, now: Date, seed: DemoSeed): Promise<void> {
   await db.transaction(async (tx) => {
-    await upsertSampleJobListings(tx);
-    await seedPersonalRows(tx, userId, now);
+    await upsertSampleJobListings(tx, seed, now);
+    await seedPersonalRows(tx, userId, now, seed);
   });
 }
 
 // The Demo Account's own rows. Expects the shared sample Job Listings to exist already.
-async function seedPersonalRows(tx: Tx, userId: string, now: Date): Promise<void> {
+async function seedPersonalRows(tx: Tx, userId: string, now: Date, seed: DemoSeed): Promise<void> {
   const resumeId = await seedSampleProfile(tx, userId, now);
-  await seedJobSearch(tx, userId, resumeId, now);
+  await seedJobSearch(tx, userId, resumeId, now, seed);
 }
 
 // The sample User's Profile and Primary Resume, with what the Resume says. Returns the Resume's id.
@@ -117,7 +137,13 @@ export async function seedSampleProfile(tx: Tx, userId: string, now: Date): Prom
 }
 
 // The sample User's Saved Searches, hand-added Job Listings, Applications and Matches.
-async function seedJobSearch(tx: Tx, userId: string, resumeId: string, now: Date): Promise<void> {
+async function seedJobSearch(
+  tx: Tx,
+  userId: string,
+  resumeId: string,
+  now: Date,
+  seed: DemoSeed,
+): Promise<void> {
   await tx.insert(savedSearches).values(
     sample.SAVED_SEARCHES.map(({ lastViewedDaysAgo, ...s }) => ({
       userId,
@@ -127,12 +153,9 @@ async function seedJobSearch(tx: Tx, userId: string, resumeId: string, now: Date
     })),
   );
 
-  const handAddedIds = {} as Record<sample.HandAddedKey, string>;
-  for (const [key, l] of Object.entries(sample.HAND_ADDED_LISTINGS) as [
-    sample.HandAddedKey,
-    (typeof sample.HAND_ADDED_LISTINGS)[sample.HandAddedKey],
-  ][]) {
-    const { postedDaysAgo, ...rest } = l;
+  const handAddedIds: Record<string, string> = {};
+  for (const [key, l] of Object.entries(seed.handAdded)) {
+    const { postedDaysAgo, match: _match, ...rest } = l;
     const [row] = await tx
       .insert(jobListings)
       .values({ ...rest, kind: "hand_added", ownerUserId: userId, postedAt: daysAgo(now, postedDaysAgo) })
@@ -141,9 +164,8 @@ async function seedJobSearch(tx: Tx, userId: string, resumeId: string, now: Date
   }
 
   const applicationIds: string[] = [];
-  for (const a of sample.APPLICATIONS) {
-    const jobListingId =
-      "sample" in a.listing ? SAMPLE_JOB_LISTINGS[a.listing.sample].id : handAddedIds[a.listing.handAdded];
+  for (const a of seed.applications) {
+    const jobListingId = "shared" in a.listing ? a.listing.shared : handAddedIds[a.listing.handAdded]!;
     const first = a.stages[0]!;
     const last = a.stages.at(-1)!;
     const [app] = await tx
@@ -174,14 +196,20 @@ async function seedJobSearch(tx: Tx, userId: string, resumeId: string, now: Date
     }
   }
 
-  for (const l of Object.values(SAMPLE_JOB_LISTINGS)) {
+  // Each scored shortly after its Job Listing was posted.
+  const scored = [
+    ...seed.listings.map((l) => ({ id: l.id, match: l.match, postedHoursAgo: l.postedHoursAgo })),
+    ...Object.entries(seed.handAdded).flatMap(([key, l]) =>
+      l.match ? [{ id: handAddedIds[key]!, match: l.match, postedHoursAgo: l.postedDaysAgo * 24 }] : [],
+    ),
+  ];
+  for (const { id, match, postedHoursAgo } of scored) {
     await saveMatch(tx, {
       userId,
-      jobListingId: l.id,
-      ...l.match,
+      jobListingId: id,
+      ...match,
       resumeId,
-      // Scored shortly after each Job Listing was posted.
-      scoredAt: hoursAgo(now, Math.max(0, l.postedHoursAgo - 0.5)),
+      scoredAt: hoursAgo(now, Math.max(0, postedHoursAgo - 0.5)),
     });
   }
 
@@ -211,15 +239,17 @@ export const DEMO_RESET_COLUMNS = [
 ];
 
 // Reset demo: replaces the Demo Account's personal rows with a fresh copy of the sample
-// data, dated from the account's creation as the first copy was, and forgets its feed visits. The account, its expiry,
-// and its AI usage stay, so used live Matches don't refill.
-export async function resetDemoAccount(db: Database, viewer: Viewer): Promise<void> {
+// data, dated from the account's creation as the first copy was, and forgets its feed visits.
+// The account, its expiry, and its AI usage stay, so used live Matches don't refill.
+export async function resetDemoAccount(db: Database, viewer: Viewer, seed: DemoSeed): Promise<void> {
   const userId = viewer.userId;
   await db.transaction(async (tx) => {
     for (const column of DEMO_RESET_COLUMNS) {
       await tx.delete(column.table).where(eq(column, userId));
     }
-    await seedPersonalRows(tx, userId, viewer.createdAt);
+    // The seed may have changed since the account was made.
+    await upsertSampleJobListings(tx, seed, viewer.createdAt);
+    await seedPersonalRows(tx, userId, viewer.createdAt, seed);
     // The New tab starts over as well, as on a first visit.
     await tx.update(users).set({ feedSeenAt: null, feedNewSince: null }).where(eq(users.id, userId));
   });

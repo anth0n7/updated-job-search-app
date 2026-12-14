@@ -332,7 +332,7 @@ generated SQL, and commit it.
 
 ## Checks
 
-`npm run proof` runs every check below except `smoke:scoring`, carries on past a failure, and exits
+`npm run proof` runs every check below except `smoke:scoring` and `demo:snapshot`, carries on past a failure, and exits
 non-zero if any failed. Its raw output is `proof/<commit hash>.log` in the checkout that ran it
 (`git worktree list` finds the others), which says if the working tree was dirty. Read that log
 before running the checks again on the same commit. The pre-push hook runs the types and unit tests.
@@ -345,3 +345,13 @@ npm run test:e2e     # builds, then runs Playwright against a throwaway database
 npm run smoke:scoring  # one real Match, for under a cent; every test fakes Anthropic. Run it only when the owner asks
 npm run screenshots  # saves the main views to screenshots/ (docs/agents/pr-screenshots.md)
 ```
+
+### The demo's real Job Listings
+
+Demo Accounts see the Job Listings in `packages/core/src/demo-seed/real-job-listings.json`: real ones
+from the Watched Companies' boards, each with the sample User's Match. `npm run demo:snapshot` makes a
+new one. It fetches every board into a throwaway database, scores the likeliest junior-developer Job
+Listings with the real Anthropic API (about 2 cents), and keeps the 24 best Matches. Run it only when
+the owner asks. Afterwards, check that the sample Applications in `demo-seed/seeds.ts`, which name
+Job Listings by their place in the file, still read right. The next deploy takes the old ones out of
+every Demo Account's feed. Tests use the fictional set in `demo-seed/sample-job-listings.ts`.

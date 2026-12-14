@@ -24,6 +24,7 @@ import {
   readFixture,
   type FakeResumeFiles,
   type TestDatabase,
+  FICTIONAL_DEMO_SEED,
 } from "@ardua/core/testing";
 import { eq, sql } from "drizzle-orm";
 import request from "supertest";
@@ -47,7 +48,14 @@ beforeEach(() => {
 });
 
 const app = () =>
-  createApp({ db: testDb.db, clock, authSecret: TEST_AUTH_SECRET, resumeFiles: files, logger: testLogger });
+  createApp({
+    db: testDb.db,
+    clock,
+    authSecret: TEST_AUTH_SECRET,
+    demoSeed: FICTIONAL_DEMO_SEED,
+    resumeFiles: files,
+    logger: testLogger,
+  });
 const deleteAccount = (cookie: string) => request(app()).delete("/api/account").set("Cookie", cookie);
 const upload = (cookie: string) =>
   request(app())
@@ -63,7 +71,7 @@ async function userWithEverything(jobListingId: string) {
   const { userId, sessionToken } = await createUserWithSession(testDb.db, clock);
   const cookie = sessionCookieFor(sessionToken);
   const now = clock.now();
-  await copyDemoSeed(testDb.db, userId, now);
+  await copyDemoSeed(testDb.db, userId, now, FICTIONAL_DEMO_SEED);
   await upload(cookie);
   await testDb.db.insert(accounts).values({
     id: crypto.randomUUID(),

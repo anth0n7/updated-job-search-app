@@ -11,6 +11,7 @@ import {
   type FakeAnthropic,
   type FakeResumeFiles,
   type TestDatabase,
+  FICTIONAL_DEMO_SEED,
 } from "@ardua/core/testing";
 import {
   type ParseResumeResponse,
@@ -50,6 +51,7 @@ const app = (over = {}) =>
     db: testDb.db,
     clock,
     authSecret: TEST_AUTH_SECRET,
+    demoSeed: FICTIONAL_DEMO_SEED,
     anthropic: anthropic.clients,
     resumeFiles: files,
     logger: testLogger,

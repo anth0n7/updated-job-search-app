@@ -6,6 +6,7 @@ import {
   type FakeAnthropic,
   type ScriptedReply,
   type TestDatabase,
+  FICTIONAL_DEMO_SEED,
 } from "@ardua/core/testing";
 import {
   aiUsage,
@@ -62,6 +63,7 @@ const app = () =>
     db: testDb.db,
     clock,
     authSecret: TEST_AUTH_SECRET,
+    demoSeed: FICTIONAL_DEMO_SEED,
     anthropic: anthropic.clients,
     logger: testLogger,
   });
@@ -895,7 +897,13 @@ describe("AI limits", () => {
 
   it("shows scoring as paused without an Anthropic key", async () => {
     const { cookie } = await newUser();
-    const keyless = createApp({ db: testDb.db, clock, authSecret: TEST_AUTH_SECRET, logger: testLogger });
+    const keyless = createApp({
+      db: testDb.db,
+      clock,
+      authSecret: TEST_AUTH_SECRET,
+      demoSeed: FICTIONAL_DEMO_SEED,
+      logger: testLogger,
+    });
     const res = await request(keyless)
       .post(`/api/job-listings/${await fetched()}/score`)
       .set("Cookie", cookie);

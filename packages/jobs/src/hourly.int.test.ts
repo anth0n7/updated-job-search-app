@@ -19,6 +19,7 @@ import {
   createTestDatabase,
   createUserWithSession,
   type TestDatabase,
+  FICTIONAL_DEMO_SEED,
 } from "@ardua/core/testing";
 import { count, eq, type SQL } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -42,7 +43,7 @@ async function startDemoAccount(): Promise<string> {
     kind: "demo",
     expiresAt: new Date(now.getTime() + DEMO_LIFETIME_MS),
   });
-  await copyDemoSeed(testDb.db, userId, now);
+  await copyDemoSeed(testDb.db, userId, now, FICTIONAL_DEMO_SEED);
   return userId;
 }
 

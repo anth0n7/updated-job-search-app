@@ -8,6 +8,7 @@ import {
   greenhouseJob,
   leverJob,
   type TestDatabase,
+  FICTIONAL_DEMO_SEED,
 } from "@ardua/core/testing";
 import type { FetchStatusResponse, HowItWorksResponse, JobDetails } from "@ardua/shared";
 import { eq } from "drizzle-orm";
@@ -32,7 +33,14 @@ afterEach(async () => {
   await testDb.destroy();
 });
 
-const app = () => createApp({ db: testDb.db, clock, authSecret: TEST_AUTH_SECRET, logger: testLogger });
+const app = () =>
+  createApp({
+    db: testDb.db,
+    clock,
+    authSecret: TEST_AUTH_SECRET,
+    demoSeed: FICTIONAL_DEMO_SEED,
+    logger: testLogger,
+  });
 
 const watch = (board: string) =>
   testDb.db.insert(watchedCompanies).values({ provider: "greenhouse", board, companyName: "Acme" });

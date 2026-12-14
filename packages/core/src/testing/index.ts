@@ -15,3 +15,5 @@ export {
   type FakeJobSources,
 } from "./job-sources.ts";
 export { createFakeUsaJobs, usaJob, usaJobsResults, type FakeUsaJobs } from "./usajobs.ts";
+// The fictional demo seed, written to fit the tests.
+export { FICTIONAL_DEMO_SEED } from "../demo-seed/seeds.ts";

@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { test as base } from "@playwright/test";
+import { test as base, type Locator } from "@playwright/test";
 
 // Each test (and each retry) comes from its own client address, as the API sees it, so the
 // limit of 5 new Demo Accounts per address per hour counts tests separately.
@@ -20,3 +20,21 @@ export const test = base.extend<{ signInAsNewUser: () => Promise<void> }>({
 });
 
 export { expect } from "@playwright/test";
+
+// The demo's real Job Listings change with each snapshot (npm run demo:snapshot), so tests pick cards
+// by what they show, never by title.
+const STAGE_ON_CARD = /\b(Saved|Applied|Interviewing|Offer|Rejected|Withdrawn)\b/;
+
+// The first card in a feed tab without an Application, as the button that opens it, with its title
+// and company.
+export async function cardWithoutApplication(feed: Locator) {
+  const item = feed.getByRole("listitem").filter({ hasNotText: STAGE_ON_CARD }).first();
+  const name = (await item.getByRole("button").first().getAttribute("aria-label"))!;
+  const at = name.lastIndexOf(" at ");
+  return {
+    card: feed.getByRole("button", { name, exact: true }),
+    name,
+    title: name.slice(0, at),
+    companyName: name.slice(at + 4),
+  };
+}

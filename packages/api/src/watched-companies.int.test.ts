@@ -8,6 +8,7 @@ import {
   greenhouseJob,
   leverJob,
   type TestDatabase,
+  FICTIONAL_DEMO_SEED,
 } from "@ardua/core/testing";
 import { createLogger } from "@ardua/core";
 import { eq } from "drizzle-orm";
@@ -46,6 +47,7 @@ const app = () =>
     db: testDb.db,
     clock,
     authSecret: TEST_AUTH_SECRET,
+    demoSeed: FICTIONAL_DEMO_SEED,
     jobSourceFetcher: sources.fetcher,
     logger: createLogger((line) => logs.push(line), { codedErrorMessages: true }),
   });

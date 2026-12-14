@@ -3,7 +3,7 @@ import { createAiGateway, type AnthropicClients } from "./ai-gateway.ts";
 import type { Clock } from "./clock.ts";
 import type { Database } from "./db/client.ts";
 import { aiUsage, matches } from "./db/schema.ts";
-import { copyDemoSeed } from "./demo-accounts.ts";
+import { seedSampleProfile } from "./demo-accounts.ts";
 import { insertHandAddedJobListing } from "./hand-added-job-listings.ts";
 import type { Logger } from "./log.ts";
 import { scoreJobListing } from "./match-scorer.ts";
@@ -48,8 +48,7 @@ export async function smokeScoring(deps: {
   const now = clock.now();
   const { userId } = await createUserWithSession(db, clock, { kind: "real" });
   const viewer: Viewer = { userId, name: "Sample User", kind: "real", expiresAt: null, createdAt: now };
-  // The sample User's Profile and Resume.
-  await copyDemoSeed(db, userId, now);
+  await db.transaction((tx) => seedSampleProfile(tx, userId, now));
   const id = await db.transaction((tx) => insertHandAddedJobListing(tx, userId, SAMPLE_JOB_LISTING, now));
 
   const ai = createAiGateway({ db, clock, clients, logger });

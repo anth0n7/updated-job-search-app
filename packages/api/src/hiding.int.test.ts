@@ -5,6 +5,7 @@ import {
   createTestDatabase,
   createUserWithSession,
   type TestDatabase,
+  FICTIONAL_DEMO_SEED,
 } from "@ardua/core/testing";
 import type {
   ApplicationsResponse,
@@ -37,6 +38,7 @@ const app = () =>
     db: testDb.db,
     clock,
     authSecret: TEST_AUTH_SECRET,
+    demoSeed: FICTIONAL_DEMO_SEED,
     anthropic: anthropic.clients,
     logger: testLogger,
   });
