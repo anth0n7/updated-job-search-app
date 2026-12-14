@@ -30,7 +30,7 @@ import {
 } from "./match-scorer.ts";
 import { outsideProfile } from "./profile-filter.ts";
 import { getPreferences } from "./profiles.ts";
-import { fitsSearch, SearchTooBroadError, titleIsCloseTo, withSearchTimeout } from "./search.ts";
+import { fitsSearch, searchInParts, titleIsCloseTo } from "./search.ts";
 import type { Viewer } from "./viewer.ts";
 import { viewerJobListings } from "./viewer-job-listings.ts";
 
@@ -67,8 +67,8 @@ type Queued = { id: string; isUnscored: boolean; needsRescoring: boolean };
 
 // A User's Job Listings to score ahead of time, newest first. Those the Profile filters let through
 // whose title is close to a target title, or that fit a Saved Search, if they have no Match yet or an
-// out of date one. A Saved Search that takes too long to look through is left out: the rest are looked
-// through each on its own. Throws when even the target titles alone take too long.
+// out of date one. A Saved Search that takes too long to look through is left out (searchInParts).
+// Throws when even the target titles alone take too long.
 async function scoringQueue(
   db: Database,
   viewer: Viewer,
@@ -81,33 +81,31 @@ async function scoringQueue(
   const searches = (await db.select().from(savedSearches).where(eq(savedSearches.userId, viewer.userId))).map(
     (s) => searchCriteria.parse(s),
   );
-  const queued = (titles: string[], criteria: SearchCriteria[]) =>
-    withSearchTimeout(db, (tx) => queuedFor(tx, viewer, now, titles, criteria, options)).catch((err) => {
-      if (err instanceof SearchTooBroadError) return null;
-      throw err;
-    });
-
-  let rows = await queued(prefs.targetTitles, searches);
-  if (!rows) {
-    const byTitle = await queued(prefs.targetTitles, []);
-    // Then it isn't a Saved Search that's slow, but the database: trying each would only wait longer.
-    if (!byTitle) throw new Error("Choosing what to score took too long");
-    const each = [byTitle, ...(await inTurn(searches, (s) => queued([], [s])))];
-    const byId = new Map(each.flatMap((found) => found ?? []).map((row) => [row.id, row]));
-    rows = [...byId.values()].sort(
-      (a, b) => b.postedAt.getTime() - a.postedAt.getTime() || (a.id < b.id ? -1 : 1),
-    );
-  }
+  // The target titles first: they're quick to look through.
+  const parts: (SearchCriteria | "titles")[] = ["titles", ...searches];
+  const found = await searchInParts(
+    db,
+    parts,
+    (tx, some) =>
+      queuedFor(
+        tx,
+        viewer,
+        now,
+        some.includes("titles") ? prefs.targetTitles : [],
+        some.filter((part) => part !== "titles"),
+        options,
+      ),
+    { firstIsQuick: true },
+  );
+  const rows =
+    "together" in found
+      ? found.together
+      : [...new Map(found.each.flatMap((one) => one ?? []).map((row) => [row.id, row])).values()].sort(
+          (a, b) => b.postedAt.getTime() - a.postedAt.getTime() || (a.id < b.id ? -1 : 1),
+        );
   return rows
     .filter((listing) => outsideProfile(listing, prefs) === null)
     .map(({ id, isUnscored, needsRescoring }) => ({ id, isUnscored, needsRescoring }));
-}
-
-// One at a time, so that the slow ones don't keep the database busy together.
-async function inTurn<T, R>(all: T[], work: (one: T) => Promise<R>): Promise<R[]> {
-  const done: R[] = [];
-  for (const one of all) done.push(await work(one));
-  return done;
 }
 
 // Those whose title is close to one of the titles, or that fit one of the criteria.

@@ -11,7 +11,7 @@ import type { Database, Tx } from "./db/client.ts";
 import { savedSearches, users } from "./db/schema.ts";
 import { lastFetch } from "./fetching/fetch-records.ts";
 import { showNewestOnly } from "./fetching/usajobs-queries.ts";
-import { fitsSearch, SearchTooBroadError, withSearchTimeout } from "./search.ts";
+import { fitsSearch, searchInParts } from "./search.ts";
 import type { Viewer } from "./viewer.ts";
 import { viewerJobListings } from "./viewer-job-listings.ts";
 
@@ -43,40 +43,27 @@ async function usaJobsNewestOnly(db: Database | Tx, viewer: Viewer, rows: Row[])
 type NewCount = { newCount: number; tooBroad: boolean };
 
 // How many Job Listings fit each Saved Search and arrived since it was last opened. One the
-// viewer added by hand is no news to them. Counted together; when that takes too long, each on its
-// own, so that one too broad to count doesn't keep the others from being counted.
+// viewer added by hand is no news to them. One too broad to count says so (searchInParts).
 async function countNew(db: Database, viewer: Viewer, rows: Row[], now: Date): Promise<NewCount[]> {
-  const counted = await counting(db, viewer, rows, now);
-  if (counted) return counted.map((newCount) => ({ newCount, tooBroad: false }));
-  if (rows.length === 1) return [{ newCount: 0, tooBroad: true }];
-  const each: NewCount[] = [];
-  for (const row of rows) each.push((await countNew(db, viewer, [row], now))[0]!);
-  return each;
+  if (rows.length === 0) return [];
+  const found = await searchInParts(db, rows, (tx, some) => counting(tx, viewer, some, now));
+  const counted = "together" in found ? found.together : found.each.map((one) => one?.[0] ?? null);
+  return counted.map((newCount) => ({ newCount: newCount ?? 0, tooBroad: newCount === null }));
 }
 
-// Null when the count takes too long.
-async function counting(db: Database, viewer: Viewer, rows: Row[], now: Date): Promise<number[] | null> {
-  if (rows.length === 0) return [];
-  const count = (tx: Tx) => {
-    const listings = viewerJobListings(tx, viewer);
-    const isNew = (row: Row): SQL =>
-      and(
-        ne(listings.kind, "hand_added"),
-        gt(listings.arrivedAt, row.lastViewedAt ?? row.createdAt),
-        fitsSearch(listings, viewer, criteriaOf(row), now),
-      )!;
-    const counts = Object.fromEntries(
-      rows.map((row) => [row.id, sql<number>`count(*) filter (where ${isNew(row)})`.mapWith(Number)]),
-    );
-    return tx.select(counts).from(listings);
-  };
-  try {
-    const [counted] = await withSearchTimeout(db, count);
-    return rows.map((row) => counted![row.id]!);
-  } catch (err) {
-    if (err instanceof SearchTooBroadError) return null;
-    throw err;
-  }
+async function counting(tx: Tx, viewer: Viewer, rows: Row[], now: Date): Promise<number[]> {
+  const listings = viewerJobListings(tx, viewer);
+  const isNew = (row: Row): SQL =>
+    and(
+      ne(listings.kind, "hand_added"),
+      gt(listings.arrivedAt, row.lastViewedAt ?? row.createdAt),
+      fitsSearch(listings, viewer, criteriaOf(row), now),
+    )!;
+  const counts = Object.fromEntries(
+    rows.map((row) => [row.id, sql<number>`count(*) filter (where ${isNew(row)})`.mapWith(Number)]),
+  );
+  const [counted] = await tx.select(counts).from(listings);
+  return rows.map((row) => counted![row.id]!);
 }
 
 async function withNewCount(db: Database, viewer: Viewer, row: Row, now: Date): Promise<SavedSearch> {
