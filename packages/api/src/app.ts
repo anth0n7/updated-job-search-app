@@ -11,9 +11,7 @@ import {
   type DemoSeed,
   createLogger,
   addFoundElsewhere,
-  getPreferences,
   jobListingsWaiting,
-  letsMoreThrough,
   scoreNewestRightAway,
   addWatchedCompany,
   findCompanyBoards,
@@ -103,7 +101,6 @@ import {
   UNREADABLE_RESUME,
   type ParseResumeResponse,
   type ProfileChangesResponse,
-  type Resume,
   type ResumesResponse,
   setupProfileRequest,
   type FactKind,
@@ -330,10 +327,12 @@ export function createApp({
   const bigJson = express.json({ limit: "256kb" });
   api.use((req, res, next) => (BIG_REQUESTS.includes(req.path) ? bigJson : json)(req, res, next));
 
-  // What's looked for, or judged from, has changed: the newest Job Listings are scored without
-  // waiting for a batch. The answer doesn't wait for them.
-  const scoreRightAway = (viewer: Viewer) => {
-    if (viewer.kind === "demo") return;
+  // Core says when what's looked for, or judged from, has changed so that the newest Job Listings
+  // are scored without waiting for a batch (scoreNow). Called once the answer is sent, which doesn't
+  // wait for them.
+  const scoreRightAway = (res: Response, { scoreNow }: { scoreNow: boolean }) => {
+    const viewer = viewerOf(res);
+    if (!scoreNow || viewer.kind === "demo") return;
     runAfter?.(
       scoreNewestRightAway({ db, ai, clock, logger }, viewer).catch((err: unknown) => {
         logger.error("right_away_scoring_failed", err);
@@ -693,8 +692,8 @@ export function createApp({
       res.status(422).json(created === "demo_limit" ? DEMO_LIMIT_REFUSAL : SAVED_SEARCH_LIMIT);
       return;
     }
-    res.status(201).json(created);
-    scoreRightAway(viewerOf(res));
+    res.status(201).json(created.savedSearch);
+    scoreRightAway(res, created);
   });
 
   // Answers with the Saved Search, or 404 when it isn't the viewer's.
@@ -707,8 +706,8 @@ export function createApp({
     const input = parse(savedSearchInput, req.body, res);
     if (!input) return;
     const edited = await editSavedSearch(db, viewerOf(res), String(req.params.id), input, clock.now());
-    sendSavedSearch(res, edited);
-    if (edited) scoreRightAway(viewerOf(res));
+    sendSavedSearch(res, edited?.savedSearch ?? null);
+    if (edited) scoreRightAway(res, edited);
   });
 
   // Opening a Saved Search: answers with how many are new since the last visit, which this one
@@ -825,7 +824,7 @@ export function createApp({
   const sendAdded = (res: Response, result: AddResumeResult) => {
     if (result.ok) {
       res.status(201).json(result.resume);
-      if (result.resume.isPrimary) scoreRightAway(viewerOf(res));
+      scoreRightAway(res, result);
     } else res.status(RESUME_REFUSALS[result.refusal].status).json(RESUME_REFUSALS[result.refusal].body);
   };
 
@@ -890,6 +889,7 @@ export function createApp({
     if (result.ok) {
       const body: ResumesResponse = { resumes: result.resumes };
       res.json(body);
+      scoreRightAway(res, result);
     } else
       res.status(RESUME_EDIT_REFUSALS[result.refusal].status).json(RESUME_EDIT_REFUSALS[result.refusal].body);
   };
@@ -897,13 +897,10 @@ export function createApp({
   api.put("/resumes/:id/primary", requireViewer, async (req, res) => {
     const chosen = await choosePrimaryResume(db, viewerOf(res), String(req.params.id));
     sendResumes(res, chosen);
-    if (chosen.ok) scoreRightAway(viewerOf(res));
   });
 
   api.delete("/resumes/:id", requireViewer, async (req, res) => {
     const { newPrimary } = req.query;
-    const primaryOf = (resumes: Resume[]) => resumes.find((r) => r.isPrimary)?.id;
-    const before = primaryOf(await listResumes(db, viewerOf(res)));
     const deleted = await deleteResume(
       { db, clock, files: resumeFiles },
       viewerOf(res),
@@ -911,7 +908,6 @@ export function createApp({
       typeof newPrimary === "string" ? newPrimary : null,
     );
     sendResumes(res, deleted);
-    if (deleted.ok && primaryOf(deleted.resumes) !== before) scoreRightAway(viewerOf(res));
   });
 
   // Updating the Profile from a later Resume, once: what it would change, then the ones ticked.
@@ -939,8 +935,10 @@ export function createApp({
 
   // Answers with the Profile after an edit, or why the edit was refused.
   const sendProfile = (res: Response, result: ProfileResult, status = 200) => {
-    if (result.ok) res.status(status).json(result.profile);
-    else res.status(PROFILE_REFUSALS[result.refusal].status).json(PROFILE_REFUSALS[result.refusal].body);
+    if (result.ok) {
+      res.status(status).json(result.profile);
+      scoreRightAway(res, result);
+    } else res.status(PROFILE_REFUSALS[result.refusal].status).json(PROFILE_REFUSALS[result.refusal].body);
   };
   // The kind of fact named in the path, or null (answered 404).
   const factKindOf = (kind: string, res: Response): FactKind | null => {
@@ -960,17 +958,12 @@ export function createApp({
     if (!input) return;
     const setUp = await setUpProfile(db, viewerOf(res), input, clock.now());
     sendProfile(res, setUp, 201);
-    if (setUp.ok) scoreRightAway(viewerOf(res));
   });
 
   api.put("/profile/preferences", requireViewer, async (req, res) => {
     const input = parse(preferencesInput, req.body, res);
     if (!input) return;
-    const viewer = viewerOf(res);
-    const before = await getPreferences(db, viewer);
-    const saved = await savePreferences(db, viewer, input, clock.now());
-    sendProfile(res, saved);
-    if (saved.ok && before && letsMoreThrough(before, saved.profile.preferences)) scoreRightAway(viewer);
+    sendProfile(res, await savePreferences(db, viewerOf(res), input, clock.now()));
   });
 
   api.post("/profile/:kind", requireViewer, async (req, res) => {

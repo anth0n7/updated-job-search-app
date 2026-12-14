@@ -116,13 +116,20 @@ export async function savedSearchCriteria(
   return row ? criteriaOf(row) : null;
 }
 
+// A Saved Search saved. scoreNow: what's looked for changed, so the newest Job Listings are scored
+// without waiting for a batch.
+export interface SavedSearchSaved {
+  savedSearch: SavedSearch;
+  scoreNow: boolean;
+}
+
 // Its results count as seen: the User is usually looking at them while saving it.
 export async function createSavedSearch(
   db: Database,
   viewer: Viewer,
   input: SavedSearchInput,
   now: Date,
-): Promise<SavedSearch | "demo_limit" | "limit"> {
+): Promise<SavedSearchSaved | "demo_limit" | "limit"> {
   return db.transaction(async (tx) => {
     // Holds the account's row, so the count stays exact under concurrent requests.
     await tx.select({ id: users.id }).from(users).where(eq(users.id, viewer.userId)).for("update");
@@ -137,7 +144,10 @@ export async function createSavedSearch(
       .values({ ...input, userId: viewer.userId, lastViewedAt: now, createdAt: now })
       .returning();
     const [newestOnly] = await usaJobsNewestOnly(tx, viewer, [row!]);
-    return toSavedSearch(row!, { newCount: 0, tooBroad: false }, newestOnly!);
+    return {
+      savedSearch: toSavedSearch(row!, { newCount: 0, tooBroad: false }, newestOnly!),
+      scoreNow: true,
+    };
   });
 }
 
@@ -147,10 +157,10 @@ export async function editSavedSearch(
   id: string,
   input: SavedSearchInput,
   now: Date,
-): Promise<SavedSearch | null> {
+): Promise<SavedSearchSaved | null> {
   if (!UUID.test(id)) return null;
   const [row] = await db.update(savedSearches).set(input).where(own(viewer, id)).returning();
-  return row ? withNewCount(db, viewer, row, now) : null;
+  return row ? { savedSearch: await withNewCount(db, viewer, row, now), scoreNow: true } : null;
 }
 
 // Marks a Saved Search opened, and answers with it as it stood just before: how many Job Listings

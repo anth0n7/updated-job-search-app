@@ -24,6 +24,7 @@ import {
 } from "./db/schema.ts";
 import { experienceYears } from "./experience-years.ts";
 import { markForRescoring } from "./matches.ts";
+import { letsMoreThrough } from "./profile-filter.ts";
 import { setPrimaryResume } from "./primary-resume.ts";
 import { profileChanges } from "./profile-changes.ts";
 import { quoteAppears } from "./verify-quote.ts";
@@ -158,7 +159,10 @@ export type ProfileRefusal =
   | "not_read"
   | "already_used"
   | "not_in_demo";
-export type ProfileResult = { ok: true; profile: Profile } | { ok: false; refusal: ProfileRefusal };
+// scoreNow: what's looked for changed, so the newest Job Listings are scored without waiting for a
+// batch.
+export type ProfileResult =
+  { ok: true; profile: Profile; scoreNow: boolean } | { ok: false; refusal: ProfileRefusal };
 
 class Refused extends Error {
   readonly refusal: ProfileRefusal;
@@ -169,20 +173,20 @@ class Refused extends Error {
 }
 
 // Runs `work` in one transaction holding the viewer's account row locked (so entry counts
-// stay exact under concurrent requests), then answers with the Profile as it now stands.
+// stay exact under concurrent requests), then answers with the Profile as it now stands. `work`
+// returns true when the newest Job Listings are to be scored right away.
 async function inTransaction(
   db: Database,
   viewer: Viewer,
   now: Date,
-  work: (tx: Tx) => Promise<void>,
+  work: (tx: Tx) => Promise<boolean | void>,
 ): Promise<ProfileResult> {
   try {
-    const profile = await db.transaction(async (tx) => {
+    return await db.transaction(async (tx) => {
       await lockAccount(tx, viewer.userId);
-      await work(tx);
-      return (await getProfile(tx, viewer, now))!;
+      const scoreNow = (await work(tx)) === true;
+      return { ok: true as const, profile: (await getProfile(tx, viewer, now))!, scoreNow };
     });
-    return { ok: true, profile };
   } catch (err) {
     if (err instanceof Refused) return { ok: false, refusal: err.refusal };
     throw err;
@@ -227,6 +231,8 @@ export async function setUpProfile(
         }),
       );
     }
+    // The first Job Listings worth scoring.
+    return true;
   });
 }
 
@@ -256,6 +262,9 @@ const factTable = (kind: FactKind) => FACTS[kind] as unknown as FactTable;
 
 // Marks the Profile changed, refusing when setup isn't finished. Every Match is judged from it, so
 // they all need scoring again. A Demo Account's aren't, so each is marked as scored before it.
+// They're scored again in the next batch, not right away: editing Profile facts one by one
+// would use up the day's right-away scoring. Only what's looked for scores right away
+// (savePreferences).
 async function touchProfile(tx: Tx, viewer: Viewer, now: Date) {
   const touched = await tx
     .update(profiles)
@@ -281,10 +290,13 @@ export async function savePreferences(
   now: Date,
 ): Promise<ProfileResult> {
   return inTransaction(db, viewer, now, async (tx) => {
+    const before = await getPreferences(tx, viewer);
     // Saved without changing anything.
-    if (isDeepStrictEqual(await getPreferences(tx, viewer), prefs)) return;
+    if (isDeepStrictEqual(before, prefs)) return false;
     await touchProfile(tx, viewer, now);
     await tx.update(profiles).set(prefs).where(eq(profiles.userId, viewer.userId));
+    // Job Listings it used to leave out may now be worth scoring.
+    return letsMoreThrough(before!, prefs);
   });
 }
 
