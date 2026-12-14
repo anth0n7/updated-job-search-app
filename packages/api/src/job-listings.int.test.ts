@@ -176,6 +176,7 @@ describe("GET /api/job-listings", () => {
           requirements: [],
         },
         scoredAt: clock.now(),
+        firstScoredAt: clock.now(),
       });
     };
     const newTitles = async () => (await feed(cookie, "new")).jobListings.map((c) => c.title);

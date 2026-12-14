@@ -74,9 +74,10 @@ async function jobsFeed(
 ): Promise<JobListingsResponse> {
   const listings = viewerJobListings(db, viewer);
   const ownMatch = and(eq(matches.jobListingId, listings.id), eq(matches.userId, viewer.userId));
-  // When it reached the viewer's feed: when it arrived, or its Match was made if that was later, as a
-  // batch can take hours. One the viewer added by hand is no news to them.
-  const reachedFeed = sql`greatest(${listings.arrivedAt}, ${matches.scoredAt})`;
+  // When it reached the viewer's feed: when it arrived, or its Match was first made if that was later,
+  // as a batch can take hours. Scoring it again doesn't make it news. One the viewer added by hand is
+  // no news to them.
+  const reachedFeed = sql`greatest(${listings.arrivedAt}, ${matches.firstScoredAt})`;
   const isNew = and(gt(reachedFeed, newSince), ne(listings.kind, "hand_added"))!;
   const scope = criteria
     ? fitsSearch(listings, viewer, criteria, now)

@@ -503,6 +503,10 @@ export const matches = pgTable(
     checklist: jsonb("checklist").$type<Checklist>().notNull(),
     scoredBeforeProfileChange: boolean("scored_before_profile_change").notNull().default(false),
     scoredAt: timestamptz("scored_at").notNull(),
+    // When the User's Match for this Job Listing was first made. Scoring it again leaves this alone, so
+    // a rescore doesn't make the Job Listing New again.
+    // saveMatch sets it; the default only covers code that predates the column.
+    firstScoredAt: timestamptz("first_scored_at").notNull().defaultNow(),
   },
   (t) => [unique("matches_user_job_listing_unique").on(t.userId, t.jobListingId)],
 );

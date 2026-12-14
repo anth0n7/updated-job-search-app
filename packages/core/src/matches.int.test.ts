@@ -72,6 +72,7 @@ async function matched(
       companyName: "Acme",
       kind: "fetched",
       postedAt: new Date(clock.now().getTime() - hoursAgo * HOUR_MS),
+      createdAt: clock.now(),
     })
     .returning({ id: jobListings.id });
   await saveMatch(testDb.db, {
@@ -224,5 +225,29 @@ describe("a saved Match, as the User sees it", () => {
     const forYou = await feed(viewer);
     expect(forYou.jobListings.map((c) => [c.title, c.match!.label])).toEqual([["Rescored", "strong"]]);
     expect(forYou.counts["not-for-you"]).toBe(0);
+  });
+
+  it("doesn't make a Job Listing New again when it's scored again", async () => {
+    const viewer = await user();
+    const id = await matched(viewer, "Seen before", {});
+    const newTitles = async () => (await feed(viewer, "new")).jobListings.map((c) => c.title);
+    expect(await newTitles()).toEqual(["Seen before"]);
+
+    clock.advance(5 * HOUR_MS);
+    expect(await newTitles()).toEqual([]);
+    clock.advance(10 * 60 * 1000);
+    await saveMatch(testDb.db, {
+      userId: viewer.userId,
+      jobListingId: id,
+      label: "strong",
+      isLoose: false,
+      resumeId: null,
+      checklist: checklist(),
+      scoredBeforeProfileChange: false,
+      scoredAt: clock.now(),
+    });
+
+    clock.advance(5 * HOUR_MS);
+    expect(await newTitles()).toEqual([]);
   });
 });
