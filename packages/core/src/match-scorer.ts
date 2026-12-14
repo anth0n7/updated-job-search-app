@@ -23,7 +23,7 @@ import { matches, pastedDescriptions, profiles, resumes } from "./db/schema.ts";
 import { experienceYears } from "./experience-years.ts";
 import { descriptionFor, pasteIntoCopy } from "./frozen-applications.ts";
 import { getJobDetails, getJobToScore } from "./job-listings.ts";
-import { labelFor, settledVerdict, statesYears } from "./label-rules.ts";
+import { statesYears } from "./label-rules.ts";
 import { saveMatch } from "./matches.ts";
 import { getProfile } from "./profiles.ts";
 import { quoteAppears } from "./verify-quote.ts";
@@ -115,10 +115,6 @@ export async function finishMatch(
   const isLoose = resume === null;
   const filled = await withQuotesRetried(ai, question, sources, first);
   const checklist = verifiedChecklist(filled, sources, clock.now());
-  const settled: Checklist = {
-    ...checklist,
-    requirements: checklist.requirements.map((r) => ({ ...r, verdict: settledVerdict(r, { isLoose }) })),
-  };
   await db.transaction(async (tx) => {
     await lockAccount(tx, viewer.userId);
     await lockPastedDescription(tx, viewer, job.id);
@@ -130,10 +126,9 @@ export async function finishMatch(
     await saveMatch(tx, {
       userId: viewer.userId,
       jobListingId: job.id,
-      label: labelFor(settled, { isLoose }),
       isLoose,
       resumeId: resume?.id ?? null,
-      checklist: settled,
+      checklist,
       scoredBeforeProfileChange: viewer.kind === "demo" && editedMeanwhile,
       needsRescoring: viewer.kind === "real" && editedMeanwhile,
       scoredAt: clock.now(),

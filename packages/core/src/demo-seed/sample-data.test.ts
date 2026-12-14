@@ -1,5 +1,6 @@
 import { checklist, matchLabels } from "@ardua/shared";
 import { describe, expect, it } from "vitest";
+import { settleMatch } from "../label-rules.ts";
 import { SAMPLE_JOB_LISTINGS } from "./sample-job-listings.ts";
 import { APPLICATIONS, RESUME_REDACTED_TEXT, SKILLS } from "./sample-user.ts";
 
@@ -31,7 +32,8 @@ describe("the sample data", () => {
   });
 
   it("covers every Match label and special case", () => {
-    expect(new Set(listings.map((l) => l.match.label))).toEqual(new Set(matchLabels));
+    const labels = listings.map((l) => settleMatch(l.match.checklist, { isLoose: l.match.isLoose }).label);
+    expect(new Set(labels)).toEqual(new Set(matchLabels));
     const all = listings.map((l) => l.match);
     expect(all.some((m) => m.checklist.location === "unclear")).toBe(true); // Check location
     expect(all.some((m) => m.checklist.location === "conflict")).toBe(true); // Probably not for you

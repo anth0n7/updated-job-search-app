@@ -7,7 +7,7 @@
 //
 // Each Job Listing's description is built from its quotes, so every listing quote
 // appears in the listing; evidence quotes come from the sample Resume or Profile.
-import { CHECKLIST_VERSION, type Checklist, type ChecklistRequirement, type MatchLabel } from "@ardua/shared";
+import { CHECKLIST_VERSION, type Checklist, type ChecklistRequirement } from "@ardua/shared";
 
 type WorkMode = "remote" | "hybrid" | "on_site";
 
@@ -21,8 +21,8 @@ export interface SampleListing {
   salaryText: string | null;
   description: string;
   postedHoursAgo: number;
+  // Its label is worked out when it's saved, as every Match's is.
   match: {
-    label: MatchLabel;
     isLoose: boolean;
     scoredBeforeProfileChange: boolean;
     checklist: Checklist;
@@ -90,7 +90,6 @@ interface ListingInput {
   salaryText?: string;
   postedHoursAgo: number;
   intro: string;
-  label: MatchLabel;
   work: Checklist["work"];
   location?: Checklist["location"];
   locationQuote?: string;
@@ -114,7 +113,6 @@ function listing(i: ListingInput): SampleListing {
     description: `${i.intro}${where}\n\nWhat we're looking for:\n${quotes}`,
     postedHoursAgo: i.postedHoursAgo,
     match: {
-      label: i.label,
       isLoose: i.loose ?? false,
       scoredBeforeProfileChange: i.scoredBeforeProfileChange ?? false,
       checklist: {
@@ -144,7 +142,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 2,
     intro: "Join the patient scheduling team and ship features used by 300 clinics.",
     locationQuote: remoteUS,
-    label: "strong",
     work: "target",
     summary: "A target role where you meet every must-have but one, which you partly meet.",
     requirements: [
@@ -165,7 +162,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 9,
     intro: "Build the booking screens for our marina management app.",
     locationQuote: "Hybrid: two days a week in our Columbus office.",
-    label: "strong",
     work: "target",
     summary: "A target role in Columbus where every must-have is met.",
     requirements: [
@@ -185,7 +181,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 26,
     intro: "Help merchants get paid faster. You'll pair with a senior engineer every day.",
     locationQuote: remoteUS,
-    label: "strong",
     work: "target",
     summary: "A target role where every must-have is met; the soft traits are shown but don't count.",
     requirements: [
@@ -206,7 +201,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 50,
     intro: "Fernwood builds reading tools for middle schools. Our stack is React, Node.js and Postgres.",
     locationQuote: remoteUS,
-    label: "strong",
     work: "target",
     summary: "A target role; one skill is backed by your Profile rather than your Resume.",
     requirements: [
@@ -225,7 +219,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 96,
     intro: "Maintain the dashboards our customers use to track shipments.",
     locationQuote: "Hybrid in Columbus, Ohio, three days a week.",
-    label: "strong",
     work: "target",
     summary: "A target role; one piece of evidence couldn't be verified, so it counts as unknown.",
     requirements: [
@@ -254,7 +247,6 @@ export const SAMPLE_JOB_LISTINGS = {
     intro: "Write the web tools our field technicians use to configure warehouse robots.",
     locationQuote: remoteUS,
     scoredBeforeProfileChange: true,
-    label: "strong",
     work: "target",
     summary: "A target role scored before your last Profile edit.",
     requirements: [
@@ -276,7 +268,6 @@ export const SAMPLE_JOB_LISTINGS = {
     intro: "Copperleaf designs storefronts for independent bookshops.",
     location: "unclear",
     locationQuote: "Hybrid, with occasional visits to our Austin office.",
-    label: "good",
     work: "target",
     summary: "A target role with two partial must-haves, in a city outside your acceptable places.",
     requirements: [
@@ -295,7 +286,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 20,
     intro: "Northwind runs the scheduling platform behind 40 food banks.",
     locationQuote: "Remote from anywhere in the world.",
-    label: "good",
     work: "target",
     summary: "A target role where you meet half the must-haves and partly meet the rest.",
     requirements: [
@@ -317,7 +307,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 30 * 24,
     intro: "Move farm sensor data from the field into our warehouse.",
     locationQuote: remoteUS,
-    label: "good",
     work: "related",
     summary: "A related role where the must-haves are met or partly met.",
     requirements: [
@@ -336,7 +325,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 34,
     intro: "Keep our claims portal working with fast, reliable automated tests.",
     locationQuote: remoteUS,
-    label: "good",
     work: "related",
     summary: "A related role where you meet most must-haves.",
     requirements: [
@@ -355,7 +343,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 60,
     intro: "Help customers get the most out of our hosting platform.",
     locationQuote: remoteUS,
-    label: "good",
     work: "related",
     summary: "A related role that matches your help desk experience.",
     requirements: [
@@ -374,7 +361,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 44,
     intro: "Own the member-facing website of a local credit union.",
     locationQuote: "Hybrid at our Columbus branch office.",
-    label: "good",
     work: "target",
     summary: "A target role with two partial must-haves.",
     requirements: [
@@ -395,7 +381,6 @@ export const SAMPLE_JOB_LISTINGS = {
     location: "unclear",
     contradictory: true,
     locationQuote: "You must be in our Dayton office three days a week.",
-    label: "good",
     work: "target",
     summary: "A target role, but the listing says it is fully remote and also requires office days.",
     // This Match shows every marker at once: Check location, Check this, From your
@@ -422,7 +407,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 110,
     intro: "Write tutorials and sample apps for our messaging API.",
     locationQuote: remoteUS,
-    label: "good",
     work: "related",
     summary: "A related role that uses your writing and coding experience.",
     requirements: [
@@ -440,7 +424,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 1,
     intro: "Build the patient intake forms used by our partner clinics.",
     locationQuote: remoteUS,
-    label: "good",
     work: "target",
     summary: "A target role with two partial must-haves.",
     requirements: [
@@ -463,7 +446,6 @@ export const SAMPLE_JOB_LISTINGS = {
     intro: "Maintain internal banking applications on a team of six.",
     locationQuote: "On-site at our downtown Columbus headquarters.",
     loose: true,
-    label: "possible",
     work: "target",
     summary: "Judged from your Profile alone, as it would be without a Resume: nothing rules it out.",
     requirements: [
@@ -484,7 +466,6 @@ export const SAMPLE_JOB_LISTINGS = {
     intro: "Work on the query engine behind our analytics product.",
     location: "unclear",
     locationQuote: "Based in NYC; remote considered for exceptional candidates.",
-    label: "stretch",
     work: "target",
     summary: "One must-have isn't met, and the location may not work for you.",
     requirements: [
@@ -503,7 +484,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 26 * 24,
     intro: "A six-month contract building our video publishing tools.",
     locationQuote: remoteUS,
-    label: "stretch",
     work: "related",
     summary: "More must-haves are partly met than fully met.",
     requirements: [
@@ -522,7 +502,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 18,
     intro: "Build the iPhone app for our fishing-trip planner.",
     locationQuote: remoteUS,
-    label: "stretch",
     work: "related",
     summary: "One must-have, Swift, isn't on your Resume or Profile.",
     requirements: [
@@ -541,7 +520,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 80,
     intro: "Our routing service plans 20,000 truck trips a day.",
     locationQuote: remoteUS,
-    label: "stretch",
     work: "target",
     summary: "A target role asking for two years of professional experience; you show none yet.",
     requirements: [
@@ -561,7 +539,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 52,
     intro: "Help run the infrastructure behind our weather data APIs.",
     locationQuote: remoteUS,
-    label: "stretch",
     work: "related",
     summary: "Most must-haves can't be judged from your Resume.",
     requirements: [
@@ -583,7 +560,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 120,
     intro: "Write the services behind our building-access control system.",
     locationQuote: remoteUS,
-    label: "stretch",
     work: "target",
     summary: "One must-have, Go, isn't met.",
     requirements: [
@@ -603,7 +579,6 @@ export const SAMPLE_JOB_LISTINGS = {
     intro: "Support the applications that run the region's bus network. This is an entry-level position.",
     contradictory: true,
     locationQuote: "On-site at our Columbus operations center.",
-    label: "stretch",
     work: "related",
     summary:
       "A related role; the listing calls itself entry level but asks for a year of specialized experience.",
@@ -624,7 +599,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 27 * 24,
     intro: "Run the platform that tracks every container we move.",
     locationQuote: "On-site in Chicago, Illinois.",
-    label: "unlikely",
     work: "target",
     summary: "Two must-haves aren't met, and it asks for three years more experience than you show.",
     requirements: [
@@ -643,7 +617,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 90,
     intro: "Lead frontend architecture across our storefront products.",
     locationQuote: remoteUS,
-    label: "unlikely",
     work: "target",
     summary: "It asks for five years of experience and leading a team.",
     requirements: [
@@ -664,7 +637,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 66,
     intro: "Build crop-yield forecasting models.",
     locationQuote: remoteUS,
-    label: "unlikely",
     work: "unrelated",
     summary: "Different kind of work from your target titles.",
     requirements: [
@@ -682,7 +654,6 @@ export const SAMPLE_JOB_LISTINGS = {
     postedHoursAgo: 12,
     intro: "Provide virtual care to patients across the country.",
     locationQuote: remoteUS,
-    label: "unlikely",
     work: "unrelated",
     summary: "Different kind of work from your target titles.",
     requirements: [
@@ -703,7 +674,6 @@ export const SAMPLE_JOB_LISTINGS = {
     intro: "Build tools for our hardware test labs.",
     location: "conflict",
     locationQuote: "Must work on-site in Seattle, five days a week.",
-    label: "good",
     work: "target",
     summary: "A good fit on skills, but it requires working on-site in Seattle.",
     requirements: [
@@ -722,7 +692,6 @@ export const SAMPLE_JOB_LISTINGS = {
     intro: "Build the web launcher for our indie games.",
     location: "conflict",
     locationQuote: "Remote, but you must live in British Columbia, Canada.",
-    label: "strong",
     work: "target",
     summary: "A strong fit on skills, but it's only open to people living in Canada.",
     requirements: [
@@ -741,7 +710,6 @@ export const SAMPLE_JOB_LISTINGS = {
     intro: "Maintain the websites of our local news brands.",
     location: "conflict",
     locationQuote: "On-site in Denver, CO; relocation is not offered.",
-    label: "good",
     work: "target",
     summary: "A good fit on skills, but it requires living in Denver.",
     requirements: [

@@ -127,7 +127,6 @@ describe("taking the demo snapshot", () => {
         companyDomain: "larkspur.example",
         postedHoursAgo: 48,
         match: expect.objectContaining({
-          label: expect.any(String),
           isLoose: false,
           scoredBeforeProfileChange: false,
           checklist: expect.objectContaining({ summary: "You have the React they ask for." }),

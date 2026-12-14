@@ -29,8 +29,8 @@ export interface RealSampleListing {
   description: string;
   // How long before the snapshot it was posted.
   postedHoursAgo: number;
+  // Its label is worked out when it's saved, as every Match's is.
   match: {
-    label: MatchLabel;
     isLoose: boolean;
     scoredBeforeProfileChange: boolean;
     checklist: Checklist;
@@ -88,7 +88,7 @@ export async function takeDemoSnapshot(deps: {
   const viewer: Viewer = { userId, name: "Sample User", kind: "real", expiresAt: null, createdAt: now };
   const ai = createAiGateway({ db, clock, clients: deps.clients, logger: deps.logger });
 
-  const scored: Omit<RealSampleListing, "id">[] = [];
+  const scored: { label: MatchLabel; listing: Omit<RealSampleListing, "id"> }[] = [];
   for (const l of await candidates(db, viewer, now)) {
     if (scored.length === deps.count * 2) break;
     await scoreJobListing({ db, ai, clock }, viewer, l.id, "demo-snapshot");
@@ -102,28 +102,30 @@ export async function takeDemoSnapshot(deps: {
     }
     print(`${match.label}: ${l.title} (${l.companyName})`);
     scored.push({
-      title: l.title,
-      companyName: l.companyName,
-      companyDomain: l.companyDomain,
-      locationText: l.locationText,
-      workMode: l.workMode,
-      salaryText: l.salaryText,
-      description: l.description!,
-      postedHoursAgo: Math.round((now.getTime() - l.postedAt.getTime()) / HOUR_MS),
-      match: {
-        label: match.label,
-        isLoose: match.isLoose,
-        scoredBeforeProfileChange: match.scoredBeforeProfileChange,
-        checklist: match.checklist,
+      label: match.label,
+      listing: {
+        title: l.title,
+        companyName: l.companyName,
+        companyDomain: l.companyDomain,
+        locationText: l.locationText,
+        workMode: l.workMode,
+        salaryText: l.salaryText,
+        description: l.description!,
+        postedHoursAgo: Math.round((now.getTime() - l.postedAt.getTime()) / HOUR_MS),
+        match: {
+          isLoose: match.isLoose,
+          scoredBeforeProfileChange: match.scoredBeforeProfileChange,
+          checklist: match.checklist,
+        },
       },
     });
   }
-  const rank = (l: (typeof scored)[number]) => matchLabels.indexOf(l.match.label);
+  const rank = (s: (typeof scored)[number]) => matchLabels.indexOf(s.label);
   const kept = scored
-    .map((l, i) => ({ l, i }))
-    .sort((a, b) => rank(a.l) - rank(b.l) || a.i - b.i)
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i)
     .slice(0, deps.count)
-    .map(({ l }, i) => ({ id: `5a3b1e00-0000-4000-9000-${String(i + 1).padStart(12, "0")}`, ...l }));
+    .map(({ s }, i) => ({ id: `5a3b1e00-0000-4000-9000-${String(i + 1).padStart(12, "0")}`, ...s.listing }));
   return kept;
 }
 
