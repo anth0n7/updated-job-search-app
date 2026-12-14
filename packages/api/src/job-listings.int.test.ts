@@ -142,7 +142,7 @@ describe("GET /api/job-listings", () => {
   it("lists under New what arrived since the visit before, for the whole of a visit", async () => {
     const { userId, sessionToken } = await createUserWithSession(testDb.db, clock);
     const cookie = sessionCookieFor(sessionToken);
-    const arrives = async (title: string) => {
+    const arrives = async (title: string, { scored = true } = {}) => {
       const [row] = await testDb.db
         .insert(jobListings)
         .values({
@@ -153,9 +153,13 @@ describe("GET /api/job-listings", () => {
           createdAt: clock.now(),
         })
         .returning({ id: jobListings.id });
+      if (scored) await scores(row!.id);
+      return row!.id;
+    };
+    const scores = async (jobListingId: string) => {
       await testDb.db.insert(matches).values({
         userId,
-        jobListingId: row!.id,
+        jobListingId,
         label: "good",
         isLoose: false,
         isTargetRole: true,
@@ -191,6 +195,15 @@ describe("GET /api/job-listings", () => {
 
     clock.advance(5 * HOUR_MS);
     expect(await newTitles()).toEqual([]);
+
+    // Scored by a batch only after the next visit began: it reaches the feed then, so it's still news.
+    const late = await arrives("Scored late", { scored: false });
+    clock.advance(5 * HOUR_MS);
+    expect(await newTitles()).toEqual([]);
+    clock.advance(10 * 60 * 1000);
+    await scores(late);
+    clock.advance(5 * HOUR_MS);
+    expect(await newTitles()).toEqual(["Scored late"]);
   });
 });
 

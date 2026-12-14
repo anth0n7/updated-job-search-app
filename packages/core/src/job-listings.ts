@@ -14,9 +14,9 @@ import { viewerJobListings } from "./viewer-job-listings.ts";
 const FEED_LIMIT = 200;
 
 // A visit to the Jobs feed ends after this long without looking at it.
-export const FEED_VISIT_GAP_MS = 60 * 60 * 1000;
+const FEED_VISIT_GAP_MS = 60 * 60 * 1000;
 // Before an account's first visit, New holds what arrived in this long before it.
-export const FIRST_VISIT_NEW_WITHIN_MS = 3 * 24 * 60 * 60 * 1000;
+const FIRST_VISIT_NEW_WITHIN_MS = 3 * 24 * 60 * 60 * 1000;
 
 // Records that the viewer is looking at the Jobs feed, and answers with what this visit counts as
 // new: Job Listings that arrived after the visit before it ended. One statement, so two requests at
@@ -73,9 +73,11 @@ async function jobsFeed(
   criteria: SearchCriteria | null,
 ): Promise<JobListingsResponse> {
   const listings = viewerJobListings(db, viewer);
-  // One the viewer added by hand is no news to them.
-  const isNew = and(gt(listings.arrivedAt, newSince), ne(listings.kind, "hand_added"))!;
   const ownMatch = and(eq(matches.jobListingId, listings.id), eq(matches.userId, viewer.userId));
+  // When it reached the viewer's feed: when it arrived, or its Match was made if that was later, as a
+  // batch can take hours. One the viewer added by hand is no news to them.
+  const reachedFeed = sql`greatest(${listings.arrivedAt}, ${matches.scoredAt})`;
+  const isNew = and(gt(reachedFeed, newSince), ne(listings.kind, "hand_added"))!;
   const scope = criteria
     ? fitsSearch(listings, viewer, criteria, now)
     : // A hand-added Job Listing is already the viewer's own find: it's on the Applications page.
@@ -97,7 +99,7 @@ async function jobsFeed(
       asc(matches.missedMustHaves),
       desc(listings.postedAt),
     ],
-    new: [desc(listings.arrivedAt), desc(listings.postedAt)],
+    new: [desc(reachedFeed), desc(listings.postedAt)],
     "not-for-you": [desc(listings.postedAt)],
   };
 
