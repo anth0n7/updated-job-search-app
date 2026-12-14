@@ -214,6 +214,20 @@ describe("Reset demo", () => {
     expect((await request(app()).get("/api/job-listings").set("Cookie", cookie)).status).toBe(200);
   });
 
+  it("starts the New tab over, as on a first visit", async () => {
+    const cookie = await startDemo(app());
+    const newCount = async () =>
+      (await request(app()).get("/api/job-listings?tab=new").set("Cookie", cookie)).body.counts.new as number;
+    expect(await newCount()).toBeGreaterThan(0);
+    clock.advance(2 * HOUR_MS);
+    expect(await newCount()).toBe(0);
+
+    await request(app()).post("/api/demo/reset").set("Cookie", cookie).expect(200);
+
+    // What arrived in the 3 days before now, as on the first visit.
+    expect(await newCount()).toBeGreaterThan(0);
+  });
+
   it("clears every table of the visitor's rows, apart from those kept on purpose", async () => {
     const cookie = await startDemo(app());
     const userId = await userIdFromCookie(testDb.db, cookie);

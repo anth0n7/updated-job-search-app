@@ -201,7 +201,7 @@ export const DEMO_RESET_COLUMNS = [
 ];
 
 // Reset demo: replaces the Demo Account's personal rows with a fresh copy of the sample
-// data, dated from the account's creation as the first copy was. The account, its expiry,
+// data, dated from the account's creation as the first copy was, and forgets its feed visits. The account, its expiry,
 // and its AI usage stay, so used live Matches don't refill.
 export async function resetDemoAccount(db: Database, viewer: Viewer): Promise<void> {
   const userId = viewer.userId;
@@ -210,6 +210,8 @@ export async function resetDemoAccount(db: Database, viewer: Viewer): Promise<vo
       await tx.delete(column.table).where(eq(column, userId));
     }
     await seedPersonalRows(tx, userId, viewer.createdAt);
+    // The New tab starts over as well, as on a first visit.
+    await tx.update(users).set({ feedSeenAt: null, feedNewSince: null }).where(eq(users.id, userId));
   });
 }
 

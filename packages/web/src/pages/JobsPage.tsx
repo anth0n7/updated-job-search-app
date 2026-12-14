@@ -25,7 +25,7 @@ const EMPTY_TAB: Record<JobListingTab, { title: string; body: string }> = {
     title: "No Job Listings yet",
     body: "Ardua fetches new Job Listings every 6 hours. They'll show up here.",
   },
-  new: { title: "Nothing new", body: "No Job Listings were posted in the last 3 days." },
+  new: { title: "Nothing new", body: "No Job Listings have arrived since your last visit." },
   "not-for-you": {
     title: "Nothing here",
     body: "Job Listings that conflict with your Profile, such as one that requires a place you can't work, land here.",

@@ -1,8 +1,8 @@
 import { hasFullDescription, needsCredit, providerNames } from "@ardua/shared";
 import type { JobCard, JobDetails, JobListingTab, JobListingsResponse, SearchCriteria } from "@ardua/shared";
-import { and, asc, desc, eq, gte, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./db/client.ts";
-import { applications, jobListingSources, matches } from "./db/schema.ts";
+import { applications, jobListingSources, matches, users } from "./db/schema.ts";
 import { sourceRank } from "./fetching/duplicates.ts";
 import { outsideProfile } from "./profile-filter.ts";
 import { getPreferences } from "./profiles.ts";
@@ -11,9 +11,32 @@ import { fitsSearch, withSearchTimeout } from "./search.ts";
 import type { Viewer } from "./viewer.ts";
 import { viewerJobListings } from "./viewer-job-listings.ts";
 
-// New: Job Listings posted in the last 3 days.
-export const NEW_WITHIN_MS = 3 * 24 * 60 * 60 * 1000;
 const FEED_LIMIT = 200;
+
+// A visit to the Jobs feed ends after this long without looking at it.
+export const FEED_VISIT_GAP_MS = 60 * 60 * 1000;
+// Before an account's first visit, New holds what arrived in this long before it.
+export const FIRST_VISIT_NEW_WITHIN_MS = 3 * 24 * 60 * 60 * 1000;
+
+// Records that the viewer is looking at the Jobs feed, and answers with what this visit counts as
+// new: Job Listings that arrived after the visit before it ended. One statement, so two requests at
+// once can't both start a visit.
+async function visitFeed(db: Database, viewer: Viewer, now: Date): Promise<Date> {
+  const firstVisitNewSince = new Date(now.getTime() - FIRST_VISIT_NEW_WITHIN_MS);
+  const visitEnded = new Date(now.getTime() - FEED_VISIT_GAP_MS);
+  const [row] = await db
+    .update(users)
+    .set({
+      feedNewSince: sql`case
+        when ${users.feedSeenAt} is null then ${firstVisitNewSince.toISOString()}::timestamptz
+        when ${users.feedSeenAt} < ${visitEnded.toISOString()}::timestamptz then ${users.feedSeenAt}
+        else ${users.feedNewSince} end`,
+      feedSeenAt: sql`greatest(${users.feedSeenAt}, ${now.toISOString()}::timestamptz)`,
+    })
+    .where(eq(users.id, viewer.userId))
+    .returning({ feedNewSince: users.feedNewSince });
+  return row?.feedNewSince ?? firstVisitNewSince;
+}
 
 // How many rows a condition holds for, before any limit.
 const countWhere = (condition: SQL) =>
@@ -22,7 +45,8 @@ const countWhere = (condition: SQL) =>
 // The Jobs feed: the viewer's Matched Job Listings, filtered by tab.
 // - For you: everything without a conflict, ranked by label, then target roles
 //   before related ones, then fewest missed must-haves, then newest.
-// - New: posted in the last 3 days, newest first.
+// - New: arrived since the viewer's last visit to the feed, newest first. Every request is a look
+//   at the feed; see visitFeed.
 // - Probably not for you: the checklist found a conflict with the Profile.
 // Given search criteria, the tabs hold the Job Listings that fit them instead, Matched or not:
 // ones without a Match are under For you, after the ranked ones.
@@ -34,9 +58,10 @@ export async function listJobsFeed(
   now: Date,
   criteria: SearchCriteria | null = null,
 ): Promise<JobListingsResponse> {
+  const newSince = await visitFeed(db, viewer, now);
   return criteria
-    ? withSearchTimeout(db, (tx) => jobsFeed(tx, viewer, tab, now, criteria))
-    : jobsFeed(db, viewer, tab, now, null);
+    ? withSearchTimeout(db, (tx) => jobsFeed(tx, viewer, tab, now, newSince, criteria))
+    : jobsFeed(db, viewer, tab, now, newSince, null);
 }
 
 async function jobsFeed(
@@ -44,11 +69,12 @@ async function jobsFeed(
   viewer: Viewer,
   tab: JobListingTab,
   now: Date,
+  newSince: Date,
   criteria: SearchCriteria | null,
 ): Promise<JobListingsResponse> {
   const listings = viewerJobListings(db, viewer);
-  const newSince = new Date(now.getTime() - NEW_WITHIN_MS);
-  const isNew = gte(listings.postedAt, newSince);
+  // One the viewer added by hand is no news to them.
+  const isNew = and(gt(listings.arrivedAt, newSince), ne(listings.kind, "hand_added"))!;
   const ownMatch = and(eq(matches.jobListingId, listings.id), eq(matches.userId, viewer.userId));
   const scope = criteria
     ? fitsSearch(listings, viewer, criteria, now)
@@ -71,7 +97,7 @@ async function jobsFeed(
       asc(matches.missedMustHaves),
       desc(listings.postedAt),
     ],
-    new: [desc(listings.postedAt)],
+    new: [desc(listings.arrivedAt), desc(listings.postedAt)],
     "not-for-you": [desc(listings.postedAt)],
   };
 
