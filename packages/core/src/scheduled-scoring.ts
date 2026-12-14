@@ -17,7 +17,7 @@ import {
   savedSearches,
   users,
 } from "./db/schema.ts";
-import { getJobToScore, NEW_WITHIN_MS } from "./job-listings.ts";
+import { getJobToScore } from "./job-listings.ts";
 import type { Logger } from "./log.ts";
 import {
   aiChecklist,
@@ -180,11 +180,14 @@ async function queuedFor(
     .orderBy(desc(listings.postedAt), asc(listings.id));
 }
 
-// How many of the viewer's new Job Listings (as in the New tab) are waiting to be scored. Only those:
-// this is counted whenever the Jobs feed is opened, and looking through every one takes seconds.
+// How recently a Job Listing was posted for jobListingsWaiting to count it.
+const WAITING_WITHIN_MS = 3 * 24 * 60 * 60 * 1000;
+
+// How many of the viewer's Job Listings posted in the last 3 days are waiting to be scored. Only
+// those: this is counted whenever the Jobs feed is opened, and looking through every one takes seconds.
 export async function jobListingsWaiting(db: Database, viewer: Viewer, now: Date): Promise<number> {
   const queue = await scoringQueue(db, viewer, now, {
-    postedSince: new Date(now.getTime() - NEW_WITHIN_MS),
+    postedSince: new Date(now.getTime() - WAITING_WITHIN_MS),
   });
   return queue.filter((listing) => listing.isUnscored).length;
 }

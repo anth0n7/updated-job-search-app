@@ -56,6 +56,10 @@ _Avoid_: Followed company, tracked company, company board
 A set of search criteria the app reruns on a schedule to bring new Job Listings to the User.
 _Avoid_: Alert, filter, subscription
 
+**New**:
+A Job Listing that arrived after the User's previous visit to the Jobs feed; a visit ends after an hour away from the feed.
+_Avoid_: Unseen, unread
+
 **Match**:
 How well a User fits a particular Job Listing, judged mainly from their Primary Resume, among the Job Listings their Profile lets through; expressed as a label (Strong, Good, Stretch, or Unlikely) backed by a checklist of requirements.
 _Avoid_: Fit, compatibility, relevance, score

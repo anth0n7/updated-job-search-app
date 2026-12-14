@@ -148,6 +148,20 @@
       "when": 1797024212549,
       "tag": "0020_company_lookups",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797272499585,
+      "tag": "0021_new_since_last_visit",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797274165995,
+      "tag": "0022_match_first_scored_at",
+      "breakpoints": true
     }
   ]
 }

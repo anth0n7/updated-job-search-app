@@ -125,7 +125,7 @@ describe("GET /api/job-listings", () => {
     expect(counts["not-for-you"]).toBe(3);
   });
 
-  it("lists Job Listings posted in the last 3 days under New, newest first", async () => {
+  it("shows a first-time visitor the Job Listings that arrived in the last 3 days under New, newest first", async () => {
     const { jobListings: cards, counts } = await feed(await startDemo(app()), "new");
 
     expect(cards.slice(0, 3).map((c) => c.title)).toEqual([
@@ -137,6 +137,74 @@ describe("GET /api/job-listings", () => {
     expect(cards.every((c) => new Date(c.postedAt).getTime() >= threeDaysAgo)).toBe(true);
     expect(counts.new).toBe(cards.length);
     expect(counts["for-you"]).toBeGreaterThan(counts.new!);
+  });
+
+  it("lists under New what arrived since the visit before, for the whole of a visit", async () => {
+    const { userId, sessionToken } = await createUserWithSession(testDb.db, clock);
+    const cookie = sessionCookieFor(sessionToken);
+    const arrives = async (title: string, { scored = true } = {}) => {
+      const [row] = await testDb.db
+        .insert(jobListings)
+        .values({
+          title,
+          companyName: "Acme",
+          kind: "fetched",
+          postedAt: clock.now(),
+          createdAt: clock.now(),
+        })
+        .returning({ id: jobListings.id });
+      if (scored) await scores(row!.id);
+      return row!.id;
+    };
+    const scores = async (jobListingId: string) => {
+      await testDb.db.insert(matches).values({
+        userId,
+        jobListingId,
+        label: "good",
+        isLoose: false,
+        isTargetRole: true,
+        missedMustHaves: 0,
+        hasConflict: false,
+        checklistVersion: 1,
+        checklist: {
+          version: 1,
+          work: "target",
+          location: "ok",
+          locationQuote: "",
+          contradictory: false,
+          summary: "",
+          requirements: [],
+        },
+        scoredAt: clock.now(),
+        firstScoredAt: clock.now(),
+      });
+    };
+    const newTitles = async () => (await feed(cookie, "new")).jobListings.map((c) => c.title);
+
+    await arrives("Before the first visit");
+    expect(await newTitles()).toEqual(["Before the first visit"]);
+
+    clock.advance(10 * 60 * 1000);
+    await arrives("During the first visit");
+    await feed(cookie, "for-you");
+    expect(await newTitles()).toEqual(["During the first visit", "Before the first visit"]);
+
+    clock.advance(5 * HOUR_MS);
+    await arrives("While away");
+    expect(await newTitles()).toEqual(["While away"]);
+    expect((await feed(cookie)).counts.new).toBe(1);
+
+    clock.advance(5 * HOUR_MS);
+    expect(await newTitles()).toEqual([]);
+
+    // Scored by a batch only after the next visit began: it reaches the feed then, so it's still news.
+    const late = await arrives("Scored late", { scored: false });
+    clock.advance(5 * HOUR_MS);
+    expect(await newTitles()).toEqual([]);
+    clock.advance(10 * 60 * 1000);
+    await scores(late);
+    clock.advance(5 * HOUR_MS);
+    expect(await newTitles()).toEqual(["Scored late"]);
   });
 });
 

@@ -63,6 +63,10 @@ export const users = pgTable("users", {
   // boards, so a User may look up only so many an hour.
   companyLookups: integer("company_lookups").notNull().default(0),
   companyLookupsSince: timestamptz("company_lookups_since"),
+  // The Jobs feed's New tab: when the account last looked at the feed, and what the current visit
+  // counts as new, which is when the visit before it ended. Both null until the first look.
+  feedSeenAt: timestamptz("feed_seen_at"),
+  feedNewSince: timestamptz("feed_new_since"),
   createdAt: timestamptz("created_at").notNull(),
   updatedAt: timestamptz("updated_at").notNull(),
 });
@@ -499,6 +503,10 @@ export const matches = pgTable(
     checklist: jsonb("checklist").$type<Checklist>().notNull(),
     scoredBeforeProfileChange: boolean("scored_before_profile_change").notNull().default(false),
     scoredAt: timestamptz("scored_at").notNull(),
+    // When the User's Match for this Job Listing was first made. Scoring it again leaves this alone, so
+    // a rescore doesn't make the Job Listing New again.
+    // saveMatch sets it; the default only covers code that predates the column.
+    firstScoredAt: timestamptz("first_scored_at").notNull().defaultNow(),
   },
   (t) => [unique("matches_user_job_listing_unique").on(t.userId, t.jobListingId)],
 );

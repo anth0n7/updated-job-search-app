@@ -23,8 +23,8 @@ export interface ScoredMatch {
   needsRescoring?: boolean;
 }
 
-// Saves a User's Match for one Job Listing, replacing any earlier one (re-scoring). A frozen
-// Application keeps the first one made.
+// Saves a User's Match for one Job Listing, replacing any earlier one (re-scoring) but keeping when
+// the first was made. A frozen Application keeps the first one made.
 // The columns the Jobs feed filters and sorts by are worked out from the checklist here.
 export async function saveMatch(db: Database | Tx, match: ScoredMatch): Promise<void> {
   const row = {
@@ -37,7 +37,7 @@ export async function saveMatch(db: Database | Tx, match: ScoredMatch): Promise<
   const { userId: _userId, jobListingId: _jobListingId, ...replace } = row;
   await db
     .insert(matches)
-    .values(row)
+    .values({ ...row, firstScoredAt: match.scoredAt })
     .onConflictDoUpdate({ target: [matches.userId, matches.jobListingId], set: replace });
 
   const { label, isLoose, hasConflict, scoredBeforeProfileChange, fromDeletedResume, checklist } = row;
