@@ -18,6 +18,7 @@ import {
   createTestDatabase,
   createUserWithSession,
   type TestDatabase,
+  FICTIONAL_DEMO_SEED,
 } from "@ardua/core/testing";
 import { count, eq, sql } from "drizzle-orm";
 import request from "supertest";
@@ -45,7 +46,13 @@ afterAll(async () => {
 });
 
 function app() {
-  return createApp({ db: testDb.db, clock, authSecret: TEST_AUTH_SECRET, logger: testLogger });
+  return createApp({
+    db: testDb.db,
+    clock,
+    authSecret: TEST_AUTH_SECRET,
+    demoSeed: FICTIONAL_DEMO_SEED,
+    logger: testLogger,
+  });
 }
 
 describe("an expired Demo Account", () => {

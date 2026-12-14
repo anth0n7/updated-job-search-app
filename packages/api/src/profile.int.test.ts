@@ -3,6 +3,7 @@ import {
   createTestDatabase,
   createUserWithSession,
   type TestDatabase,
+  FICTIONAL_DEMO_SEED,
 } from "@ardua/core/testing";
 import {
   PROFILE_ENTRY_LIMITS,
@@ -29,7 +30,13 @@ afterAll(async () => {
 });
 
 function app() {
-  return createApp({ db: testDb.db, clock, authSecret: TEST_AUTH_SECRET, logger: testLogger });
+  return createApp({
+    db: testDb.db,
+    clock,
+    authSecret: TEST_AUTH_SECRET,
+    demoSeed: FICTIONAL_DEMO_SEED,
+    logger: testLogger,
+  });
 }
 
 // A new real User, signed in, who hasn't been through setup.

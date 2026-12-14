@@ -8,6 +8,7 @@ import {
   createUserWithSession,
   greenhouseJob,
   type TestDatabase,
+  FICTIONAL_DEMO_SEED,
 } from "@ardua/core/testing";
 import type { ApplicationRow, JobDetails } from "@ardua/shared";
 import { eq } from "drizzle-orm";
@@ -42,6 +43,7 @@ const app = () =>
     db: testDb.db,
     clock,
     authSecret: TEST_AUTH_SECRET,
+    demoSeed: FICTIONAL_DEMO_SEED,
     anthropic: anthropic.clients,
     logger: testLogger,
   });

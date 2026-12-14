@@ -1,5 +1,5 @@
 import { connectDatabase, createLogger } from "@ardua/core";
-import { createFakeClock } from "@ardua/core/testing";
+import { createFakeClock, FICTIONAL_DEMO_SEED } from "@ardua/core/testing";
 import request from "supertest";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
@@ -17,6 +17,7 @@ describe("API errors", () => {
       db: unreachable.db,
       clock,
       authSecret: TEST_AUTH_SECRET,
+      demoSeed: FICTIONAL_DEMO_SEED,
       logger: createLogger((l) => lines.push(l)),
     });
 
@@ -39,6 +40,7 @@ describe("API errors", () => {
       db: unreachable.db,
       clock,
       authSecret: TEST_AUTH_SECRET,
+      demoSeed: FICTIONAL_DEMO_SEED,
       logger: createLogger(() => {}),
     });
 

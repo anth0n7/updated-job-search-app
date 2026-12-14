@@ -4,6 +4,7 @@ import {
   createTestDatabase,
   createUserWithSession,
   type TestDatabase,
+  FICTIONAL_DEMO_SEED,
 } from "@ardua/core/testing";
 import type { JobCard, JobDetails } from "@ardua/shared";
 import { eq } from "drizzle-orm";
@@ -26,7 +27,13 @@ afterAll(async () => {
 });
 
 function app() {
-  return createApp({ db: testDb.db, clock, authSecret: TEST_AUTH_SECRET, logger: testLogger });
+  return createApp({
+    db: testDb.db,
+    clock,
+    authSecret: TEST_AUTH_SECRET,
+    demoSeed: FICTIONAL_DEMO_SEED,
+    logger: testLogger,
+  });
 }
 
 async function idOf(cookie: string, title: string, tab = "for-you") {

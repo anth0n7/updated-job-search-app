@@ -70,7 +70,7 @@ describe("the bundled Vercel function (api/index.js)", () => {
     const res = await fetch(`${baseUrl}/api/job-listings`, { headers: { cookie } });
 
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { jobListings: unknown[] }).jobListings.length).toBeGreaterThan(20);
+    expect(((await res.json()) as { jobListings: unknown[] }).jobListings.length).toBeGreaterThan(5);
   });
 
   // Reading a file takes a worker, bundled on its own.

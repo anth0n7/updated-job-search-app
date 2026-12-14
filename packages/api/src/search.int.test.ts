@@ -8,6 +8,7 @@ import {
   createUserWithSession,
   usaJobsResults,
   type TestDatabase,
+  FICTIONAL_DEMO_SEED,
 } from "@ardua/core/testing";
 import type { JobListingsResponse, SavedSearch, SavedSearchesResponse } from "@ardua/shared";
 import { eq } from "drizzle-orm";
@@ -38,7 +39,13 @@ afterEach(async () => {
 });
 
 function app() {
-  return createApp({ db: testDb.db, clock, authSecret: TEST_AUTH_SECRET, logger: testLogger });
+  return createApp({
+    db: testDb.db,
+    clock,
+    authSecret: TEST_AUTH_SECRET,
+    demoSeed: FICTIONAL_DEMO_SEED,
+    logger: testLogger,
+  });
 }
 
 async function signIn() {

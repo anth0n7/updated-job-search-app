@@ -1,10 +1,9 @@
-// The sample Job Listings: one read-only set from fictional companies, seen only by
-// Demo Accounts. Each carries the sample User's stored Match, so the demo never calls
-// the AI for these. The checklists are written in exactly the shape the AI returns
-// (the shared `checklist` schema); they stand in for the saved Haiku run until one is
-// recorded with the Match scorer, which can replace them without other changes. Together they cover every Match label
-// and special case: Check location, Check this, Couldn't verify, From your Profile,
-// Scored before your Profile changed, a Loose Match, soft traits, and Probably not for you.
+// The fictional sample Job Listings: what tests seed Demo Accounts with (FICTIONAL_DEMO_SEED), written
+// to fit them. Visitors see the real snapshot instead (real-job-listings.json), plus three of these as
+// Job Listings the sample User added by hand. Each carries the sample User's stored Match, written in
+// exactly the shape the AI returns (the shared `checklist` schema). Together they cover every Match
+// label and special case: Check location, Check this, Couldn't verify, From your Profile, Scored
+// before your Profile changed, a Loose Match, soft traits, and Probably not for you.
 //
 // Each Job Listing's description is built from its quotes, so every listing quote
 // appears in the listing; evidence quotes come from the sample Resume or Profile.

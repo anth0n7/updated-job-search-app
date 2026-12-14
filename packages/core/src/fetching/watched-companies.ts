@@ -4,7 +4,12 @@ import { watchedCompanies } from "../db/schema.ts";
 
 // The Watched Companies the app starts with. Every fetch adds any that aren't there yet, and leaves
 // alone any that are, inactive ones included.
-const SEED: [provider: BoardProvider, board: string, companyName: string, companyDomain: string][] = [
+export const SEED_COMPANIES: [
+  provider: BoardProvider,
+  board: string,
+  companyName: string,
+  companyDomain: string,
+][] = [
   // Remote-friendly software.
   ["greenhouse", "gitlab", "GitLab", "gitlab.com"],
   ["greenhouse", "cloudflare", "Cloudflare", "cloudflare.com"],
@@ -115,7 +120,7 @@ export async function addSeedCompanies(db: Database): Promise<void> {
   await db
     .insert(watchedCompanies)
     .values(
-      SEED.map(([provider, board, companyName, companyDomain]) => ({
+      SEED_COMPANIES.map(([provider, board, companyName, companyDomain]) => ({
         provider,
         board,
         companyName,

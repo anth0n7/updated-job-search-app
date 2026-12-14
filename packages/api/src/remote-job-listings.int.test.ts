@@ -8,6 +8,7 @@ import {
   remoteokJob,
   remotiveJob,
   type TestDatabase,
+  FICTIONAL_DEMO_SEED,
 } from "@ardua/core/testing";
 import type { JobDetails } from "@ardua/shared";
 import request from "supertest";
@@ -38,6 +39,7 @@ const app = () =>
     db: testDb.db,
     clock,
     authSecret: TEST_AUTH_SECRET,
+    demoSeed: FICTIONAL_DEMO_SEED,
     jobSourceFetcher: sources.fetcher,
     logger: testLogger,
   });

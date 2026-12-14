@@ -1,7 +1,7 @@
 // `npm run screenshots`: the main views, for pull-request evidence (docs/agents/pr-screenshots.md).
 // Saves to screenshots/ (git-ignored), or SCREENSHOT_DIR.
 import { type Locator, type Page } from "@playwright/test";
-import { expect, test } from "../fixtures";
+import { cardWithoutApplication, expect, test } from "../fixtures";
 import path from "node:path";
 
 const dir = process.env.SCREENSHOT_DIR ?? "screenshots";
@@ -22,6 +22,10 @@ async function shoot(page: Page, name: string) {
 async function shootElement(element: Locator, name: string) {
   await element.screenshot({ path: path.join(dir, `${name}.png`), animations: "disabled" });
 }
+
+// The first card in For you, as the button that opens it.
+const topCardIn = (page: Page) =>
+  page.getByRole("tabpanel", { name: "For you" }).getByRole("listitem").first().getByRole("button").first();
 
 async function useTheme(page: Page, theme: (typeof themes)[number]) {
   await page.evaluate((t) => localStorage.setItem("ardua-theme", t), theme);
@@ -53,22 +57,31 @@ test("main views", async ({ page }) => {
     );
   }
 
+  // The demo's real Job Listings change with each snapshot, so the details are the top card's.
   await page.getByRole("tab", { name: /^For you/ }).click();
   const panel = page.getByRole("complementary", { name: "Job details" });
-  await page.getByRole("button", { name: "Software Developer at Granite Ridge Consulting" }).click();
+  await topCardIn(page).click();
   for (const theme of themes) {
     await useTheme(page, theme);
-    await expect(panel.getByRole("heading", { name: "Software Developer" })).toBeVisible();
+    await expect(panel.getByRole("heading").first()).toBeVisible();
     await shoot(page, `job-details-${theme}`);
   }
+  await page.keyboard.press("Escape");
+
+  // The special cases real scoring rarely gives are on Job Listings the sample User added by hand.
+  await page.goto("/applications");
+  await page.getByRole("button", { name: "Software Developer at Granite Ridge Consulting" }).click();
+  await panel.getByRole("tab", { name: /Match/ }).click();
+  await expect(panel).toContainText("Check this");
+  await shoot(page, "hand-added-special-cases");
   await page.keyboard.press("Escape");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/jobs");
   await expect(page.getByRole("tabpanel", { name: "For you" }).getByRole("listitem").first()).toBeVisible();
   await shoot(page, "for-you-phone");
-  await page.getByRole("button", { name: "Software Developer at Granite Ridge Consulting" }).click();
-  await expect(panel.getByRole("heading", { name: "Software Developer" })).toBeVisible();
+  await topCardIn(page).click();
+  await expect(panel.getByRole("heading").first()).toBeVisible();
   await shoot(page, "job-details-phone");
 });
 
@@ -76,7 +89,8 @@ test("Applications views", async ({ page }) => {
   await page.goto("/jobs");
   await page.getByRole("button", { name: "Try the demo" }).click();
   const feed = page.getByRole("tabpanel", { name: "For you" });
-  const card = feed.getByRole("button", { name: "Junior Mobile Developer at Bluegill Apps" });
+  await expect(feed.getByRole("listitem").first()).toBeVisible();
+  const { card } = await cardWithoutApplication(feed);
 
   // Save on a card shows on hover; once saved, the card shows its Stage.
   await card.hover();
@@ -169,24 +183,25 @@ test("Hiding views", async ({ page }) => {
   await page.goto("/jobs");
   await page.getByRole("button", { name: "Try the demo" }).click();
   const feed = page.getByRole("tabpanel", { name: "For you" });
-  const card = feed.getByRole("button", { name: "Junior Mobile Developer at Bluegill Apps" });
+  await expect(feed.getByRole("listitem").first()).toBeVisible();
+  const { card, title, companyName } = await cardWithoutApplication(feed);
   const notice = page.getByRole("status").filter({ hasText: "hidden" });
   await card.hover();
   await card.getByRole("button", { name: "Hide" }).click();
-  await expect(notice).toContainText("Junior Mobile Developer hidden");
+  await expect(notice).toContainText(`${title} hidden`);
   await expect(card).toBeHidden();
   await shoot(page, "hide-notice");
   await shootElement(notice, "hide-notice-close-up");
   await page.setViewportSize({ width: 390, height: 844 });
   await shoot(page, "hide-notice-phone");
   await page.setViewportSize({ width: 1280, height: 800 });
-  await notice.getByRole("button", { name: "Hide all jobs from Bluegill Apps?" }).click();
-  await expect(notice).toContainText("Bluegill Apps hidden");
+  await notice.getByRole("button", { name: `Hide all jobs from ${companyName}?` }).click();
+  await expect(notice).toContainText(`${companyName} hidden`);
 
   await page.goto("/settings");
   for (const theme of themes) {
     await useTheme(page, theme);
-    await expect(page.getByRole("region", { name: "Hidden" })).toContainText("Bluegill Apps");
+    await expect(page.getByRole("region", { name: "Hidden" })).toContainText(companyName);
     await shoot(page, `settings-hidden-${theme}`);
   }
 });
@@ -372,7 +387,7 @@ test("Match scoring views", async ({ page }) => {
 
   await page.goto("/jobs");
   await page.getByRole("button", { name: "Try the demo" }).click();
-  await page.getByRole("button", { name: "Software Developer at Granite Ridge Consulting" }).click();
+  await topCardIn(page).click();
   const panel = page.getByRole("complementary", { name: "Job details" });
   for (const theme of themes) {
     await useTheme(page, theme);
@@ -475,7 +490,7 @@ test("Fetched Job Listing views", async ({ page }) => {
   await page.getByRole("button", { name: "Try the demo" }).click();
   await expect(page.getByText("Job Listings may be out of date")).toBeVisible();
   await shoot(page, "fetch-overdue");
-  await page.getByRole("button", { name: "Software Developer at Granite Ridge Consulting" }).click();
+  await topCardIn(page).click();
   const panel = page.getByRole("complementary", { name: "Job details" });
   await expect(panel.getByRole("link", { name: "Open original" })).toBeVisible();
   await shoot(page, "fetched-job-details");

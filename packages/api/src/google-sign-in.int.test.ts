@@ -4,6 +4,7 @@ import {
   createTestDatabase,
   createUserWithSession,
   type TestDatabase,
+  FICTIONAL_DEMO_SEED,
 } from "@ardua/core/testing";
 import { applications, invites, sessions, users } from "@ardua/core/schema";
 import { eq } from "drizzle-orm";
@@ -37,6 +38,7 @@ function app({ google = true } = {}) {
     db: testDb.db,
     clock,
     authSecret: TEST_AUTH_SECRET,
+    demoSeed: FICTIONAL_DEMO_SEED,
     google: google ? TEST_GOOGLE : null,
     logger: testLogger,
   });

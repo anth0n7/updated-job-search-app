@@ -12,6 +12,7 @@ export {
   DEMO_USER_NAME,
   resetDemoAccount,
 } from "./demo-accounts.ts";
+export { REAL_DEMO_SEED, type DemoSeed } from "./demo-seed/seeds.ts";
 export {
   aiUsageThisMonth,
   anthropicFromEnv,

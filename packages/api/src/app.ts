@@ -7,6 +7,8 @@ import {
   type AnthropicClients,
   claimDemoCreation,
   copyDemoSeed,
+  REAL_DEMO_SEED,
+  type DemoSeed,
   createLogger,
   addFoundElsewhere,
   getPreferences,
@@ -278,6 +280,8 @@ export interface AppDeps {
   resumeFiles?: ResumeFiles | null;
   // Reaches Job Sources, to re-check a Job Listing being opened; null never does.
   jobSourceFetcher?: HttpFetcher | null;
+  // What new Demo Accounts are seeded with: the real snapshot unless a test needs the fictional set.
+  demoSeed?: DemoSeed;
   // Keeps the server running until this is done, after it has answered. Null skips such work.
   runAfter?: ((work: Promise<void>) => void) | null;
   logger?: Logger;
@@ -313,6 +317,7 @@ export function createApp({
   jobSourceFetcher = null,
   runAfter = null,
   logger = createLogger(),
+  demoSeed = REAL_DEMO_SEED,
 }: AppDeps) {
   const auth = createAuth({ db, clock, secret: authSecret, google });
   const ai = createAiGateway({ db, clock, clients: anthropic, logger });
@@ -388,7 +393,7 @@ export function createApp({
     });
     const user = response.user as typeof response.user & { expiresAt: Date };
     try {
-      await copyDemoSeed(db, user.id, clock.now());
+      await copyDemoSeed(db, user.id, clock.now(), demoSeed);
     } catch (err) {
       await deleteAccount(db, user.id);
       throw err;
@@ -485,7 +490,7 @@ export function createApp({
   });
 
   api.post("/demo/reset", requireViewer, requireDemo, async (_req, res) => {
-    await resetDemoAccount(db, viewerOf(res));
+    await resetDemoAccount(db, viewerOf(res), demoSeed);
     await sendDemoStatus(res);
   });
 

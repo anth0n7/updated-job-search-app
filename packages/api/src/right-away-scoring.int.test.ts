@@ -7,6 +7,7 @@ import {
   createUserWithSession,
   type FakeAnthropic,
   type TestDatabase,
+  FICTIONAL_DEMO_SEED,
 } from "@ardua/core/testing";
 import type { ScoringResponse } from "@ardua/shared";
 import { eq } from "drizzle-orm";
@@ -62,6 +63,7 @@ const app = (clients: FakeAnthropic["clients"] | null = anthropic.clients) =>
     db: testDb.db,
     clock,
     authSecret: TEST_AUTH_SECRET,
+    demoSeed: FICTIONAL_DEMO_SEED,
     anthropic: clients,
     runAfter: (work) => void after.push(work),
     logger: createLogger((line) => logs.push(line), { codedErrorMessages: true }),
