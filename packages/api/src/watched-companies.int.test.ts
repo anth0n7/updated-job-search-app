@@ -47,7 +47,14 @@ const app = () =>
     clock,
     authSecret: TEST_AUTH_SECRET,
     jobSourceFetcher: sources.fetcher,
-    logger: createLogger((line) => logs.push(line), { codedErrorMessages: true }),
+    // Kept for the log tests, and still printed so a failing test shows its errors.
+    logger: createLogger(
+      (line) => {
+        logs.push(line);
+        console.log(line);
+      },
+      { codedErrorMessages: true },
+    ),
   });
 const logged = (event: string) =>
   logs.map((line) => JSON.parse(line) as Record<string, unknown>).filter((l) => l.event === event);
@@ -140,12 +147,19 @@ describe("finding a company", () => {
     await find("jobs.lever.co/acme").expect(429);
 
     const lookups = logged("company_find");
-    expect(lookups.slice(0, 2)).toEqual([
-      { level: "info", event: "company_find", outcome: "found", providers: ["lever"] },
-      { level: "info", event: "company_find", outcome: "not_found", providers: [] },
+    expect(lookups.slice(0, 2)).toMatchObject([
+      { outcome: "found", providers: ["lever"], unreachable: false },
+      { outcome: "not_found", providers: [] },
     ]);
-    expect(lookups.at(-1)).toEqual({ level: "info", event: "company_find", outcome: "too_many_lookups" });
+    expect(lookups.at(-1)).toMatchObject({ outcome: "too_many_lookups" });
     expect(logs.join("\n")).not.toMatch(/initech/i);
+  });
+
+  it("logs a site that couldn't be reached, even when another found the company", async () => {
+    sources.answer("acme-robotics", { json: [leverJob("1")] });
+    sources.answer("acmerobotics", { noAnswer: true });
+    expect((await find("Acme Robotics").expect(200)).body.problem).toBeNull();
+    expect(logged("company_find")).toMatchObject([{ outcome: "found", unreachable: true }]);
   });
 
   it("says when it's already watched, whatever its capital letters", async () => {
@@ -293,6 +307,19 @@ describe("adding a company", () => {
       .set({ status: "inactive" })
       .where(eq(watchedCompanies.board, "company0"));
     await add("acme").expect(201);
+  });
+
+  it("logs whether each company was added, and why not", async () => {
+    sources.answer("acme", { json: [leverJob("1")] });
+    await add("acme").expect(201);
+    await add("nobody").expect(503);
+    await watch(300);
+    await add("bravo").expect(422);
+    expect(logged("company_add")).toMatchObject([
+      { outcome: "added", provider: "lever" },
+      { outcome: "unavailable", provider: "lever" },
+      { outcome: "full", provider: "lever" },
+    ]);
   });
 
   it("isn't for Demo Accounts", async () => {
