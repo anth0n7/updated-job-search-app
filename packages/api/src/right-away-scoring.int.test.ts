@@ -145,10 +145,31 @@ describe("scoring right away", () => {
     expect(last.asked).toBe(2);
   });
 
-  it("scores after a new Saved Search", async () => {
+  it("scores after a new Saved Search, and an edited one", async () => {
     await setUp();
     await fetched("Phlebotomist", 1);
-    expect((await send("post", "/saved-searches", SEARCH)).asked).toBe(1);
+    const created = await send("post", "/saved-searches", SEARCH);
+    expect(created.asked).toBe(1);
+    await fetched("Medical Assistant", 1);
+    const edited = await send("put", `/saved-searches/${created.body.id}`, {
+      ...SEARCH,
+      keywords: "medical",
+    });
+    expect(edited.asked).toBe(1);
+  });
+
+  it("scores after the only Resume is deleted, as Loose Matches", async () => {
+    await fetched("Registered Nurse", 2);
+    await setUp();
+    const only = await send("post", "/resumes/text", { text: RESUME.repeat(3) });
+    expect((await send("delete", `/resumes/${only.body.id}`)).asked).toBe(2);
+  });
+
+  it("leaves a changed Profile fact to the next batch", async () => {
+    await fetched("Registered Nurse", 2);
+    await setUp();
+    expect((await send("post", "/profile/skills", { name: "Wound care" })).asked).toBe(0);
+    expect((await scoring()).waiting).toBe(0);
   });
 
   it.each([

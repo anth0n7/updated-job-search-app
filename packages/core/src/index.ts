@@ -29,7 +29,6 @@ export {
   scoreNewestRightAway,
   sendMatchBatches,
 } from "./scheduled-scoring.ts";
-export { letsMoreThrough } from "./profile-filter.ts";
 export { pasteDescription, scoreJobListing } from "./match-scorer.ts";
 export {
   addResumeFile,

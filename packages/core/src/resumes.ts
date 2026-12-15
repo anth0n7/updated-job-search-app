@@ -49,7 +49,9 @@ export type AddResumeRefusal =
   | "too_long"
   | "too_many"
   | "no_storage";
-export type AddResumeResult = { ok: true; resume: Resume } | { ok: false; refusal: AddResumeRefusal };
+// scoreNow: what Matches are judged from changed, so the newest are scored without waiting for a batch.
+export type AddResumeResult =
+  { ok: true; resume: Resume; scoreNow: boolean } | { ok: false; refusal: AddResumeRefusal };
 
 export interface ResumeDeps {
   db: Database;
@@ -152,8 +154,8 @@ async function insertResume(
         createdAt: now,
       })
       .returning();
-    if (others === 0) await setPrimaryResume(tx, viewer.userId, row!.id);
-    return { ok: true, resume: asResume({ ...row!, isPrimary: others === 0 }) };
+    const isPrimary = others === 0 && (await setPrimaryResume(tx, viewer.userId, row!.id));
+    return { ok: true, resume: asResume({ ...row!, isPrimary }), scoreNow: isPrimary };
   });
 }
 
@@ -189,7 +191,8 @@ async function findResume(db: Database | Tx, viewer: Viewer, id: string) {
 // Why a Resume wasn't made Primary or deleted. choose_primary: it's the Primary Resume and there are
 // others, so a new one must be chosen first.
 export type ResumeEditRefusal = "not_in_demo" | "not_found" | "choose_primary";
-export type ResumeEditResult = { ok: true; resumes: Resume[] } | { ok: false; refusal: ResumeEditRefusal };
+export type ResumeEditResult =
+  { ok: true; resumes: Resume[]; scoreNow: boolean } | { ok: false; refusal: ResumeEditRefusal };
 
 // Chooses the Primary Resume, which every Match is then scored against.
 export async function choosePrimaryResume(
@@ -198,14 +201,13 @@ export async function choosePrimaryResume(
   id: string,
 ): Promise<ResumeEditResult> {
   if (viewer.kind === "demo") return { ok: false, refusal: "not_in_demo" };
-  const found = await db.transaction(async (tx) => {
+  const changed = await db.transaction(async (tx) => {
     await lockAccount(tx, viewer.userId);
-    if (!(await findResume(tx, viewer, id))) return false;
-    await setPrimaryResume(tx, viewer.userId, id);
-    return true;
+    if (!(await findResume(tx, viewer, id))) return null;
+    return setPrimaryResume(tx, viewer.userId, id);
   });
-  if (!found) return { ok: false, refusal: "not_found" };
-  return { ok: true, resumes: await listResumes(db, viewer) };
+  if (changed === null) return { ok: false, refusal: "not_found" };
+  return { ok: true, resumes: await listResumes(db, viewer), scoreNow: changed };
 }
 
 // Deletes a Resume and its file. Profile facts and Applications only lose their link to it; what
@@ -217,8 +219,8 @@ export async function deleteResume(
   newPrimary: string | null,
 ): Promise<ResumeEditResult> {
   if (viewer.kind === "demo") return { ok: false, refusal: "not_in_demo" };
-  const { refusal, blobPath } = await db.transaction(async (tx) => {
-    const refuse = (refusal: ResumeEditRefusal) => ({ refusal, blobPath: null });
+  const { refusal, blobPath, wasPrimary } = await db.transaction(async (tx) => {
+    const refuse = (refusal: ResumeEditRefusal) => ({ refusal, blobPath: null, wasPrimary: false });
     await lockAccount(tx, viewer.userId);
     const resume = await findResume(tx, viewer, id);
     if (!resume) return refuse("not_found");
@@ -233,11 +235,12 @@ export async function deleteResume(
     await tx.delete(resumes).where(ownResume(viewer, id));
     if (next) await setPrimaryResume(tx, viewer.userId, next.id);
     if (resume.blobPath) await queueFileDeletions(tx, [resume.blobPath], clock.now());
-    return { refusal: null, blobPath: resume.blobPath };
+    return { refusal: null, blobPath: resume.blobPath, wasPrimary: resume.isPrimary };
   });
   if (refusal) return { ok: false, refusal };
   if (blobPath) await deleteQueuedFiles({ db, files }, [blobPath]);
-  return { ok: true, resumes: await listResumes(db, viewer) };
+  // Without the Primary Resume, Matches are judged from the next one, or are Loose.
+  return { ok: true, resumes: await listResumes(db, viewer), scoreNow: wasPrimary };
 }
 
 // The file as it was uploaded. Null if the Resume isn't the viewer's or has no file.
