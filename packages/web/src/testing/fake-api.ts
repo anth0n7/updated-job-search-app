@@ -24,6 +24,7 @@ import type {
   ScoreResponse,
   ScoringResponse,
   Stage,
+  JobListingTab,
   ViewerResponse,
   AddCompanyRequest,
   FindCompanyResponse,
@@ -48,6 +49,8 @@ export interface FakeJob {
   // When it closed, and when its wording changed after an Application froze it.
   closedAt?: string;
   listingChangedAt?: string;
+  // It reached the feed since the viewer's last visit, so it's under New.
+  isNew?: boolean;
 }
 
 export interface FakeApplication {
@@ -215,7 +218,8 @@ export function createFakeApi({
   profileChanges?: ProfileChange[];
   refuseResume?: { status: number; error: string };
   savedSearches?: SavedSearch[];
-  // Answers every search (one with keywords or a Saved Search) with this status and message instead.
+  // Answers every search (one with keywords or a Saved Search) with this status and message instead,
+  // and an edited Saved Search says it's too broad.
   refuseSearch?: { status: number; error: string };
   waitingToBeScored?: ScoringResponse;
   watchedCompanies?: WatchedCompaniesResponse;
@@ -249,10 +253,15 @@ export function createFakeApi({
     timeline: [...a.timeline].sort((x, y) => x.at.localeCompare(y.at)),
   });
 
+  // As the server does: the latest dated Stage change; among changes dated the same moment, the one
+  // recorded last (details sorts stably, and the timeline is kept in the order recorded).
   const syncStage = (a: FakeApplication) => {
     const stages = details(a).timeline.filter((e) => e.kind === "stage");
     a.stage = stages.at(-1)!.stage;
   };
+  // As the server refuses: a Stage change dated after now would stay current whatever came next.
+  const isFuture = (at: string | undefined) => at !== undefined && new Date(at).getTime() > Date.now();
+  const FUTURE_DATE = { error: "A Stage change can't be dated in the future" };
 
   const card = (j: FakeJob): JobCard => ({ ...j.card, applicationStage: appFor(j.card.id)?.stage ?? null });
 
@@ -334,12 +343,25 @@ export function createFakeApi({
       }
       // A search finds titles that contain its keywords; its other criteria are ignored here.
       const keywords = (saved?.keywords ?? params.get("keywords") ?? "").toLowerCase();
-      const cards = state.jobs
-        .filter((j) => !j.handAdded && !hiddenBy(j) && j.card.title.toLowerCase().includes(keywords))
-        .map(card);
+      const found = state.jobs.filter(
+        (j) => !j.handAdded && !hiddenBy(j) && j.card.title.toLowerCase().includes(keywords),
+      );
+      // As the server sorts them into tabs: a conflict is Probably not for you, and New holds what
+      // reached the feed since the last visit.
+      const conflict = (j: FakeJob) => (j.card.match?.conflictQuote ?? null) !== null;
+      const inTab: Record<JobListingTab, (j: FakeJob) => boolean> = {
+        "for-you": (j) => !conflict(j),
+        new: (j) => !conflict(j) && !!j.isNew,
+        "not-for-you": conflict,
+      };
+      const tab = (params.get("tab") ?? "for-you") as JobListingTab;
       const res: JobListingsResponse = {
-        jobListings: cards,
-        counts: { "for-you": cards.length, new: 0, "not-for-you": 0 },
+        jobListings: found.filter(inTab[tab]).map(card),
+        counts: {
+          "for-you": found.filter(inTab["for-you"]).length,
+          new: found.filter(inTab.new).length,
+          "not-for-you": found.filter(inTab["not-for-you"]).length,
+        },
       };
       return json(res);
     }
@@ -501,6 +523,7 @@ export function createFakeApi({
       }
       return json(details(a));
     }
+    if (part === "stage-changes" && method !== "DELETE" && isFuture(input.at)) return json(FUTURE_DATE, 400);
     if (method === "POST") {
       const at = input.at ?? NOW;
       a.timeline.push(
@@ -513,6 +536,8 @@ export function createFakeApi({
     }
     const entry = a.timeline.find((e) => e.id === partId);
     if (!entry) return notFound();
+    // There's no deleting a Stage change, only a note.
+    if (method === "DELETE" && part !== "notes") return notFound();
     if (method === "DELETE") a.timeline = a.timeline.filter((e) => e !== entry);
     if (method === "PATCH") Object.assign(entry, input);
     syncStage(a);
@@ -551,7 +576,14 @@ export function createFakeApi({
       state.savedSearches.splice(index, 1);
       return json({ deleted: true });
     }
-    state.savedSearches[index] = { ...current, ...input };
+    // The server counts an edited one again, so one too broad to search says so.
+    const tooBroad = !!refuseSearch;
+    state.savedSearches[index] = {
+      ...current,
+      ...input,
+      tooBroad,
+      newCount: tooBroad ? 0 : current.newCount,
+    };
     return json(state.savedSearches[index]);
   }
 

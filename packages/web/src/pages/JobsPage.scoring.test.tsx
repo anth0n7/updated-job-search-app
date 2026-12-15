@@ -1,6 +1,6 @@
 import type { ScoreRefusal } from "@ardua/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +11,7 @@ import { SettingsPage } from "./PlaceholderPages";
 
 type Options = Omit<Parameters<typeof createFakeApi>[0], "jobs"> & Pick<FakeJob, "pasted">;
 
-function show(page: "/jobs?job=a" | "/settings") {
+function show(page: "/jobs" | "/jobs?job=a" | "/jobs?tab=not-for-you&job=a" | "/settings") {
   const client = new QueryClient();
   return render(
     <QueryClientProvider client={client}>
@@ -246,10 +246,45 @@ it("shows a conflict's reason and words on its card", async () => {
   const card = jobCard("a", "Ward Nurse");
   card.match = { ...card.match!, conflictQuote: "in our Dayton office" };
   createFakeApi({ jobs: [{ card }], profile: sampleProfile() });
-  show("/jobs?job=a");
+  show("/jobs?tab=not-for-you&job=a");
   expect((await screen.findByText("Location conflict:")).parentElement!.textContent).toBe(
     "Location conflict: “in our Dayton office”",
   );
+});
+
+it("sorts the feed into tabs: a conflict under Probably not for you, and what's new since the last visit under New", async () => {
+  const conflicted = jobCard("c", "Ward Nurse");
+  conflicted.match = { ...conflicted.match!, conflictQuote: "in our Dayton office" };
+  createFakeApi({
+    jobs: [
+      { card: jobCard("a", "School Nurse"), isNew: true },
+      { card: jobCard("b", "Welder") },
+      { card: conflicted },
+    ],
+    profile: sampleProfile(),
+  });
+  show("/jobs");
+  const user = userEvent.setup();
+  const tabs = within(await screen.findByRole("tablist", { name: "Jobs feed" }));
+  const tab = (name: string) => tabs.getByRole("tab", { name: new RegExp(`^${name}`) });
+  // Once the tab's Job Listings have loaded.
+  const shows = (titles: string[]) =>
+    waitFor(() => {
+      const panel = within(screen.getByRole("tabpanel"));
+      const listed = ["School Nurse", "Welder", "Ward Nurse"].filter((title) => panel.queryByText(title));
+      expect(listed).toEqual(titles);
+    });
+
+  await shows(["School Nurse", "Welder"]);
+  expect(["For you", "New", "Probably not for you"].map((name) => tab(name).textContent)).toEqual([
+    "For you2",
+    "New1",
+    "Probably not for you1",
+  ]);
+  await user.click(tab("New"));
+  await shows(["School Nurse"]);
+  await user.click(tab("Probably not for you"));
+  await shows(["Ward Nurse"]);
 });
 
 describe("AI usage in Settings", () => {
