@@ -1,6 +1,6 @@
 import type { Checklist, ChecklistRequirement } from "@ardua/shared";
 import { describe, expect, it } from "vitest";
-import { labelFor, settledVerdict } from "./label-rules.ts";
+import { settleMatch } from "./label-rules.ts";
 
 const row = (extra: Partial<ChecklistRequirement> = {}): ChecklistRequirement => ({
   kind: "skill",
@@ -32,10 +32,13 @@ const judged = (requirements: ChecklistRequirement[], over: Partial<Checklist> =
   requirements,
   ...over,
 });
-const years = (required: number, shown: number | null) => {
-  const r = row({ kind: "experience", yearsRequired: required, yearsShown: shown, verdict: "unknown" });
-  return { ...r, verdict: settledVerdict(r, { isLoose: false }) };
-};
+const years = (required: number, shown: number | null) =>
+  row({ kind: "experience", yearsRequired: required, yearsShown: shown, verdict: "unknown" });
+const labelOf = (
+  requirements: ChecklistRequirement[],
+  over: Partial<Checklist> | undefined,
+  isLoose: boolean,
+) => settleMatch(judged(requirements, over), { isLoose }).label;
 
 describe("the label of a Match", () => {
   it.each<[string, string, ChecklistRequirement[], Partial<Checklist>?]>([
@@ -73,7 +76,7 @@ describe("the label of a Match", () => {
     ],
     ["strong", "a location conflict doesn't change the label", [met], { location: "conflict" }],
   ])("%s: %s", (label, _why, requirements, over) => {
-    expect(labelFor(judged(requirements, over), { isLoose: false })).toBe(label);
+    expect(labelOf(requirements, over, false)).toBe(label);
   });
 });
 
@@ -89,7 +92,7 @@ describe("the label of a Loose Match", () => {
     ["unlikely", "a location conflict", [met], { location: "conflict" }],
     ["unlikely", "the Profile's own years more than two short", [years(5, 1)]],
   ])("%s: %s", (label, _why, requirements, over) => {
-    expect(labelFor(judged(requirements, over), { isLoose: true })).toBe(label);
+    expect(labelOf(requirements, over, true)).toBe(label);
   });
 });
 
@@ -127,8 +130,32 @@ describe("the verdict code settles on", () => {
     ["not_met", "zero years required says nothing", { yearsRequired: 0, verdict: "not_met" }, false],
     ["unknown", "eligibility is never judged", { kind: "eligibility", verdict: "not_met" }, false],
     ["unknown", "a detail missing from a Loose Match's Profile", { verdict: "not_met" }, true],
+    ["unknown", "a quote that couldn't be verified", { verdict: "met", verified: false }, false],
+    [
+      "unknown",
+      "years whose quote couldn't be verified",
+      { yearsRequired: 2, yearsShown: 3, verified: false },
+      false,
+    ],
     ["partial", "anything else is the AI's verdict", { verdict: "partial" }, true],
   ])("%s: %s", (verdict, _why, over, isLoose) => {
-    expect(settledVerdict(row(over), { isLoose })).toBe(verdict);
+    const settled = settleMatch(judged([row(over)]), { isLoose });
+    expect(settled.checklist.requirements[0]!.verdict).toBe(verdict);
+  });
+});
+
+describe("a settled Match", () => {
+  it("counts must-haves not fully met, leaving out soft traits, nice-to-haves and unverified quotes", () => {
+    const settled = settleMatch(judged([met, partial, notMet, unverified, soft, niceToHave, years(5, 4)]), {
+      isLoose: false,
+    });
+    expect(settled.missedMustHaves).toBe(3);
+  });
+
+  it("is the same when settled again", () => {
+    for (const isLoose of [false, true]) {
+      const once = settleMatch(judged([met, partial, unverified, years(3, 0), years(2, null)]), { isLoose });
+      expect(settleMatch(once.checklist, { isLoose })).toEqual(once);
+    }
   });
 });

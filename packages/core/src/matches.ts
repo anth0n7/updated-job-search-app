@@ -2,20 +2,21 @@ import type { Checklist, JobCard, JobDetails, MatchLabel, MatchRequirement, Warn
 import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { Database, Tx } from "./db/client.ts";
 import { applications, matches, type FrozenMatch } from "./db/schema.ts";
-import { countsTowardLabel, judgedVerdict } from "./label-rules.ts";
+import { countsTowardLabel, settleMatch } from "./label-rules.ts";
 
 // What a Match means, in one place: how one is saved, and how it reads on a job card and
 // in the job details panel's Match tab. Code that scores a Match hands its checklist to
-// saveMatch; code that shows one selects matchCardFields or matchTabFields and passes the
-// row to matchOnCard or explainMatch.
+// saveMatch, which settles it (label-rules.ts); code that shows one selects matchCardFields or
+// matchTabFields and passes the row to matchOnCard or explainMatch, which take the stored
+// verdicts as they are.
 
 export interface ScoredMatch {
   userId: string;
   jobListingId: string;
-  label: MatchLabel;
   isLoose: boolean;
   // The Resume it was judged from; null for a Loose Match.
   resumeId: string | null;
+  // As the AI filled it in, or already settled.
   checklist: Checklist;
   scoredBeforeProfileChange: boolean;
   scoredAt: Date;
@@ -25,11 +26,11 @@ export interface ScoredMatch {
 
 // Saves a User's Match for one Job Listing, replacing any earlier one (re-scoring) but keeping when
 // the first was made. A frozen Application keeps the first one made.
-// The columns the Jobs feed filters and sorts by are worked out from the checklist here.
+// The label, final verdicts and the columns the Jobs feed filters and sorts by are settled here.
 export async function saveMatch(db: Database | Tx, match: ScoredMatch): Promise<void> {
   const row = {
     ...match,
-    ...sortColumns(match.checklist),
+    ...settleMatch(match.checklist, { isLoose: match.isLoose }),
     checklistVersion: match.checklist.version,
     fromDeletedResume: false,
     needsRescoring: match.needsRescoring ?? false,
@@ -89,22 +90,6 @@ export async function matchesLoseResume(
     .update(matches)
     .set({ fromDeletedResume: true, needsRescoring: true })
     .where(and(own, judgedFromIt));
-}
-
-// Stored beside each Match so the Jobs feed can filter and sort without reading the checklist.
-function sortColumns(checklist: Checklist) {
-  const missed = checklist.requirements.filter((r) => {
-    const verdict = judgedVerdict(r);
-    return countsTowardLabel(r) && (verdict === "partial" || verdict === "not_met");
-  });
-  return {
-    // Target roles come before related ones in For you.
-    isTargetRole: checklist.work === "target",
-    // Must-haves not fully met (partial or not met). Soft traits and unverified quotes never count.
-    missedMustHaves: missed.length,
-    // The checklist found a conflict with the Profile: Probably not for you.
-    hasConflict: checklist.location === "conflict",
-  };
 }
 
 // The warning tags a Match shows on its card and in the Match tab.
@@ -172,7 +157,7 @@ export function explainMatch(
     kind: r.kind,
     mustHave: r.mustHave,
     countsTowardLabel: countsTowardLabel(r),
-    verdict: judgedVerdict(r),
+    verdict: r.verdict,
     verified: r.verified,
     listingQuote: r.listingQuote,
     evidenceQuote: r.evidenceQuote,

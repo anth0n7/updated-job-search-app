@@ -1,4 +1,4 @@
-import type { Checklist, ChecklistRequirement, MatchLabel } from "@ardua/shared";
+import type { Checklist, ChecklistRequirement } from "@ardua/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { jobListings } from "./db/schema.ts";
 import { getJobDetails, listJobsFeed } from "./job-listings.ts";
@@ -62,7 +62,7 @@ function checklist(over: Partial<Checklist> = {}): Checklist {
 async function matched(
   viewer: Viewer,
   title: string,
-  match: { label?: MatchLabel; checklist?: Checklist; scoredBeforeProfileChange?: boolean },
+  match: { checklist?: Checklist; scoredBeforeProfileChange?: boolean },
   hoursAgo = 1,
 ) {
   const [row] = await testDb.db
@@ -78,7 +78,6 @@ async function matched(
   await saveMatch(testDb.db, {
     userId: viewer.userId,
     jobListingId: row!.id,
-    label: match.label ?? "good",
     isLoose: false,
     resumeId: null,
     checklist: match.checklist ?? checklist(),
@@ -96,30 +95,36 @@ const titles = async (viewer: Viewer, tab?: "for-you" | "not-for-you") =>
 describe("a saved Match, as the User sees it", () => {
   it("orders For you by label, then target roles, then fewest missed must-haves, then newest", async () => {
     const viewer = await user();
-    const missing = (n: number) => Array.from({ length: n }, () => requirement("not_met"));
-    await matched(viewer, "Good, target, none missed, older", { checklist: checklist() }, 10);
+    const met = requirement("met");
+    const partial = requirement("partial");
+    const twoMissed = checklist({ requirements: [met, met, partial, partial] });
+    await matched(viewer, "Good, target, two missed, older", { checklist: twoMissed }, 10);
     await matched(viewer, "Good, related", { checklist: checklist({ work: "related" }) }, 1);
     await matched(
       viewer,
-      "Good, target, one missed",
-      { checklist: checklist({ requirements: missing(1) }) },
+      "Good, target, three missed",
+      { checklist: checklist({ requirements: [met, met, met, partial, partial, partial] }) },
       1,
     );
-    await matched(viewer, "Good, target, none missed, newer", { checklist: checklist() }, 2);
+    await matched(viewer, "Good, target, two missed, newer", { checklist: twoMissed }, 2);
     await matched(
       viewer,
-      "Strong, related, two missed",
-      { label: "strong", checklist: checklist({ work: "related", requirements: missing(2) }) },
+      "Strong, target, one missed",
+      { checklist: checklist({ requirements: [met, partial] }) },
       20,
     );
     // Only must-haves the User was judged on count as missed: a nice-to-have, a soft trait
-    // and a quote that couldn't be verified don't, so this ranks with "none missed".
+    // and a quote that couldn't be verified don't, so this ranks with "two missed".
     await matched(
       viewer,
-      "Good, target, only uncounted misses, oldest",
+      "Good, target, two missed and uncounted misses, oldest",
       {
         checklist: checklist({
           requirements: [
+            met,
+            met,
+            partial,
+            partial,
             requirement("not_met", { mustHave: false }),
             requirement("not_met", { kind: "soft" }),
             requirement("partial", { verified: false }),
@@ -130,11 +135,11 @@ describe("a saved Match, as the User sees it", () => {
     );
 
     expect(await titles(viewer)).toEqual([
-      "Strong, related, two missed",
-      "Good, target, none missed, newer",
-      "Good, target, none missed, older",
-      "Good, target, only uncounted misses, oldest",
-      "Good, target, one missed",
+      "Strong, target, one missed",
+      "Good, target, two missed, newer",
+      "Good, target, two missed, older",
+      "Good, target, two missed and uncounted misses, oldest",
+      "Good, target, three missed",
       "Good, related",
     ]);
   });
@@ -208,13 +213,11 @@ describe("a saved Match, as the User sees it", () => {
   it("replaces the earlier Match when a Job Listing is scored again", async () => {
     const viewer = await user();
     const id = await matched(viewer, "Rescored", {
-      label: "stretch",
-      checklist: checklist({ location: "conflict" }),
+      checklist: checklist({ location: "conflict", requirements: [requirement("not_met")] }),
     });
     await saveMatch(testDb.db, {
       userId: viewer.userId,
       jobListingId: id,
-      label: "strong",
       isLoose: false,
       resumeId: null,
       checklist: checklist(),
@@ -239,7 +242,6 @@ describe("a saved Match, as the User sees it", () => {
     await saveMatch(testDb.db, {
       userId: viewer.userId,
       jobListingId: id,
-      label: "strong",
       isLoose: false,
       resumeId: null,
       checklist: checklist(),

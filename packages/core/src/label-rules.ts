@@ -8,12 +8,6 @@ const PARTIAL_YEARS_SHORT = 1;
 // More required years than this short is Unlikely.
 const UNLIKELY_YEARS_SHORT = 2;
 
-// The verdict code acts on. A quote that couldn't be verified is unknown, whatever
-// the AI said, so it never counts for or against the User.
-export function judgedVerdict(r: ChecklistRequirement): Verdict {
-  return r.verified ? r.verdict : "unknown";
-}
-
 // Whether a requirement counts toward the label. Soft traits and nice-to-haves are
 // shown, never counted.
 export function countsTowardLabel(r: Pick<ChecklistRequirement, "mustHave" | "kind">): boolean {
@@ -34,11 +28,14 @@ function yearsShort(r: ChecklistRequirement): number {
 }
 
 // The verdict stored for a requirement, once code has had its say over the AI's:
+// - A quote that couldn't be verified is unknown, whatever the AI said, so it never counts for or
+//   against the User.
 // - Years are compared by code. Years reached only with adjacent work are partial.
 // - Eligibility (work authorization, sponsorship) is never judged.
 // - In a Loose Match, something missing from the Profile is unknown, not missing.
-export function settledVerdict(r: ChecklistRequirement, { isLoose }: { isLoose: boolean }): Verdict {
-  if (r.kind === "eligibility") return "unknown";
+// Settling a settled verdict changes nothing.
+function settledVerdict(r: ChecklistRequirement, { isLoose }: { isLoose: boolean }): Verdict {
+  if (!r.verified || r.kind === "eligibility") return "unknown";
   if (isLoose && !r.yearsShown && (statesYears(r) || r.verdict === "not_met")) {
     return "unknown";
   }
@@ -51,7 +48,7 @@ export function settledVerdict(r: ChecklistRequirement, { isLoose }: { isLoose: 
 }
 
 // The label for a checklist whose verdicts are settled.
-export function labelFor(checklist: Checklist, { isLoose }: { isLoose: boolean }): MatchLabel {
+function labelFor(checklist: Checklist, { isLoose }: { isLoose: boolean }): MatchLabel {
   const mustHaves = checklist.requirements.filter(countsTowardLabel);
   const verified = mustHaves.filter((r) => r.verified);
   const wayShort = (rows: ChecklistRequirement[]) => rows.some((r) => yearsShort(r) > UNLIKELY_YEARS_SHORT);
@@ -64,10 +61,42 @@ export function labelFor(checklist: Checklist, { isLoose }: { isLoose: boolean }
     return clearConflict ? "unlikely" : "possible";
   }
 
-  const count = (v: Verdict) => mustHaves.filter((r) => judgedVerdict(r) === v).length;
+  const count = (v: Verdict) => mustHaves.filter((r) => r.verdict === v).length;
   if (checklist.work === "unrelated" || count("not_met") >= 2 || wayShort(verified)) return "unlikely";
   if (count("not_met") === 1 || count("partial") > count("met") || count("unknown") > mustHaves.length / 2) {
     return "stretch";
   }
   return checklist.work === "target" && count("partial") <= 1 ? "strong" : "good";
+}
+
+export interface SettledMatch {
+  // The checklist with each verdict final: readers show and count them as they are.
+  checklist: Checklist;
+  label: MatchLabel;
+  // What the Jobs feed filters and sorts by, stored beside the Match so the feed needn't read the
+  // checklist. Target roles come before related ones in For you.
+  isTargetRole: boolean;
+  // Must-haves not fully met (partial or not met). Soft traits and unverified quotes never count.
+  missedMustHaves: number;
+  // The checklist found a conflict with the Profile: Probably not for you.
+  hasConflict: boolean;
+}
+
+// Everything code decides about a Match from the checklist the AI filled in. Every Match is saved
+// through this, so what's stored is final. Settling a settled checklist gives the same Match.
+export function settleMatch(checklist: Checklist, { isLoose }: { isLoose: boolean }): SettledMatch {
+  const settled: Checklist = {
+    ...checklist,
+    requirements: checklist.requirements.map((r) => ({ ...r, verdict: settledVerdict(r, { isLoose }) })),
+  };
+  const missed = settled.requirements.filter(
+    (r) => countsTowardLabel(r) && (r.verdict === "partial" || r.verdict === "not_met"),
+  );
+  return {
+    checklist: settled,
+    label: labelFor(settled, { isLoose }),
+    isTargetRole: settled.work === "target",
+    missedMustHaves: missed.length,
+    hasConflict: settled.location === "conflict",
+  };
 }
