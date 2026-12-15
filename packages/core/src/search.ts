@@ -46,15 +46,51 @@ export class SearchTooBroadError extends Error {
 
 // Runs a search's queries, each allowed SEARCH_TIMEOUT_MS. Throws SearchTooBroadError past that.
 export async function withSearchTimeout<T>(db: Database, search: (tx: Tx) => Promise<T>): Promise<T> {
+  return (await searchOrTooBroad(db, search)) ?? Promise.reject(new SearchTooBroadError());
+}
+
+// Null when the search takes too long.
+async function searchOrTooBroad<T>(db: Database, search: (tx: Tx) => Promise<T>): Promise<T | null> {
   try {
     return await db.transaction(async (tx) => {
       await tx.execute(sql.raw(`set local statement_timeout = ${SEARCH_TIMEOUT_MS}`));
       return search(tx);
     });
   } catch (err) {
-    if (codeIn(err) === QUERY_CANCELED) throw new SearchTooBroadError();
+    if (codeIn(err) === QUERY_CANCELED) return null;
     throw err;
   }
+}
+
+// What searchInParts found: all the parts searched together, or, when that took too long, each
+// part searched on its own, null for a part too broad to search even then.
+export type FoundInParts<R> = { together: R } | { each: (R | null)[] };
+
+// Searches several parts (Saved Searches, say) in one go, allowed SEARCH_TIMEOUT_MS. When that takes
+// too long, searches each part on its own, one at a time, so that one too broad doesn't keep the
+// others from being searched, and the slow ones don't keep the database busy together.
+//
+// firstIsQuick: the first part is quick to search, so if it alone takes too long, it isn't a part
+// that's slow but the database: trying the rest would only wait longer, so it throws instead.
+export async function searchInParts<P, R>(
+  db: Database,
+  parts: P[],
+  search: (tx: Tx, parts: P[]) => Promise<R>,
+  { firstIsQuick = false }: { firstIsQuick?: boolean } = {},
+): Promise<FoundInParts<R>> {
+  const together = await searchOrTooBroad(db, (tx) => search(tx, parts));
+  if (together !== null) return { together };
+  // It was searched on its own just now.
+  if (parts.length === 1 && !firstIsQuick) return { each: [null] };
+  const each: (R | null)[] = [];
+  for (const part of parts) {
+    const found = await searchOrTooBroad(db, (tx) => search(tx, [part]));
+    if (found === null && firstIsQuick && each.length === 0) {
+      throw new Error("The database took too long to search");
+    }
+    each.push(found);
+  }
+  return { each };
 }
 
 // Keywords ---------------------------------------------------------------------
