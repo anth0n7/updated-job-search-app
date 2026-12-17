@@ -12,6 +12,7 @@ test-results/
 /screenshots/
 /proof/
 **/dist/
+*.tsbuildinfo
 
 # Resume files and other documents. Real ones live in private/; only fictional
 # test fixtures may be committed.
