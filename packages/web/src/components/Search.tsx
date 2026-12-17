@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 
 const BARE_INPUT = "h-9 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent";
 const SELECT =
-  "h-9 min-w-0 flex-1 rounded-lg bg-muted/60 px-2 text-[13px] text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:flex-none";
+  "h-9 min-w-0 flex-1 rounded-lg bg-muted/60 px-2 text-[13px] text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 @2xl:flex-none";
 
 export function SearchBar({
   criteria,
@@ -44,55 +44,62 @@ export function SearchBar({
   };
 
   return (
-    <form
-      role="search"
-      aria-label="Search Job Listings"
-      className="mb-5 flex flex-col gap-2 rounded-xl border border-border bg-card p-1.5 shadow-sm lg:flex-row lg:items-center"
-      onSubmit={submit}
-    >
-      <div className="flex flex-1 items-center gap-2 px-2.5">
-        <Search className="size-4 shrink-0 text-muted-foreground" />
-        <Input
-          aria-label="Keywords"
-          placeholder="Search titles, skills, or companies"
-          maxLength={SEARCH_LIMITS.keywords}
-          value={keywords}
-          onChange={(e) => setKeywords(e.target.value)}
-          className={BARE_INPUT}
-        />
-      </div>
-      <div className="hidden h-6 w-px bg-border lg:block" />
-      <div className="flex items-center gap-2 px-2.5 lg:w-52">
-        <MapPin className="size-4 shrink-0 text-muted-foreground" />
-        <Input
-          aria-label="Place"
-          placeholder="Anywhere or Remote"
-          maxLength={SEARCH_LIMITS.place}
-          value={place}
-          onChange={(e) => setPlace(e.target.value)}
-          className={BARE_INPUT}
-        />
-      </div>
-      <div className="flex gap-2">
-        <select
-          aria-label="Work mode"
-          className={SELECT}
-          value={mode}
-          onChange={(e) => setMode(e.target.value)}
-        >
-          <option value="">Any work mode</option>
-          {workModes.map((m) => (
-            <option key={m} value={m}>
-              {WORK_MODES[m]}
-            </option>
-          ))}
-        </select>
-        <PostedWithinSelect className={SELECT} value={within} onChange={setWithin} />
-      </div>
-      <Button type="submit" className="h-9 px-4">
-        Search
-      </Button>
-    </form>
+    // Laid out by its own width, not the screen's: an open job details panel takes much of a wide screen.
+    <div className="@container mb-5">
+      <form
+        role="search"
+        aria-label="Search Job Listings"
+        className="flex flex-col gap-2 rounded-xl border border-border bg-card p-1.5 shadow-sm @2xl:flex-row @2xl:items-center"
+        onSubmit={submit}
+      >
+        <div className="flex min-w-0 flex-1 flex-col gap-2 @sm:flex-row @sm:items-center">
+          <div className="flex min-w-0 flex-1 items-center gap-2 px-2.5">
+            <Search className="size-4 shrink-0 text-muted-foreground" />
+            <Input
+              aria-label="Keywords"
+              placeholder="Search titles, skills, or companies"
+              maxLength={SEARCH_LIMITS.keywords}
+              value={keywords}
+              onChange={(e) => setKeywords(e.target.value)}
+              className={BARE_INPUT}
+            />
+          </div>
+          <div className="hidden h-6 w-px bg-border @sm:block" />
+          <div className="flex min-w-0 items-center gap-2 px-2.5 @sm:flex-1 @2xl:w-52 @2xl:flex-none">
+            <MapPin className="size-4 shrink-0 text-muted-foreground" />
+            <Input
+              aria-label="Place"
+              placeholder="Anywhere or Remote"
+              maxLength={SEARCH_LIMITS.place}
+              value={place}
+              onChange={(e) => setPlace(e.target.value)}
+              className={BARE_INPUT}
+            />
+          </div>
+        </div>
+        <div className="flex flex-col gap-2 @sm:flex-row">
+          <div className="flex min-w-0 flex-1 gap-2">
+            <select
+              aria-label="Work mode"
+              className={SELECT}
+              value={mode}
+              onChange={(e) => setMode(e.target.value)}
+            >
+              <option value="">Any work mode</option>
+              {workModes.map((m) => (
+                <option key={m} value={m}>
+                  {WORK_MODES[m]}
+                </option>
+              ))}
+            </select>
+            <PostedWithinSelect className={SELECT} value={within} onChange={setWithin} />
+          </div>
+          <Button type="submit" className="h-9 px-4">
+            Search
+          </Button>
+        </div>
+      </form>
+    </div>
   );
 }
 
