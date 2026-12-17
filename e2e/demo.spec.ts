@@ -118,3 +118,21 @@ test("save a job as an Application, then move its Stage", async ({ page }) => {
   const applied = page.getByRole("region", { name: "Applied" });
   await expect(applied.getByRole("button", { name, exact: true })).toBeVisible();
 });
+
+test("the search bar stays usable beside an open details panel", async ({ page }) => {
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  const cards = page.getByRole("tabpanel", { name: "For you" }).getByRole("listitem");
+  await cards.first().getByRole("button").first().click();
+  await expect(page.getByRole("complementary", { name: "Job details" })).toBeVisible();
+
+  const bar = page.getByRole("search");
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    const keywords = (await bar.getByRole("textbox", { name: "Keywords" }).boundingBox())!;
+    expect(keywords.width).toBeGreaterThan(100);
+    const outer = (await bar.boundingBox())!;
+    const button = (await bar.getByRole("button", { name: "Search" }).boundingBox())!;
+    expect(button.x + button.width).toBeLessThanOrEqual(outer.x + outer.width);
+  }
+});
