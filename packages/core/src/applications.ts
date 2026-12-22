@@ -20,6 +20,7 @@ import {
 } from "./db/schema.ts";
 import { countHandAdded, deleteIfHandAdded, insertHandAddedJobListing } from "./hand-added-job-listings.ts";
 import { freezeToSuitStage } from "./frozen-applications.ts";
+import { isFrozen } from "./is-frozen.ts";
 import { changedSince } from "./job-listings.ts";
 import type { Viewer } from "./viewer.ts";
 import { viewerJobListings } from "./viewer-job-listings.ts";
@@ -381,13 +382,15 @@ export async function listApplications(db: Database, viewer: Viewer): Promise<Ap
         closedAt: listings.closedAt,
         wordingChangedAt: listings.wordingChangedAt,
       },
-      frozenAt: applications.frozenAt,
+      frozenAt: sql<Date | null>`case when ${isFrozen} then ${applications.frozenAt} end`.mapWith(
+        applications.frozenAt,
+      ),
       frozen: sql<Pick<FrozenJobListing, "title" | "companyName" | "locationText"> | null>`(
-        case when ${applications.frozenJobListing} is not null then jsonb_build_object(
+        case when ${isFrozen} then jsonb_build_object(
           'title', ${applications.frozenJobListing}->'title',
           'companyName', ${applications.frozenJobListing}->'companyName',
           'locationText', ${applications.frozenJobListing}->'locationText') end)`,
-      matchLabel: sql<MatchLabel | null>`coalesce(${applications.frozenMatch}->>'label', ${matches.label}::text)`,
+      matchLabel: sql<MatchLabel | null>`coalesce(case when ${isFrozen} then ${applications.frozenMatch}->>'label' end, ${matches.label}::text)`,
       lastNote,
     })
     .from(applications)

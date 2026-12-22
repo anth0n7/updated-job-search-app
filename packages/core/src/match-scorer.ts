@@ -26,6 +26,7 @@ import { getJobDetails, getJobToScore } from "./job-listings.ts";
 import { statesYears } from "./label-rules.ts";
 import { saveMatch } from "./matches.ts";
 import { getProfile } from "./profiles.ts";
+import { savedRedactedText } from "./redact.ts";
 import { quoteAppears } from "./verify-quote.ts";
 import type { Viewer } from "./viewer.ts";
 
@@ -213,10 +214,10 @@ async function primaryResume(
   viewer: Viewer,
 ): Promise<{ id: string; text: string } | null> {
   const [row] = await db
-    .select({ id: resumes.id, text: resumes.redactedText })
+    .select({ id: resumes.id, redactedText: resumes.redactedText })
     .from(resumes)
     .where(and(eq(resumes.userId, viewer.userId), eq(resumes.isPrimary, true)));
-  return row ? { id: row.id, text: cut(row.text, MAX_RESUME_CHARS) } : null;
+  return row ? { id: row.id, text: cut(savedRedactedText(row, viewer.name), MAX_RESUME_CHARS) } : null;
 }
 
 // Asking the AI ----------------------------------------------------------------

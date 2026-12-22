@@ -1,5 +1,5 @@
 import { createLogger, fetchAll } from "@ardua/core";
-import { jobListings, matches, resumes, watchedCompanies } from "@ardua/core/schema";
+import { applications, jobListings, matches, resumes, watchedCompanies } from "@ardua/core/schema";
 import {
   createFakeAnthropic,
   createFakeClock,
@@ -10,7 +10,7 @@ import {
   type TestDatabase,
   FICTIONAL_DEMO_SEED,
 } from "@ardua/core/testing";
-import type { ApplicationRow, JobDetails } from "@ardua/shared";
+import type { ApplicationDetails, ApplicationRow, JobDetails } from "@ardua/shared";
 import { eq } from "drizzle-orm";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -144,6 +144,12 @@ const moveTo = (u: Saver, stage: string) =>
     .set("Cookie", u.cookie)
     .send({ stage })
     .expect(201);
+const redate = (u: Saver, changeId: string, at: string) =>
+  request(app())
+    .patch(`/api/applications/${u.applicationId}/stage-changes/${changeId}`)
+    .set("Cookie", u.cookie)
+    .send({ at })
+    .expect(200);
 const open = async (u: Saver) =>
   (await request(app()).get(`/api/job-listings/${u.jobId}`).set("Cookie", u.cookie).expect(200))
     .body as JobDetails;
@@ -223,6 +229,75 @@ describe("an Application's copy of its Job Listing", () => {
     await fetchFinds(reworded());
 
     expect((await open(user)).title).toBe("Billing Engineer");
+  });
+
+  it("is set aside, not lost, when correcting the date of Applied puts it back at Saved", async () => {
+    await fetchFinds(listing());
+    const user = await userWithSaved();
+    anthropic.script(answer("First."));
+    await score(user);
+    clock.advance(1000);
+    const applied = await moveTo(user, "applied");
+    const change = (applied.body as ApplicationDetails).timeline.at(-1)!;
+    const label = (await row(user)).matchLabel;
+    const changedAt = await fetchFinds(reworded());
+    await rescored(user, "Second.");
+
+    // Dated before the Job Listing was saved here, so Saved is current: it shows as it now is.
+    await redate(user, change.id, new Date(Date.parse(change.at) - 24 * HOUR_MS).toISOString());
+    expect(await open(user)).toMatchObject({
+      applicationStage: "saved",
+      title: "Search Engineer",
+      listingChangedAt: null,
+      match: { label: "unlikely", summary: "Second." },
+    });
+    expect(await row(user)).toMatchObject({
+      matchLabel: "unlikely",
+      jobListing: { title: "Search Engineer", locationText: "Denver, CO", listingChangedAt: null },
+    });
+
+    await redate(user, change.id, change.at);
+    expect(await open(user)).toMatchObject({
+      applicationStage: "applied",
+      title: "Billing Engineer",
+      description: ORIGINAL.trim(),
+      listingChangedAt: changedAt,
+      match: { label, summary: "First." },
+    });
+    expect(await row(user)).toMatchObject({ matchLabel: label, jobListing: { title: "Billing Engineer" } });
+  });
+
+  it("comes back when the User picks Applied again after such a correction", async () => {
+    await fetchFinds(listing());
+    const user = await userWithSaved();
+    clock.advance(1000);
+    const change = ((await moveTo(user, "applied")).body as ApplicationDetails).timeline.at(-1)!;
+    await fetchFinds(listing({ title: "Search Engineer", content: `<p>${REWORDED}</p>` }));
+    await redate(user, change.id, new Date(Date.parse(change.at) - 24 * HOUR_MS).toISOString());
+
+    // Scored while Saved, on the wording it now has. The copy set aside doesn't take that Match.
+    anthropic.script(answer("Of the new wording."));
+    await score(user);
+    expect(JSON.stringify(anthropic.calls[0]!.params)).toContain("search service");
+    const [kept] = await testDb.db.select().from(applications).where(eq(applications.id, user.applicationId));
+    expect(kept!.frozenMatch).toBeNull();
+
+    await moveTo(user, "applied");
+    expect(await open(user)).toMatchObject({ title: "Billing Engineer", description: ORIGINAL.trim() });
+  });
+
+  it("is taken afresh at Applied once the User has moved it back to Saved", async () => {
+    await fetchFinds(listing());
+    const user = await userWithSaved();
+    clock.advance(1000);
+    await moveTo(user, "applied");
+    await fetchFinds(reworded());
+    await moveTo(user, "saved");
+    clock.advance(1000);
+
+    await moveTo(user, "applied");
+
+    expect(await open(user)).toMatchObject({ title: "Search Engineer", listingChangedAt: null });
   });
 
   it("doesn't count an edit that leaves the wording alone as a change", async () => {

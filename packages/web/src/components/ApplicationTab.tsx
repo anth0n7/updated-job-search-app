@@ -57,11 +57,22 @@ function toDateField(iso: string): string {
 }
 
 // A date field's day, keeping the entry's original time of day so same-day order holds.
-function fromDateField(day: string, original: string): string {
+function fromDateField(day: string, original: string): Date {
   const [y, m, d] = day.split("-").map(Number);
   const at = new Date(original);
   at.setFullYear(y!, m! - 1, d!);
-  return at.toISOString();
+  return at;
+}
+
+// Why the first of these edits that failed didn't save.
+function FailedEdit({ edits }: { edits: { isError: boolean; error: Error | null }[] }) {
+  const failed = edits.find((edit) => edit.isError);
+  if (!failed) return null;
+  return (
+    <p role="alert" className="text-[13px] text-destructive">
+      {failed.error?.message ?? "That didn't save. Try again."}
+    </p>
+  );
 }
 
 export const DELETE_CONFIRMATION = "Delete this Application, with its Stage history and notes?";
@@ -78,7 +89,11 @@ function TimelineItem({ entry, application }: { entry: TimelineEntry; applicatio
 
   const save = (e: FormEvent) => {
     e.preventDefault();
-    const at = fromDateField(day, entry.at);
+    const date = fromDateField(day, entry.at);
+    const now = new Date();
+    // On today, its old time of day may not have come yet, and a Stage change can't be in the future.
+    const isLaterToday = date > now && day === toDateField(now.toISOString());
+    const at = (entry.kind === "stage" && isLaterToday ? now : date).toISOString();
     const done = { onSuccess: () => setEditing(false) };
     if (entry.kind === "note") {
       if (!body.trim()) return;
@@ -86,6 +101,12 @@ function TimelineItem({ entry, application }: { entry: TimelineEntry; applicatio
     } else {
       edits.editStageChange.mutate({ changeId: entry.id, stage, at }, done);
     }
+  };
+
+  const cancel = () => {
+    setEditing(false);
+    edits.editNote.reset();
+    edits.editStageChange.reset();
   };
 
   const noun = entry.kind === "note" ? "note" : "Stage change";
@@ -122,7 +143,7 @@ function TimelineItem({ entry, application }: { entry: TimelineEntry; applicatio
               required
             />
             <span className="flex-1" />
-            <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+            <Button type="button" size="sm" variant="ghost" onClick={cancel}>
               Cancel
             </Button>
             <Button type="submit" size="sm" disabled={pending} aria-label={`Save ${noun}`}>
@@ -172,6 +193,7 @@ function TimelineItem({ entry, application }: { entry: TimelineEntry; applicatio
           </span>
         </div>
       )}
+      <FailedEdit edits={[edits.editNote, edits.editStageChange, edits.deleteNote]} />
     </li>
   );
 }
@@ -211,7 +233,6 @@ function ApplicationEditor({
 }) {
   const edits = useApplicationEdits(application.id);
   const remove = useDeleteApplication();
-  const failed = [edits.moveStage, edits.setResumeSent, edits.addNote, remove].find((m) => m.isError);
   // Newest first.
   const timeline = [...application.timeline].reverse();
 
@@ -249,11 +270,7 @@ function ApplicationEditor({
           Move the Stage in any order. Each change is dated, and you can correct the date in the timeline.
         </p>
       </div>
-      {failed ? (
-        <p role="alert" className="text-[13px] text-destructive">
-          {failed.error?.message ?? "That didn't save. Try again."}
-        </p>
-      ) : null}
+      <FailedEdit edits={[edits.moveStage, edits.setResumeSent, edits.addNote, remove]} />
 
       <section>
         <h3 className="mb-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
@@ -329,5 +346,6 @@ function LoadedApplication({ id, onDeleted }: { id: string; onDeleted: () => voi
       </div>
     );
   }
-  return <ApplicationEditor application={query.data} onDeleted={onDeleted} />;
+  // Keyed, so nothing being written about one Application is left in the form for the next.
+  return <ApplicationEditor key={id} application={query.data} onDeleted={onDeleted} />;
 }

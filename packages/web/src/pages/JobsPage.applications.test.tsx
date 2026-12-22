@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -21,6 +21,7 @@ const panel = () => within(screen.getByRole("complementary", { name: "Job detail
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -55,7 +56,7 @@ describe("saving from the Jobs feed", () => {
 });
 
 describe("the Application tab", () => {
-  async function openApplicationTab() {
+  async function openApplicationTab(savedAt = "2026-11-20T12:00:00.000Z") {
     const api = createFakeApi({
       jobs: [{ card: jobCard("a", "Frontend Developer") }],
       applications: [
@@ -64,7 +65,7 @@ describe("the Application tab", () => {
           jobListingId: "a",
           stage: "saved",
           resumeSentId: null,
-          timeline: [{ kind: "stage", id: "sc1", stage: "saved", at: "2026-11-20T12:00:00.000Z" }],
+          timeline: [{ kind: "stage", id: "sc1", stage: "saved", at: savedAt }],
         },
       ],
     });
@@ -111,6 +112,61 @@ describe("the Application tab", () => {
       "PATCH /api/applications/app1/notes/n1",
       "DELETE /api/applications/app1/notes/n1",
     ]);
+  });
+
+  // Local times: a date field works in the browser's own day.
+  async function openStageChangeForm() {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 21, 10, 0));
+    const yesterdayEvening = new Date(2026, 10, 20, 18, 0).toISOString();
+    const { api, user } = await openApplicationTab(yesterdayEvening);
+    const timeline = within(panel().getByRole("list", { name: "Timeline" }));
+    await user.click(timeline.getByRole("button", { name: "Edit Stage change" }));
+    const saveOn = async (day: string) => {
+      fireEvent.change(timeline.getByLabelText("Date"), { target: { value: day } });
+      await user.click(timeline.getByRole("button", { name: "Save Stage change" }));
+    };
+    return { api, user, timeline, saveOn };
+  }
+
+  it("dates a Stage change moved to today no later than now", async () => {
+    const { api, timeline, saveOn } = await openStageChangeForm();
+
+    await saveOn("2026-11-21");
+
+    expect(await timeline.findByRole("button", { name: "Edit Stage change" })).toBeTruthy();
+    expect(api.writes.map((w) => w.body)).toEqual([
+      { stage: "saved", at: new Date(2026, 10, 21, 10, 0).toISOString() },
+    ]);
+  });
+
+  it("keeps the time of day of a Stage change moved to an earlier day", async () => {
+    const { api, timeline, saveOn } = await openStageChangeForm();
+
+    await saveOn("2026-11-18");
+
+    expect(await timeline.findByRole("button", { name: "Edit Stage change" })).toBeTruthy();
+    expect(api.writes.map((w) => w.body)).toEqual([
+      { stage: "saved", at: new Date(2026, 10, 18, 18, 0).toISOString() },
+    ]);
+  });
+
+  it("says why an edit in the timeline was refused, until it's cancelled", async () => {
+    const { user, timeline, saveOn } = await openStageChangeForm();
+    // As when the browser's clock is ahead of the server's.
+    const answer = globalThis.fetch;
+    const error = "A Stage change can't be dated in the future";
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "PATCH"
+        ? Promise.resolve(new Response(JSON.stringify({ error }), { status: 400 }))
+        : answer(input, init),
+    );
+
+    await saveOn("2026-11-21");
+
+    expect((await timeline.findByRole("alert")).textContent).toBe(error);
+    await user.click(timeline.getByRole("button", { name: "Cancel" }));
+    expect(timeline.queryByRole("alert")).toBeNull();
   });
 
   it("records the Resume sent", async () => {

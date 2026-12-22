@@ -215,6 +215,8 @@ export async function getJobDetails(db: Database, viewer: Viewer, id: string): P
   return (await getJobToScore(db, viewer, id))?.job ?? null;
 }
 
+const NOT_FROZEN = { at: null, jobListing: null, match: null };
+
 // The same, and whether it's ready to be scored: it has no Match or one that's out of date, and
 // nothing stands in the way.
 export async function getJobToScore(
@@ -243,9 +245,11 @@ export async function getJobToScore(
       wordingChangedAt: listings.wordingChangedAt,
       hiddenBy: listings.hiddenBy,
       match: { ...matchTabFields, needsRescoring: matches.needsRescoring },
-      frozenAt: applications.frozenAt,
-      frozenJobListing: applications.frozenJobListing,
-      frozenMatch: applications.frozenMatch,
+      frozen: {
+        at: applications.frozenAt,
+        jobListing: applications.frozenJobListing,
+        match: applications.frozenMatch,
+      },
       applicationId: applications.id,
       applicationStage: applications.stage,
     })
@@ -260,7 +264,10 @@ export async function getJobToScore(
 
   const sources = (await sourcesOf(db, [id])).get(row.id) ?? [];
   const { postedAt, arrivedAt, kind, closedAt, wordingChangedAt, ...rest } = row;
-  const { match: currentMatch, frozenAt, frozenJobListing, frozenMatch, ...current } = rest;
+  const { match: currentMatch, frozen, ...current } = rest;
+  // At Saved, copies that are set aside don't show (frozen-applications.ts).
+  const shown = (current.applicationStage !== "saved" && frozen) || NOT_FROZEN;
+  const { at: frozenAt, jobListing: frozenJobListing, match: frozenMatch } = shown;
   const { url: frozenUrl = null, ...kept } = frozenJobListing ?? {};
   const listing = { ...current, ...kept };
   const match = frozenMatch ?? currentMatch;

@@ -19,7 +19,7 @@ import { deleteQueuedFiles, discardFile, queueFileDeletions } from "./file-delet
 import { matchesLoseResume } from "./matches.ts";
 import { setPrimaryResume } from "./primary-resume.ts";
 import { extractText, plainText, type ResumeFileType } from "./extract-text.ts";
-import { redactContactDetails } from "./redact.ts";
+import { redactContactDetails, savedRedactedText } from "./redact.ts";
 import type { ResumeFiles } from "./resume-files.ts";
 import { resumeQuestion, verifiedParse } from "./resume-parse.ts";
 import type { Viewer } from "./viewer.ts";
@@ -155,18 +155,18 @@ async function insertResume(
       })
       .returning();
     const isPrimary = others === 0 && (await setPrimaryResume(tx, viewer.userId, row!.id));
-    return { ok: true, resume: asResume({ ...row!, isPrimary }), scoreNow: isPrimary };
+    return { ok: true, resume: asResume(viewer, { ...row!, isPrimary }), scoreNow: isPrimary };
   });
 }
 
-function asResume(row: typeof resumes.$inferSelect): Resume {
+function asResume(viewer: Viewer, row: typeof resumes.$inferSelect): Resume {
   return {
     id: row.id,
     fileName: row.fileName,
     isPrimary: row.isPrimary,
     createdAt: row.createdAt.toISOString(),
     profileUpdatedAt: row.profileUpdatedAt?.toISOString() ?? null,
-    redactedText: row.redactedText,
+    redactedText: savedRedactedText(row, viewer.name),
   };
 }
 
@@ -177,7 +177,7 @@ export async function listResumes(db: Database, viewer: Viewer): Promise<Resume[
     .from(resumes)
     .where(eq(resumes.userId, viewer.userId))
     .orderBy(desc(resumes.createdAt), desc(resumes.id));
-  return rows.map(asResume);
+  return rows.map((row) => asResume(viewer, row));
 }
 
 const ownResume = (viewer: Viewer, id: string) => and(eq(resumes.id, id), eq(resumes.userId, viewer.userId));
@@ -273,9 +273,10 @@ export async function parseResume(
   });
   if (resume.parseStatus === "parsed") return answer(resume.parse, null);
 
+  const redactedText = savedRedactedText(resume, viewer.name);
   let overLimit = false;
   const result = await ai.askInTurn(
-    { viewer, purpose: "resume_parse", jobListingId: null, ...resumeQuestion(resume.redactedText) },
+    { viewer, purpose: "resume_parse", jobListingId: null, ...resumeQuestion(redactedText) },
     {
       stillNeeded: async (tx) => {
         overLimit = (await parsesToday(tx, viewer, clock.now())) >= RESUME_PARSES_PER_DAY;
@@ -286,7 +287,7 @@ export async function parseResume(
         return !overLimit && now?.parseStatus !== "parsed";
       },
       use: async (read) => {
-        const parse = verifiedParse(read.answer, resume.redactedText);
+        const parse = verifiedParse(read.answer, redactedText);
         await db.update(resumes).set({ parse, parseStatus: "parsed" }).where(ownResume(viewer, id));
         return { ok: true as const, parse };
       },

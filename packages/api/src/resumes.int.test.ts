@@ -310,6 +310,22 @@ describe("having the AI read a Resume", () => {
     expect(ledger).toMatchObject({ purpose: "resume_parse", status: "settled", jobListingId: null });
   });
 
+  it("sends no phone number left in a copy saved before one after a comma was taken out", async () => {
+    const { cookie } = await newUser();
+    const { id, redactedText } = await pastedResume(cookie);
+    await testDb.db
+      .update(resumes)
+      .set({ redactedText: redactedText.replace("[PHONE]", "937-555-0142, Dayton") })
+      .where(eq(resumes.id, id));
+    anthropic.script(read());
+
+    await parsed(cookie, id);
+
+    expect(JSON.stringify(anthropic.calls[0]!.params)).toContain("[PHONE], Dayton");
+    expect(JSON.stringify(anthropic.calls[0]!.params)).not.toContain("555-0142");
+    expect((await list(cookie))[0]!.redactedText).not.toContain("555-0142");
+  });
+
   it("reads it only once", async () => {
     const { cookie } = await newUser();
     const { id } = await pastedResume(cookie);
@@ -461,7 +477,12 @@ describe("saving the Profile from a Resume", () => {
 describe("Matches once there is a Resume", () => {
   it("are judged from the Primary Resume's redacted copy, and aren't Loose Matches", async () => {
     const { cookie } = await newUser();
-    const { id } = await pastedResume(cookie);
+    const { id, redactedText } = await pastedResume(cookie);
+    // As saved before a phone number with a comma after it was taken out.
+    await testDb.db
+      .update(resumes)
+      .set({ redactedText: redactedText.replace("[PHONE]", "937-555-0142, Dayton") })
+      .where(eq(resumes.id, id));
     await saveProfile(cookie, { resumeId: id }).expect(201);
     const [job] = await testDb.db
       .insert(jobListings)

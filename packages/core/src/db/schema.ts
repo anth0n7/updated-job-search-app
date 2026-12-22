@@ -551,7 +551,7 @@ export const applications = pgTable(
       .references(() => jobListings.id, { onDelete: "no action" }),
     stage: stage("stage").notNull(),
     resumeSentId: uuid("resume_sent_id").references(() => resumes.id, { onDelete: "set null" }),
-    // When the copies were taken; null while it's Saved, which has none.
+    // When the copies were taken. Null while it's Saved, unless they're set aside (frozen-applications.ts).
     frozenAt: timestamptz("frozen_at"),
     frozenJobListing: jsonb("frozen_job_listing").$type<FrozenJobListing>(),
     // Null until there's a first Match to keep.

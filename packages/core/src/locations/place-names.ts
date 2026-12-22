@@ -98,6 +98,22 @@ export const PROVINCE_CODES = new Map(
   "ON QC BC AB MB SK NS NB".split(" ").map((code): [string, string] => [code, "CA"]),
 );
 
+// US towns that share a country's or a province's name, by state: every one of 500 people or more, from
+// GeoNames' cities500.txt, except Ontario, CA, which is among CITIES.
+const NAMESAKE_TOWNS = new Map<string, string>(
+  Object.entries({
+    andorra: "PA", angola: "IN NY", belgium: "WI", bolivia: "NC", brazil: "IN", china: "TX ME", cuba: "MO IL NY NM",
+    denmark: "SC ME WI", egypt: "AL PA", england: "AR", greece: "NY", grenada: "MS",
+    holland: "AR IN TX MA MI NY OH VT", italy: "TX", jamaica: "NY VT", jordan: "MN NY MT",
+    lebanon: "IL KY MO OH TN VA IN ME NH NJ PA OR", malta: "OH IL MT", mexico: "MO IN ME NY", morocco: "IN",
+    "new brunswick": "NJ", norway: "IA ME MI", ontario: "NY OH WI OR", palestine: "AR IL TX", panama: "OK",
+    peru: "IL IN MA ME NE NY", poland: "ME OH", russia: "OH", scotland: "PA SD", sudan: "TX",
+    victoria: "KS TX VA MN", wales: "MA WI",
+  }),
+); // prettier-ignore
+export const isNamesakeTown = (name: string, state: string): boolean =>
+  !!NAMESAKE_TOWNS.get(fold(name))?.split(" ").includes(state);
+
 // Cities ----------------------------------------------------------------------
 
 // Where a city may be: a US state or another country.

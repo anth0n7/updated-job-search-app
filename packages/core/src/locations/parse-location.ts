@@ -4,6 +4,7 @@ import {
   COUNTRIES,
   fold,
   isCountryCode,
+  isNamesakeTown,
   isStateCode,
   PROVINCE_CODES,
   PROVINCES,
@@ -112,7 +113,7 @@ function readSegment(segment: string): Segment {
   const split = namesIn(rest.replace(/-/g, ","));
   const score = (names: Name[]) => names.reduce((n, name) => n + (isUnknown(name) ? -1 : 2), 0);
   const names = score(split) > score(whole) && whole.some(isUnknown) ? split : whole;
-  return { names: namesWithGeorgia(names), mode: named.length === 1 ? named[0]! : null };
+  return { names: namesWithTowns(namesWithGeorgia(names)), mode: named.length === 1 ? named[0]! : null };
 }
 
 // "Georgia" is the state, unless beside a city that's only in the country.
@@ -124,6 +125,15 @@ function namesWithGeorgia(names: Name[]): Name[] {
       (homes) => homes.some((home) => home.country === "GE") && !homes.some((home) => home.state === "GA"),
     );
     return inCountry ? { text: name.text, country: "GE" } : name;
+  });
+}
+
+// "Lebanon, NH" is a town, not the country. So is "Victoria, MN", not the Australian state.
+function namesWithTowns(names: Name[]): Name[] {
+  return names.map((name, i) => {
+    const state = names[i + 1]?.stateCode;
+    if (!state || !(name.country || name.province) || !isNamesakeTown(name.text, state)) return name;
+    return { text: name.text, city: { name: name.text, homes: [{ state, country: "US" }] } };
   });
 }
 
@@ -145,7 +155,9 @@ function namesIn(text: string): Name[] {
     for (let i = 0; i < words.length;) {
       let found: Name | null = null;
       let length = Math.min(LONGEST_NAME, words.length - i);
-      const noise = NOISE.test(words[i]!);
+      // "IN" is Indiana after a town there that shares a country's name: "Brazil, IN".
+      const isIndiana = words[i] === "IN" && isNamesakeTown(names.at(-1)?.text ?? "", "IN");
+      const noise = !isIndiana && NOISE.test(words[i]!);
       for (; length > 0; length--) {
         // "Central" alone is no city, but "Central Islip" is.
         found = length === 1 && noise ? null : lookUp(words.slice(i, i + length).join(" "));

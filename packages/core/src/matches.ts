@@ -1,7 +1,8 @@
 import type { Checklist, JobCard, JobDetails, MatchLabel, MatchRequirement, WarningTag } from "@ardua/shared";
-import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import type { Database, Tx } from "./db/client.ts";
 import { applications, matches, type FrozenMatch } from "./db/schema.ts";
+import { isFrozen } from "./is-frozen.ts";
 import { countsTowardLabel, settleMatch } from "./label-rules.ts";
 
 // What a Match means, in one place: how one is saved, and how it reads on a job card and
@@ -57,7 +58,7 @@ export async function saveMatch(db: Database | Tx, match: ScoredMatch): Promise<
       and(
         eq(applications.userId, match.userId),
         eq(applications.jobListingId, match.jobListingId),
-        isNotNull(applications.frozenAt),
+        isFrozen,
         isNull(applications.frozenMatch),
       ),
     );

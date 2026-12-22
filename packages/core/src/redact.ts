@@ -17,6 +17,12 @@ export function redactContactDetails(text: string, holderName: string): string {
   return redactName(redacted, holderName);
 }
 
+// A saved Resume's redacted copy, as it may be shown or sent. It's redacted again, since it may have been
+// saved before a pattern here was fixed.
+export function savedRedactedText(resume: { redactedText: string }, holderName: string): string {
+  return redactContactDetails(resume.redactedText, holderName);
+}
+
 const EMAIL = /[\w.+%-]+@[\w-]+(?:\.[\w-]+)+/g;
 const SPELLED_EMAIL = /[\w.+-]+ ?[[(] ?at ?[\])] ?[\w-]+(?: ?(?:\.|[[(] ?dot ?[\])]) ?[\w-]+)+/gi;
 
@@ -46,7 +52,7 @@ const NOT_URLS = new Set([
 const GAP = "[^\\S\\n]?[-.–—·]?[^\\S\\n]?";
 const EXTENSION = "(?:,?[^\\S\\n]*(?:x|ext\\.?|extension)[^\\S\\n]*\\d{1,6})?";
 const PHONE = new RegExp(
-  `(?<![\\d$.,-])(?:\\+?1${GAP})?(?:\\(\\d{3}\\)|\\d{3})${GAP}\\d{3}${GAP}\\d{4}(?![\\d,])${EXTENSION}`,
+  `(?<![\\d$.-])(?:\\+?1${GAP})?(?:\\(\\d{3}\\)|\\d{3})${GAP}\\d{3}${GAP}\\d{4}(?!\\d)${EXTENSION}`,
   "gi",
 );
 const INTERNATIONAL_PHONE = /\+\d(?:[ ().-]?\d){7,14}/g;
