@@ -133,6 +133,41 @@ describe("the Applications page", () => {
     expect(await panel.findByText(/were frozen when you applied/)).toBeTruthy();
   });
 
+  it("leaves a note being written behind when the panel moves to the next Application", async () => {
+    const api = createFakeApi(oneAtEachStage());
+    const user = userEvent.setup();
+    renderPage();
+    const panel = () => within(screen.getByRole("complementary", { name: "Job details" }));
+    const noteBox = () => panel().findByRole("textbox", { name: "New note" });
+    const go = async (way: "Next" | "Previous", title: string) => {
+      await user.click(panel().getByRole("button", { name: `${way} Job Listing` }));
+      await panel().findByRole("heading", { level: 2, name: title });
+    };
+
+    // Both opened once, so going between them shows no loading in between.
+    await user.click(await screen.findByRole("button", { name: /Web Developer at/ }));
+    await noteBox();
+    await go("Next", "QA Engineer");
+    await noteBox();
+    await go("Previous", "Web Developer");
+    await user.type(await noteBox(), "Web Developer Co offered 95k");
+
+    await go("Next", "QA Engineer");
+    expect(await noteBox()).toHaveProperty("value", "");
+    await user.type(await noteBox(), "Call on Friday");
+    await user.click(panel().getByRole("button", { name: "Add note" }));
+
+    await vi.waitFor(() =>
+      expect(api.writes).toEqual([
+        {
+          method: "POST",
+          path: "/api/applications/app-interviewing/notes",
+          body: { body: "Call on Friday" },
+        },
+      ]),
+    );
+  });
+
   it("warns before deleting an Application for a job added by hand, then removes both", async () => {
     createFakeApi({
       jobs: [{ card: jobCard("mine", "Junior Developer"), handAdded: true }],

@@ -27,6 +27,7 @@ import { markForRescoring } from "./matches.ts";
 import { letsMoreThrough } from "./profile-filter.ts";
 import { setPrimaryResume } from "./primary-resume.ts";
 import { profileChanges } from "./profile-changes.ts";
+import { savedRedactedText } from "./redact.ts";
 import { quoteAppears } from "./verify-quote.ts";
 import type { Viewer } from "./viewer.ts";
 
@@ -241,7 +242,7 @@ export async function setUpProfile(
 async function reviewedResume(tx: Tx, viewer: Viewer, resumeId: string, now: Date): Promise<string> {
   const own = eq(resumes.userId, viewer.userId);
   const [resume] = await tx
-    .select({ text: resumes.redactedText, parseStatus: resumes.parseStatus })
+    .select({ redactedText: resumes.redactedText, parseStatus: resumes.parseStatus })
     .from(resumes)
     .where(and(eq(resumes.id, resumeId), own));
   if (!resume) throw new Refused("resume_not_found");
@@ -249,7 +250,7 @@ async function reviewedResume(tx: Tx, viewer: Viewer, resumeId: string, now: Dat
   if (resume.parseStatus === "parsed") {
     await tx.update(resumes).set({ profileUpdatedAt: now }).where(eq(resumes.id, resumeId));
   }
-  return resume.text;
+  return savedRedactedText(resume, viewer.name);
 }
 
 // The kinds of fact seen through one shape, for code that handles every kind alike.

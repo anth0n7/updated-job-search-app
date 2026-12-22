@@ -17,6 +17,7 @@ import {
   savedSearches,
   users,
 } from "./db/schema.ts";
+import { isFrozen } from "./is-frozen.ts";
 import { getJobToScore } from "./job-listings.ts";
 import type { Logger } from "./log.ts";
 import {
@@ -145,6 +146,7 @@ async function queuedFor(
       and(
         eq(applications.userId, viewer.userId),
         eq(applications.jobListingId, listings.id),
+        isFrozen,
         isNotNull(applications.frozenMatch),
       ),
     );

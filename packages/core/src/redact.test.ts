@@ -21,6 +21,8 @@ describe("a fictional Resume's file, read and redacted", () => {
     for (const kept of keeps) {
       expect(quoteAppears(kept, redacted), `"${kept}" is missing from:\n${redacted}`).toBe(true);
     }
+    // A saved copy is redacted again when it's read, which mustn't take out more.
+    expect(redactContactDetails(redacted, name)).toBe(redacted);
   });
 });
 
@@ -61,6 +63,9 @@ describe("redacting contact details", () => {
     ["jo (at) example (dot) com", "[EMAIL]"],
     ["+1 (614) 555-0142", "[PHONE]"],
     ["614–555–0142 x12", "[PHONE]"],
+    ["Akron, OH, 614-555-0142, jo@example.com", "Akron, OH, [PHONE], [EMAIL]"],
+    ["614.555.0142, ext. 12, Akron, OH", "[PHONE], Akron, OH"],
+    ["Akron, OH,614-555-0142,(614) 555-0143", "Akron, OH,[PHONE],[PHONE]"],
     ["See https://jolee.example/cv, then call", "See [URL], then call"],
     ["jolee.dev | linkedin.com/in/jo-\nlee", "[URL] | [URL]"],
     ["12 Oak Lane, Akron, OH 44301", "[ADDRESS], Akron, OH [ZIP]"],
